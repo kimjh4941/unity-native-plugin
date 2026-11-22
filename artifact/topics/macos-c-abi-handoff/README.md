@@ -4,7 +4,7 @@
 - 分類: 移行の事前対応。macOS
 - 発見経緯: native-toolkit の macOS 汎用 C ABI の企画（`native-toolkit/artifact/topics/macos-c-abi/plans/2026-11-22-macos-c-abi-plan.md` の 5 章「`unity-native-plugin` に頼むこと」）。依頼は native-toolkit のセッション（native-toolkit-dc）から、利用者の指示で届いた。iOS の 2b の前に入れた直し（[ios-c-abi-handoff](../ios-c-abi-handoff/README.md) の「dist/1.14.0 の前に入れた 3 つ」）の macOS の分
 - 対応方針: 本体の macOS の移行（2c）ではない。ビルド処理が、新しい dist を置かれても黙って古いものや別のものを使わないようにし、2.0.0 の形（版付きの framework の symlink、2 つの xcframework）を通せるようにする
-- 進捗: **1〜4 とも済み**。1〜3 は `cbdf82c`、4 は後のコミット。native-toolkit に結果を返した。本物の Unity の書き出しでの雛形の確かめ（企画の段階 1a の申し送り）は、雛形の xcframework ができてから別に依頼が来る
+- 進捗: **1〜4 とも済み**。1〜3 は `cbdf82c`、4 は `3a337d8`。native-toolkit に結果を返した。**段階 1a-9（本物の Unity の書き出しで雛形の C ABI を確かめる）も済み**（2026-11-23。M-1〜M-12。結果は [results/2026-11-23-macos-c-abi-1a9-results.md](results/2026-11-23-macos-c-abi-1a9-results.md)、使ったスクリプトは `probe-1a9/`）
 
 ## 依頼と対応
 
@@ -41,3 +41,14 @@
 - IL2CPP の `GameAssembly` へのリンク、通知の delegate を入れるネイティブのコードは 2c（企画の 5.2）。このエディターには macOS の IL2CPP が入っていない
 - `Plugins/Android/com.jonghyunkim.nativetoolkit.androidlib` は空のフォルダーで git に入らず、`.meta` だけが残る。git の URL の利用者では「immutable なので消せない」の警告が 6 回出る（段 B で見た。macOS とは関係なく、直していない）
 - リリースの照合に macOS の行は無い。足すときは、この repo の 1.3.0 と native-toolkit のタグの dist で、2 つのバイナリのファイルのモード（100755 と 100644）だけが違い、git の木のハッシュが一致しないことに当たる（native-toolkit が 2b で扱いを決める）
+
+## 段階 1a-9 の結果の要点（2026-11-23）
+
+native-toolkit-89 の申し送り（`native-toolkit/artifact/topics/macos-c-abi/results/2026-11-23-macos-c-abi-unity-handoff-1a9.md`）。全文は [results/2026-11-23-macos-c-abi-1a9-results.md](results/2026-11-23-macos-c-abi-1a9-results.md)。2c（本体の移行）に効くもの:
+
+- `PostBuildProcessor` は、通知の install の行を毎回 `Main.cpp` に足す形が要る。batchmode で書き出し直すと `Main.cpp`・足した設定・`Info.plist` のキーは消える（M-6）。install は `NSApplicationWillFinishLaunchingNotification` の受け手でも、`PlayerMain` の前の直の呼び出し（`NSApp` が無い時期）でも間に合い、通知のクリックのコールドスタートが届いた（M-5・M-7）
+- IL2CPP: `GameAssembly.xcodeproj` が書き出しのフォルダーの直下にでき、`FindPbxprojPath` が止まる。`GameAssembly` にも C ABI のリンクが要り、ターゲットのリンクの段ではなく `il2cpp --linker-flags` で渡す（M-2）
+- Mono の Hardened Runtime には `com.apple.security.cs.allow-jit` が要る。無いと起動の途中で止まる（落ちない）。ad-hoc の署名では `UnityPlayer.dylib` が Library Validation で拒まれる（M-11）
+- `.app` の framework の symlink は 3 本（Xcode が `Headers` と `Modules` を外す）。git の URL の `PackageCache` で落ちた symlink は書き出しで作り直せる（M-12）
+- Dialog（A'）の間も Unity のプレイヤーのループは止まらず、ほかの完了も届く（M-8）。全画面の上にアラートとピッカーが出る（M-9）。後ろにいる間の Share は `NOT_FOREGROUND`（M-10）
+- 同じ bundle id の `.app` が複数あると、通知のクリックで別のコピーが起動する（M-7 で h0 が起動した）
