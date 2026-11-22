@@ -44,10 +44,9 @@ public static class PostBuildProcessor
 
             // Checked before anything is copied: in a build that is not exported as an Xcode project,
             // pathToBuiltProject is the .app itself.
-            string pbxprojPath = MacXcodeProjectFrameworks.PbxprojPath(pathToBuiltProject);
-            if (!File.Exists(pbxprojPath))
+            if (MacXcodeProjectFrameworks.FindPbxprojPath(pathToBuiltProject) == null)
             {
-                UnityEngine.Debug.LogError("[Build][macOS] Xcode project file not found: " + pbxprojPath);
+                UnityEngine.Debug.LogError("[Build][macOS] No Xcode project (.xcodeproj) in " + pathToBuiltProject);
                 return;
             }
 

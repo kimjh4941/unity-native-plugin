@@ -61,9 +61,11 @@ public class MacConfigureProjectWindow : EditorWindow
 
         if (!string.IsNullOrEmpty(xcodeProjectPath))
         {
-            var looksValid = File.Exists(Path.Combine(xcodeProjectPath, "Mac.xcodeproj", "project.pbxproj"));
+            // Unity names the project after the export folder, so any one .xcodeproj will do.
+            var looksValid = Directory.Exists(xcodeProjectPath)
+                             && Directory.GetDirectories(xcodeProjectPath, "*.xcodeproj").Length == 1;
             EditorGUILayout.HelpBox(looksValid ? "Looks like a valid exported Unity macOS project."
-                                               : "Expected Mac.xcodeproj/project.pbxproj inside the selected folder.",
+                                               : "Expected one .xcodeproj inside the selected folder.",
                                     looksValid ? MessageType.Info : MessageType.Error);
         }
 

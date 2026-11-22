@@ -18,6 +18,12 @@
 # dist publishes it, and a release build puts the release one back. Do not commit
 # the folder in that state. dist has never published a -debug variant for macOS.
 #
+# Commit a versioned framework (Versions/A, Versions/Current and the links at its
+# top) with its symbolic links: PreBuildProcessor copies them as links (ditto). A
+# git URL install loses them in Library/PackageCache, and dist up to 1.14.0 has
+# them as real copies; the copy into the exported Xcode project puts them back
+# (Editor/macOS/MacFrameworkLinks.cs).
+#
 # dist_version   the folder under native-toolkit/dist to copy from (required)
 # xcframeworks   the release XCFrameworks, comma-separated full folder names
 #                (required). A development build uses <name>-debug.xcframework

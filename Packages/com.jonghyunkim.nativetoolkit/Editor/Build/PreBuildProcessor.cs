@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using JonghyunKim.NativeToolkit.Editor;
+using JonghyunKim.NativeToolkit.Editor.macOS;
 
 /// <summary>
 /// Pre-build processor that (1) temporarily disables libraries for non-target platforms to keep
@@ -593,7 +594,8 @@ public class PreBuildProcessor : IPreprocessBuildWithReport
 
         foreach (string name in selected)
         {
-            CopyDirectory(Path.Combine(distMacDir, name), Path.Combine(destDir, name));
+            // ditto, not CopyDirectory: a versioned framework keeps its symbolic links (MacBundleCopy).
+            MacBundleCopy.Copy(Path.Combine(distMacDir, name), Path.Combine(destDir, name));
             UnityEngine.Debug.Log($"[Build][macOS] Copied {name}");
         }
 

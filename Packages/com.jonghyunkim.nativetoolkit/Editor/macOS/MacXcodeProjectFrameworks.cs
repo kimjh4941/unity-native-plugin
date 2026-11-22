@@ -5,6 +5,8 @@ namespace JonghyunKim.NativeToolkit.Editor.macOS
 {
     using System.Collections.Generic;
     using System.IO;
+    using System.Linq;
+    using UnityEditor;
     using UnityEditor.Build;
     using UnityEditor.iOS.Xcode;
     using UnityEditor.iOS.Xcode.Extensions;
@@ -29,20 +31,41 @@ namespace JonghyunKim.NativeToolkit.Editor.macOS
         private const string PackageRoot = "Packages/com.jonghyunkim.nativetoolkit";
         internal const string FrameworksDir = "unity-native-plugin/Frameworks";
 
-        /// <summary>The path of the project file in an exported macOS Xcode project.</summary>
-        internal static string PbxprojPath(string xcodeProjectDir) =>
-            Path.Combine(xcodeProjectDir, "Mac.xcodeproj", "project.pbxproj");
+        /// <summary>
+        /// The project file of an exported macOS Xcode project, or null when the folder holds no
+        /// <c>.xcodeproj</c> (a build that was not exported as an Xcode project: the path is the .app).
+        /// </summary>
+        /// <remarks>
+        /// Unity names the project after the folder it exports to (a folder named <c>out-release</c> holds
+        /// <c>out-release.xcodeproj</c>; 6000.4.2f1), so the name is not fixed. This used to look for <c>Mac.xcodeproj</c> only, and embedded nothing in a project
+        /// exported to a folder with any other name.
+        /// </remarks>
+        internal static string? FindPbxprojPath(string xcodeProjectDir)
+        {
+            if (!Directory.Exists(xcodeProjectDir))
+                return null;
+
+            string[] projects = Directory.GetDirectories(xcodeProjectDir, "*.xcodeproj");
+            if (projects.Length == 0)
+                return null;
+            if (projects.Length > 1)
+            {
+                throw new BuildFailedException(
+                    $"[Build][macOS] {xcodeProjectDir} holds more than one Xcode project ({string.Join(", ", projects.Select(Path.GetFileName))}); " +
+                    "export to an empty folder.");
+            }
+            return Path.Combine(projects[0], "project.pbxproj");
+        }
 
         /// <summary>
         /// Copies, links and embeds the pinned XCFrameworks. Returns their folder names. Throws
-        /// <see cref="BuildFailedException"/> when the pin does not resolve, and
-        /// <see cref="FileNotFoundException"/> when there is no <c>Mac.xcodeproj</c>.
+        /// <see cref="BuildFailedException"/> when the pin does not resolve or the project has no target
+        /// named after the product, and <see cref="FileNotFoundException"/> when there is no Xcode project.
         /// </summary>
         internal static IReadOnlyList<string> Apply(string xcodeProjectDir)
         {
-            string pbxprojPath = PbxprojPath(xcodeProjectDir);
-            if (!File.Exists(pbxprojPath))
-                throw new FileNotFoundException("[Build][macOS] Xcode project file not found: " + pbxprojPath, pbxprojPath);
+            string pbxprojPath = FindPbxprojPath(xcodeProjectDir)
+                                 ?? throw new FileNotFoundException("[Build][macOS] No .xcodeproj in " + xcodeProjectDir);
 
             // Through Path.GetFullPath, so the package also works from Library/PackageCache (git URL).
             string pluginsMacDir = Path.GetFullPath($"{PackageRoot}/Plugins/macOS");
@@ -51,18 +74,25 @@ namespace JonghyunKim.NativeToolkit.Editor.macOS
 
             var proj = new PBXProject();
             proj.ReadFromFile(pbxprojPath);
-            string targetGuid = proj.GetUnityMainTargetGuid();
+            // The exported project's app target is named after the product (6000.4.2f1).
+            string targetGuid = proj.TargetGuidByName(PlayerSettings.productName)
+                                ?? throw new BuildFailedException(
+                                    $"[Build][macOS] {pbxprojPath} has no target named '{PlayerSettings.productName}' (the product name).");
 
             string frameworksDir = Path.Combine(xcodeProjectDir, FrameworksDir);
             Directory.CreateDirectory(frameworksDir);
 
             foreach (string name in names)
             {
-                // Replace an earlier copy (a project exported again, or patched twice).
+                // Replaces an earlier copy (a project exported again, or patched twice), and keeps the
+                // symbolic links of a versioned framework. Then puts back the links that were lost before
+                // this copy: in native-toolkit's dist up to 1.14.0, or by the Package Manager for a git
+                // URL install (MacFrameworkLinks).
                 string destination = Path.Combine(frameworksDir, name);
-                if (Directory.Exists(destination))
-                    Directory.Delete(destination, true);
-                CopyDirectory(Path.Combine(pluginsMacDir, name), destination);
+                MacBundleCopy.Copy(Path.Combine(pluginsMacDir, name), destination);
+                int relinked = MacFrameworkLinks.Repair(destination);
+                if (relinked > 0)
+                    Debug.Log($"[Build][macOS] Put back {relinked} symbolic links in the copy of {name}.");
 
                 // Link and embed. Linking alone leaves the binary asking for
                 // @rpath/UnityMacPlugin.framework with nothing at that path inside the bundle: Xcode
@@ -84,15 +114,6 @@ namespace JonghyunKim.NativeToolkit.Editor.macOS
 
             proj.WriteToFile(pbxprojPath);
             return names;
-        }
-
-        private static void CopyDirectory(string sourceDir, string destDir)
-        {
-            Directory.CreateDirectory(destDir);
-            foreach (string file in Directory.GetFiles(sourceDir))
-                File.Copy(file, Path.Combine(destDir, Path.GetFileName(file)), true);
-            foreach (string dir in Directory.GetDirectories(sourceDir))
-                CopyDirectory(dir, Path.Combine(destDir, Path.GetFileName(dir)));
         }
     }
 }

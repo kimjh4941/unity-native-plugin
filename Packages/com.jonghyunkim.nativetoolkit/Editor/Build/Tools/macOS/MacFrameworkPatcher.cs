@@ -22,7 +22,7 @@ public static class MacFrameworkPatcher
     /// <summary>
     /// Apply XCFramework copy and link edits to the specified macOS Xcode project root.
     /// </summary>
-    /// <param name="pathToBuiltProject">Xcode project root path (contains Mac.xcodeproj)</param>
+    /// <param name="pathToBuiltProject">Xcode project root path (the folder Unity exported to; it holds one .xcodeproj)</param>
     public static void Apply(string pathToBuiltProject)
     {
         Debug.Log($"[{LogTag}][{nameof(Apply)}] pathToBuiltProject: {pathToBuiltProject}");
