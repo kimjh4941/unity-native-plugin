@@ -1,0 +1,31 @@
+# Which native-toolkit artifacts this folder holds, and where they came from.
+#
+# PreBuildProcessor (the development copy from dist), PostBuildProcessor and
+# MacFrameworkPatcher (the copy into the exported Xcode project) READ the keys
+# below from this file (Editor/XcframeworkPin.cs). They do not take the highest
+# dist version, or the highest-sorting folder that starts with a name prefix:
+# the build used to take whichever dist folder was newest, for whichever OS that
+# release was, and a prefix such as "mac-native-toolkit-" also matches
+# mac-native-toolkit-capi-*, which sorts after mac-native-toolkit-2.0.0.
+# If a required key is missing, or an XCFramework it names is not there, the build
+# FAILS rather than using something else.
+# PreBuildProcessor deletes every other XCFramework in this folder.
+#
+# Change these keys in the same commit as the XCFrameworks. The point is that the
+# binaries in this folder and the lines that name them move together.
+#
+# A development build replaces a release XCFramework here with its -debug one when
+# dist publishes it, and a release build puts the release one back. Do not commit
+# the folder in that state. dist has never published a -debug variant for macOS.
+#
+# dist_version   the folder under native-toolkit/dist to copy from (required)
+# xcframeworks   the release XCFrameworks, comma-separated full folder names
+#                (required). A development build uses <name>-debug.xcframework
+#                when dist has it, and the release one otherwise.
+
+# native-toolkit's macOS 1.3.0 bridge (UnityMacPlugin.framework with MacLibrary.framework
+# inside). The same XCFramework is in dist/1.10.0 to dist/1.14.0; 1.14.0 is the one the
+# build took before this pin (the highest dist version), and native-toolkit's plan
+# names dist/1.14.0/mac as the fallback for macOS 2.0.0.
+dist_version: 1.14.0
+xcframeworks: unity-mac-native-toolkit-1.3.0.xcframework

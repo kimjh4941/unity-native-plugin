@@ -6,7 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using JonghyunKim.NativeToolkit.Editor.iOS;
+using JonghyunKim.NativeToolkit.Editor;
 
 /// <summary>
 /// Pre-build processor that (1) temporarily disables libraries for non-target platforms to keep
@@ -38,8 +38,8 @@ public class PreBuildProcessor : IPreprocessBuildWithReport
     /// which artifact to take.
     /// </summary>
     /// <remarks>
-    /// Windows reads this instead of calling <see cref="FindLatestVersionInDist"/>. That method picks
-    /// the highest semantic version it finds, and the DLL lookup it used to feed picked the
+    /// Windows reads this instead of calling FindLatestVersionInDist. That method picked
+    /// the highest semantic version it found, and the DLL lookup it used to feed picked the
     /// highest-sorting file matching the prefix "windows-native-toolkit-" - two implicit choices whose
     /// outcome depends on what the sibling repository happens to contain, and a prefix that matches
     /// windows-native-toolkit-capi-2.0.0.dll as readily as the 1.x artifact. Both of those helpers are
@@ -47,8 +47,7 @@ public class PreBuildProcessor : IPreprocessBuildWithReport
     /// moved on their own: the build deleted the committed 1.x DLL and copied the 2.0.0 C ABI DLL in
     /// its place, with the P/Invoke layer still on 1.x. Naming the version and the artifact makes that
     /// a reviewable line in a commit instead of a consequence of someone else's release.
-    /// Android and iOS are pinned the same way (<see cref="AndroidPin"/>, <see cref="IosXcframeworkPin"/>);
-    /// macOS still uses the scanning path.
+    /// Android, iOS and macOS are pinned the same way (<see cref="AndroidPin"/>, <see cref="XcframeworkPin"/>).
     /// </remarks>
     private readonly struct WindowsPin
     {
@@ -244,20 +243,18 @@ public class PreBuildProcessor : IPreprocessBuildWithReport
 
         if (report.summary.platform == BuildTarget.Android)
         {
-            // Android does not call FindLatestVersionInDist: it reads the pin in
-            // Plugins/Android/VERSION.txt instead. See AndroidPin for why.
+            // Every platform reads the pin in its Plugins/<platform>/VERSION.txt rather than taking the
+            // highest dist version it finds. See AndroidPin for why.
             CopyAndroidLibraries();
         }
         else if (report.summary.platform == BuildTarget.iOS)
         {
-            // iOS does not call FindLatestVersionInDist either: it reads the pin in
-            // Plugins/iOS/VERSION.txt. See IosXcframeworkPin for why.
+            // Plugins/iOS/VERSION.txt. See XcframeworkPin for why.
             CopyiOSLibraries(config);
         }
         else if (report.summary.platform == BuildTarget.StandaloneWindows64)
         {
-            // Windows does not call FindLatestVersionInDist: it reads the pin in
-            // Plugins/Windows/VERSION.txt instead. See WindowsPin for why.
+            // Plugins/Windows/VERSION.txt. See WindowsPin for why.
             CopyWindowsLibraries(config);
         }
         else if (report.summary.platform == BuildTarget.StandaloneOSX)
@@ -266,11 +263,8 @@ public class PreBuildProcessor : IPreprocessBuildWithReport
             PlayerSettings.usePlayerLog = false;
             UnityEngine.Debug.Log("[Build] Set PlayerSettings.usePlayerLog = false for macOS");
 #endif
-            string latestVersion = FindLatestVersionInDist();
-            if (!string.IsNullOrEmpty(latestVersion))
-            {
-                CopymacOSLibraries(config, latestVersion);
-            }
+            // Plugins/macOS/VERSION.txt. See XcframeworkPin for why.
+            CopymacOSLibraries(config);
         }
     }
 
@@ -343,39 +337,6 @@ public class PreBuildProcessor : IPreprocessBuildWithReport
             BuildTarget.StandaloneWindows64 => libraryPath.Contains("Windows"),
             _ => false,
         };
-    }
-
-    /// <summary>
-    /// Finds the highest semantic version in the native-toolkit dist directory.
-    /// </summary>
-    private string FindLatestVersionInDist()
-    {
-        if (!Directory.Exists(NativeToolkitDistRoot))
-        {
-            UnityEngine.Debug.LogError($"[Build] Native-toolkit dist root not found: {NativeToolkitDistRoot}");
-            return null;
-        }
-
-        var versions = new List<(string dir, Version semanticVersion)>();
-        foreach (string dir in Directory.GetDirectories(NativeToolkitDistRoot))
-        {
-            string dirName = Path.GetFileName(dir);
-            if (Version.TryParse(dirName, out var version))
-            {
-                versions.Add((dirName, version));
-            }
-        }
-
-        if (versions.Count == 0)
-        {
-            UnityEngine.Debug.LogError($"[Build] No valid semantic versions found in: {NativeToolkitDistRoot}");
-            return null;
-        }
-
-        // Sort by semantic version (descending) and return the highest
-        var highest = versions.OrderByDescending(v => v.semanticVersion).First();
-        UnityEngine.Debug.Log($"[Build] Using native-toolkit version: {highest.dir}");
-        return highest.dir;
     }
 
     /// <summary>
@@ -464,9 +425,9 @@ public class PreBuildProcessor : IPreprocessBuildWithReport
         string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
         string destDir = Path.Combine(projectRoot, "Packages/com.jonghyunkim.nativetoolkit/Plugins/iOS");
 
-        IosXcframeworkPin pin = IosXcframeworkPin.Read(Path.Combine(destDir, IosXcframeworkPin.FileName));
+        XcframeworkPin pin = XcframeworkPin.Read(Path.Combine(destDir, XcframeworkPin.FileName), XcframeworkPin.Ios);
         UnityEngine.Debug.Log(
-            $"[Build][iOS] Pinned by {IosXcframeworkPin.FileName}: dist_version={pin.DistVersion}, " +
+            $"[Build][iOS] Pinned by {XcframeworkPin.FileName}: dist_version={pin.DistVersion}, " +
             $"xcframeworks={string.Join(", ", pin.Xcframeworks)} (config={config})");
 
         // Resolve every source BEFORE deleting anything (deleting first and then failing to find a
@@ -587,34 +548,33 @@ public class PreBuildProcessor : IPreprocessBuildWithReport
     }
 
     /// <summary>
-    /// Copies macOS XCFramework (Debug/Release) from dist folder to Plugins/macOS.
+    /// Copies the XCFrameworks named by Plugins/macOS/VERSION.txt from the dist folder to Plugins/macOS,
+    /// and deletes every other XCFramework there.
     /// </summary>
-    private void CopymacOSLibraries(string config, string version)
+    /// <remarks>
+    /// This used to take the highest version folder in dist that it found, whichever OS that release was
+    /// for, and the highest-sorting XCFramework starting with "unity-mac-native-toolkit-" in it. A dist
+    /// without one logged an error and left the old XCFramework in place; macOS 2.0.0's two XCFrameworks
+    /// (mac-native-toolkit-2.0.0 and mac-native-toolkit-capi-2.0.0) would put the C ABI in the library's
+    /// slot. See <see cref="XcframeworkPin"/>.
+    /// </remarks>
+    private void CopymacOSLibraries(string config)
     {
-        UnityEngine.Debug.Log($"[Build][macOS] Copying libraries from dist (config={config}, version={version})");
-
         bool isDevelopmentBuild = string.Equals(config, "Debug", StringComparison.OrdinalIgnoreCase);
-        string xcfSuffix = config == "Debug" ? "-debug" : "";
-        string distMacDir = Path.Combine(NativeToolkitDistRoot, version, "mac");
-
-        if (!Directory.Exists(distMacDir))
-        {
-            UnityEngine.Debug.LogError($"[Build][macOS] macOS dist directory not found: {distMacDir}");
-            return;
-        }
 
         string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
         string destDir = Path.Combine(projectRoot, "Packages/com.jonghyunkim.nativetoolkit/Plugins/macOS");
 
-        // Resolve the source BEFORE deleting anything (deleting first and then failing to find a replacement would leave the project with no native libraries).
-        string selectedXcf2 = FindXcframeworkNameInDist(distMacDir, "unity-mac-native-toolkit-", xcfSuffix, "[Build][macOS]", isDevelopmentBuild);
-        if (string.IsNullOrEmpty(selectedXcf2))
-        {
-            UnityEngine.Debug.LogError(
-                $"[Build][macOS] Aborting copy: could not resolve an XCFramework in {distMacDir}. " +
-                "Existing libraries were left untouched.");
-            return;
-        }
+        XcframeworkPin pin = XcframeworkPin.Read(Path.Combine(destDir, XcframeworkPin.FileName), XcframeworkPin.MacOS);
+        UnityEngine.Debug.Log(
+            $"[Build][macOS] Pinned by {XcframeworkPin.FileName}: dist_version={pin.DistVersion}, " +
+            $"xcframeworks={string.Join(", ", pin.Xcframeworks)} (config={config})");
+
+        // Resolve every source BEFORE deleting anything (deleting first and then failing to find a
+        // replacement would leave the project with no native libraries). A pin that does not resolve
+        // throws instead of copying whatever else is in dist.
+        string distMacDir = Path.Combine(NativeToolkitDistRoot, pin.DistVersion, "mac");
+        IReadOnlyList<string> selected = pin.ResolveIn(distMacDir, isDevelopmentBuild);
 
         if (!Directory.Exists(destDir))
         {
@@ -622,7 +582,8 @@ public class PreBuildProcessor : IPreprocessBuildWithReport
         }
         else
         {
-            // Clean existing xcframeworks only now that the replacement is known to exist.
+            // Clean existing xcframeworks only now that every replacement is known to exist. Their .meta
+            // files stay, as on iOS: the same name copied back keeps its GUID and import settings.
             foreach (string xcfDir in Directory.GetDirectories(destDir, "*.xcframework"))
             {
                 Directory.Delete(xcfDir, true);
@@ -630,8 +591,11 @@ public class PreBuildProcessor : IPreprocessBuildWithReport
             }
         }
 
-        CopyDirectory(Path.Combine(distMacDir, selectedXcf2), Path.Combine(destDir, selectedXcf2));
-        UnityEngine.Debug.Log($"[Build][macOS] Copied {selectedXcf2}");
+        foreach (string name in selected)
+        {
+            CopyDirectory(Path.Combine(distMacDir, name), Path.Combine(destDir, name));
+            UnityEngine.Debug.Log($"[Build][macOS] Copied {name}");
+        }
 
         AssetDatabase.Refresh();
 
@@ -643,99 +607,6 @@ public class PreBuildProcessor : IPreprocessBuildWithReport
         }
 
         UnityEngine.Debug.Log($"[Build][macOS] Copy completed to {destDir}");
-    }
-
-    /// <summary>
-    /// Finds an XCFramework folder name in dist using prefix and build-mode filter. macOS only: iOS
-    /// matches the names in Plugins/iOS/VERSION.txt exactly (<see cref="IosXcframeworkPin"/>).
-    /// Falls back to the release XCFramework when no <c>-debug.xcframework</c> variant is published
-    /// (dist does not always ship debug artifacts, and a test player build is always a development
-    /// build: UnityEditor.TestRunner PlayerLauncher forces BuildOptions.Development).
-    /// </summary>
-    private string FindXcframeworkNameInDist(string distDir, string prefix, string xcfSuffix, string logPrefix, bool isDevelopmentBuild)
-    {
-        if (!Directory.Exists(distDir))
-        {
-            UnityEngine.Debug.LogError($"{logPrefix} Dist directory not found: {distDir}");
-            return null;
-        }
-
-        string[] candidates = Directory.GetDirectories(distDir, "*.xcframework");
-
-        string selectedName = SelectXcframeworkName(candidates, prefix, xcfSuffix, preferDebug: isDevelopmentBuild, logPrefix);
-
-        if (selectedName == null && isDevelopmentBuild)
-        {
-            selectedName = SelectXcframeworkName(candidates, prefix, xcfSuffix: string.Empty, preferDebug: false, logPrefix);
-            if (selectedName != null)
-            {
-                UnityEngine.Debug.LogWarning(
-                    $"{logPrefix} No -debug.xcframework published for prefix={prefix}; falling back to the release XCFramework: {selectedName}");
-            }
-        }
-
-        if (selectedName == null)
-        {
-            string available = string.Join(", ", candidates.Select(Path.GetFileName));
-            UnityEngine.Debug.LogError($"{logPrefix} XCFramework not found. prefix={prefix}, xcfSuffix={xcfSuffix}, isDevelopmentBuild={isDevelopmentBuild}, distDir={distDir}, available={available}");
-            return null;
-        }
-
-        UnityEngine.Debug.Log($"{logPrefix} Selected XCFramework: {selectedName}");
-        return selectedName;
-    }
-
-    /// <summary>
-    /// Picks the highest-sorting XCFramework matching <paramref name="prefix"/> and the requested
-    /// debug/release flavour. Returns null when no candidate matches.
-    /// </summary>
-    private static string SelectXcframeworkName(string[] candidates, string prefix, string xcfSuffix, bool preferDebug, string logPrefix)
-    {
-        string selectedName = null;
-        bool hasMultipleMatches = false;
-
-        foreach (string candidatePath in candidates)
-        {
-            string candidateName = Path.GetFileName(candidatePath);
-            if (!candidateName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            bool isDebugName = candidateName.EndsWith("-debug.xcframework", StringComparison.OrdinalIgnoreCase);
-            bool suffixMatched;
-
-            if (preferDebug)
-            {
-                suffixMatched = candidateName.EndsWith(xcfSuffix + ".xcframework", StringComparison.OrdinalIgnoreCase);
-            }
-            else
-            {
-                suffixMatched = candidateName.EndsWith(".xcframework", StringComparison.OrdinalIgnoreCase) && !isDebugName;
-            }
-
-            if (!suffixMatched)
-            {
-                continue;
-            }
-
-            if (selectedName == null || string.Compare(candidateName, selectedName, StringComparison.OrdinalIgnoreCase) > 0)
-            {
-                hasMultipleMatches = selectedName != null || hasMultipleMatches;
-                selectedName = candidateName;
-            }
-            else
-            {
-                hasMultipleMatches = true;
-            }
-        }
-
-        if (selectedName != null && hasMultipleMatches)
-        {
-            UnityEngine.Debug.LogWarning($"{logPrefix} Multiple XCFramework matches found. Selected: {selectedName}");
-        }
-
-        return selectedName;
     }
 
     /// <summary>

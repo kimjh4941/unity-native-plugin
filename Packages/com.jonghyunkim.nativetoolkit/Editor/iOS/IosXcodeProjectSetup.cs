@@ -50,7 +50,7 @@ namespace JonghyunKim.NativeToolkit.Editor.iOS
         internal static void Apply(string xcodeProjectDir)
         {
             string pluginsIos = Path.GetFullPath($"{PackageRoot}/Plugins/iOS");
-            IosXcframeworkPin pin = IosXcframeworkPin.Read(Path.Combine(pluginsIos, IosXcframeworkPin.FileName));
+            XcframeworkPin pin = XcframeworkPin.Read(Path.Combine(pluginsIos, XcframeworkPin.FileName), XcframeworkPin.Ios);
             IReadOnlyList<string> names = pin.ResolvePresentIn(pluginsIos);
 
             string pbxPath = PBXProject.GetPBXProjectPath(xcodeProjectDir);
