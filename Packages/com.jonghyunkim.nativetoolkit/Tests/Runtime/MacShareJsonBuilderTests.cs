@@ -1,8 +1,8 @@
 #nullable enable
 
 using NUnit.Framework;
-using JonghyunKim.NativeToolkit.Runtime.Share;
 
+using JonghyunKim.NativeToolkit.Runtime.macOS.Share;
 namespace JonghyunKim.NativeToolkit.Tests
 {
     public sealed class MacShareJsonBuilderTests

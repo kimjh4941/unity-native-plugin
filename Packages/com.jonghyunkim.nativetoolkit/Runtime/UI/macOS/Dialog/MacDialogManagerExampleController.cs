@@ -7,6 +7,7 @@ using System.Collections.Generic;
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
 using JonghyunKim.NativeToolkit.Runtime.Common;
 using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 
 /// <summary>

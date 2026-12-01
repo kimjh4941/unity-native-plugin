@@ -7,8 +7,8 @@ using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
-using JonghyunKim.NativeToolkit.Runtime.Clipboard;
 
+using JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard;
 namespace JonghyunKim.NativeToolkit.Tests
 {
     /// <summary>

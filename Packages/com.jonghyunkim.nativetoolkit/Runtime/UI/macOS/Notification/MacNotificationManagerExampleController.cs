@@ -6,6 +6,7 @@ using JonghyunKim.NativeToolkit.Runtime.Notification;
 using UnityEngine;
 using UnityEngine.UIElements;
 
+using JonghyunKim.NativeToolkit.Runtime.macOS.Notification;
 /// <summary>
 /// Example controller demonstrating macOS notification features via <see cref="MacNotificationManager"/>.
 /// </summary>

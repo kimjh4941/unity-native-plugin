@@ -3,6 +3,7 @@
 using NUnit.Framework;
 using JonghyunKim.NativeToolkit.Runtime.Notification;
 
+using JonghyunKim.NativeToolkit.Runtime.macOS.Notification;
 namespace JonghyunKim.NativeToolkit.Tests
 {
     public sealed class MacNotificationResultTests

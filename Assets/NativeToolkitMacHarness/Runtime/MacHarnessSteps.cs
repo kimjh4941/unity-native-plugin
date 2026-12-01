@@ -7,9 +7,11 @@ using System.Collections;
 using System.Collections.Generic;
 using JonghyunKim.NativeToolkit.Runtime.Dialog;
 using JonghyunKim.NativeToolkit.Runtime.Notification;
-using JonghyunKim.NativeToolkit.Runtime.Share;
 using UnityEngine;
 
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Notification;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Share;
 namespace JonghyunKim.NativeToolkit.MacHarness
 {
     /// <summary>What a step reads and how it reports (one item per step).</summary>

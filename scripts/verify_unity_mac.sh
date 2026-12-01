@@ -433,7 +433,11 @@ i = t.find("native-toolkit: notification install (begin)")
 m = t.find("return PlayerMain(argc, argv);")
 sys.exit(0 if 0 <= g < m and (i < 0 or g < i) else 1)
 PY
-echo "  bundle id, build token, VM guard: ok"
+# The package's build steps embed the native toolkit (1.x: UnityMacPlugin.framework). An export right after another
+# build target's compile once skipped them silently (2026-12-02): every native call then failed in the VM.
+[ -d "$APP/Contents/Frameworks/UnityMacPlugin.framework" ] \
+  || fail "the .app has no UnityMacPlugin.framework (the package's build steps did not run; export again)"
+echo "  bundle id, build token, VM guard, UnityMacPlugin.framework: ok"
 if [ "$BUILD_ONLY" = 1 ]; then
   echo "[out] Build/verify_unity_mac/$STAMP-$WHERE/ (--build-only: no VM was touched)"
   exit 0

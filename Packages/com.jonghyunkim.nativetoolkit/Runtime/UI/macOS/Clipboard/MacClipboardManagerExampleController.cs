@@ -5,9 +5,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
-using JonghyunKim.NativeToolkit.Runtime.Clipboard;
 using UnityEngine;
 using UnityEngine.UIElements;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard;
 using Debug = UnityEngine.Debug;
 
 /// <summary>
