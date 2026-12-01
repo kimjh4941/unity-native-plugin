@@ -11,10 +11,10 @@
 
 ## 次にすること（再開の手がかり。区切りごとに書き直す）
 
-最終更新: 2026-12-02 07:10
+最終更新: 2026-12-02 08:37
 
-1. **段 3-S は終わった**（[結果](results/2026-12-02-macos-c-abi-3s-switch-result-v1.md)。`8f2d122`・`f74c626`・`db6ae34`・`f4a4e21`・`468ff79`）。パッケージの macOS は native-toolkit 2.0.0（`dist/1.15.0/mac` `b9eabeb2`）で、4 機能は「使えない」。V-1〜V-9 は全部通った（VM は 15 と 26 の Mono・IL2CPP・入れない設定、git の URL の利用者の形の起動も）。設計と違ったのは 3 つ: install の delegate の実行時の名前は `MacLibrary.NotificationDelegateProxy`、il2cpp の `--linker-flags` は道を単引用符で囲む（空白の道）、Unity 6000.4 は `BuildFailedException` の後も後の preprocess を呼ぶ（`PreBuildProcessor` が自分で止まる）。**次は段 3 の Dialog**（機能ごとの設計 → 実装 → 3-R の表の 2.0.0 の期待で VM。ハーネスは `NTK_MAC_CABI_2_DIALOG` を足すと Dialog の 3-R の手順が戻る）。段 2・3-0・3-R の経緯は前の版の README（git の履歴）と各結果のファイル
-2. **1.x の既知の不具合 2 つ**（段 3-R に書く。結果のファイルの表）: (a) このリポジトリの `MacDialogManager` が参照を持たないクロージャーの delegate をネイティブに渡し、ダイアログを開いている間に GC が走ると結果が失われる（利用者に報告済み。1.x を直すかは利用者の判断）。ハーネスのダイアログの手順は段 3 で Dialog を移すまで GC を止めて流す（`WithoutGc`、移したら外す）。(b) native-toolkit の UnityMacPlugin の `showFileDialog` などが message の NULL で落ちる（native-toolkit は 1.x を直さない。2.0.0 は NULL を「message なし」）
+1. **段 3 の Dialog は終わった**（[結果](../../macos/dialog/results/2026-12-02-macos-dialog-cabi-result-v1.md)、[設計 v3](../../macos/dialog/designs/2026-12-02-macos-dialog-cabi-design-v3.md)、[項目の表 v4](../../macos/dialog/designs/2026-12-02-macos-dialog-vm-test-plan-v4.md)）。`MacDialogManager` は C ABI 2.0.0 を呼び、VM の 15・26 の Mono・IL2CPP で Dialog の全項目が期待の全文と一致した。K-1（GC）と K-2（NULL で落ちる）は直った。native-toolkit の負の weight の不具合を報告し、直した dist `31514fd5` に替えた。**次は段 3 の Share**（Dialog と同じ順: 機能の写し方の設計 → レビュー → 実装 → 3-R の表の 2.0.0 の期待で VM。ハーネスは `NTK_MAC_CABI_2_SHARE`）。段 3-S は [結果](results/2026-12-02-macos-c-abi-3s-switch-result-v1.md)
+2. **1.x の既知の不具合 2 つ**（段 3-R に書く。結果のファイルの表。**どちらも 2.0.0 では直った**）: (a) このリポジトリの `MacDialogManager` が参照を持たないクロージャーの delegate をネイティブに渡し、ダイアログを開いている間に GC が走ると結果が失われる（利用者に報告済み。1.x を直すかは利用者の判断）。ハーネスのダイアログの手順は段 3 で Dialog を移すまで GC を止めて流す（`WithoutGc`、移したら外す）。(b) native-toolkit の UnityMacPlugin の `showFileDialog` などが message の NULL で落ちる（native-toolkit は 1.x を直さない。2.0.0 は NULL を「message なし」）
 3. VM は共有の排他（`~/.tart/ntk-vm.lock`）をスクリプトが持つ。native-toolkit が持っている間は待つ（`python3 scripts/ntk_vm_lock.py status`）。使う前と後の知らせも続ける
 4. **組み直した dist が届いた**: native-toolkit `dist/1.15.0/mac` は `b9eabeb2`（`feature/NTKIT-19`）。ヘッダーの値・型・名前と振る舞いの差分の表は native-toolkit-1e の 2026-12-02 01:00 ごろの知らせと、第 2 部の 16 章・17.5・17.6・付録 A。段 3-S で `Mac*CApi` の宣言と照合のテスト（MU-12）に入れる
 5. 任された範囲（記憶 `feedback_macos_cabi_autonomy`）: コミット・push・レビューの回数・設計の判断。PR 以降と、この Mac の私物に触れる操作は毎回聞く
