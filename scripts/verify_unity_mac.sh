@@ -42,7 +42,7 @@ PROFILE="Assets/Settings/Build Profiles/macOS Profile.asset"
 BUNDLE="com.jonghyunkim.nativetoolkit.mactest"
 PRODUCT="NtkMacTest"
 APP_NAME="NtkMacTest"
-DEFAULT_STEPS="1:ping,1:dialog-alert,1:dialog-alert-drop,1:dialog-panel-cancel,1:share-picker-escape,1:permission-before-allow,1:cold-arm,2:cold-landed,2:dialog-alert"
+DEFAULT_STEPS="1:ping,1:dialog-alert-nogc,1:dialog-alert-drop,1:dialog-panel-cancel,1:share-picker-escape,1:permission-before-allow,1:cold-arm,2:cold-landed,2:dialog-alert-nogc"
 NC_GROUP_PREFS="Library/Group Containers/group.com.apple.usernoted/Library/Preferences/group.com.apple.usernoted.plist"
 PLUGINS="Packages/com.jonghyunkim.nativetoolkit/Plugins/macOS"
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
@@ -211,7 +211,8 @@ done
 for folder in "$HOME"/ntk-unity/runs/*; do
   [ -d "$folder" ] && [ "$folder" != "$RD" ] && rm -rf "$folder" && echo "NTK-VM removed a previous run folder"
 done
-rm -rf "$HARNESS_DIR"
+rm -rf "$HARNESS_DIR" "$CONTAINER/Logs/ntk-player.log"
+rm -f "$HOME/Library/Logs/DiagnosticReports/$PRODUCT"* 2>/dev/null
 mkdir -p "$RD/ui"
 echo "NTK-VM clean"'
 }
@@ -477,7 +478,10 @@ for i in $(seq 1 90); do
 done
 [ "$ready" = 1 ] || { vm_ssh "grep -a 'NTK-MAC-UI\|error' \"$RD/helper.log\" | tail -5" || true; fail "the helper did not say ready"; }
 echo "[vm] helper ready; opening the player"
-vm_ssh "open -n \"$RD/$PRODUCT.app\" --args -ntkRun $RUN -ntkPort $PORT -ntkSteps '$STEPS' -ntkToken $TOKEN"
+# The sandboxed player writes no Player.log of its own where the host looks: -logFile puts it in the container (a
+# cold-started generation gets no arguments and logs nowhere).
+vm_ssh "open -n \"$RD/$PRODUCT.app\" --args -ntkRun $RUN -ntkPort $PORT -ntkSteps '$STEPS' -ntkToken $TOKEN \
+-logFile \"$CONTAINER/Logs/ntk-player.log\""
 
 # The run ends at done, at the helper's end, at the run limit (a failure whatever comes later; review v1, Codex C-1),
 # or when no player has run for 60 s (it ended without results, R-7; a cold start leaves a gap of seconds).
@@ -501,9 +505,15 @@ echo "[vm] reading the results"
 vm_ssh "cat \"$HARNESS_DIR/results-$RUN.json\" 2>/dev/null" > "$OUT/results-$RUN.json" || true
 vm_ssh "cat \"$RD/helper.log\" 2>/dev/null" > "$PRIVATE/helper.log" || true
 HELPER_EXIT="$(vm_ssh "cat \"$RD/helper.exit\" 2>/dev/null" || echo none)"
-grep -aE '^\[NTK-MAC-UI\]|Test Case|Executed [0-9]+ test|TEST EXECUTE' "$PRIVATE/helper.log" > "$OUT/helper-lines.txt" || true
-vm_ssh "cat \"$CONTAINER/Logs/\"*/*/Player.log 2>/dev/null; cat \"$CONTAINER/Logs/Unity/Player.log\" 2>/dev/null" \
-  | grep -aE 'NTK-MAC-HARNESS|Exception|error' > "$OUT/player-lines.txt" || true
+# The VM's own paths only (no label of Notification Center is printed by the helper; design v3, privacy).
+grep -aE '^\[NTK-MAC-UI\]|Test Case|Executed [0-9]+ test|TEST EXECUTE|error:|failed|Failure|Assertion' \
+  "$PRIVATE/helper.log" > "$OUT/helper-lines.txt" || true
+vm_ssh "cat \"$CONTAINER/Logs/ntk-player.log\" 2>/dev/null" > "$OUT/player.log" || true
+[ -s "$OUT/player.log" ] || echo "  (no player log in the container)"
+# Crash reports of the player in this run (prepare removed the older ones; the VM's paths only).
+vm_ssh "for f in \$(ls -t \"\$HOME/Library/Logs/DiagnosticReports/\" 2>/dev/null | grep '^$PRODUCT' | head -3); do \
+echo \"== \$f\"; cat \"\$HOME/Library/Logs/DiagnosticReports/\$f\"; done" > "$OUT/crash-reports.txt" || true
+[ -s "$OUT/crash-reports.txt" ] && echo "  the player crashed: crash-reports.txt" || rm -f "$OUT/crash-reports.txt"
 vm_finish
 
 echo "[gate]"

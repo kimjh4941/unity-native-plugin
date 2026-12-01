@@ -77,6 +77,7 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             ["ping"] = (Ping, true),
             ["dialog-alert"] = (DialogAlert, true),
             ["dialog-alert-drop"] = (DialogAlertDrop, true),
+            ["dialog-alert-nogc"] = (DialogAlertNoGc, true),
             ["dialog-panel-cancel"] = (DialogPanelCancel, true),
             ["share-picker-escape"] = (SharePickerEscape, true),
             ["permission-before-allow"] = (PermissionBeforeAllow, true),
@@ -102,7 +103,29 @@ namespace JonghyunKim.NativeToolkit.MacHarness
         private static IEnumerator DialogAlert(MacHarnessStepContext c) => Alert(c, drop: false);
 
         /// <summary>V-7: the helper presses, then drops the connection before it answers; the answer comes from its memory.</summary>
-        private static IEnumerator DialogAlertDrop(MacHarnessStepContext c) => Alert(c, drop: true);
+        private static IEnumerator DialogAlertDrop(MacHarnessStepContext c) => WithoutGc(Alert(c, drop: true));
+
+        private static IEnumerator DialogAlertNoGc(MacHarnessStepContext c) => WithoutGc(Alert(c, drop: false));
+
+        /// <summary>
+        /// 1.x's MacDialogManager hands native a closure delegate it keeps no reference to; a GC while the dialog is
+        /// open loses the result (an NRE in its dispatch; the 15 VM, 2026-12-02: dialog-alert fails, the same alert
+        /// with the GC off passes). The harness's dialog steps run with the GC off until Dialog moves to the C ABI
+        /// (stage 3, static MonoPInvokeCallback); then this goes. dialog-alert keeps the 1.x behavior for stage 3-R.
+        /// </summary>
+        private static IEnumerator WithoutGc(IEnumerator step)
+        {
+            UnityEngine.Scripting.GarbageCollector.Mode before = UnityEngine.Scripting.GarbageCollector.GCMode;
+            UnityEngine.Scripting.GarbageCollector.GCMode = UnityEngine.Scripting.GarbageCollector.Mode.Disabled;
+            try
+            {
+                yield return step;
+            }
+            finally
+            {
+                UnityEngine.Scripting.GarbageCollector.GCMode = before;
+            }
+        }
 
         private static IEnumerator Alert(MacHarnessStepContext c, bool drop)
         {
@@ -122,9 +145,17 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             bool success = false;
             Action<string?, int, bool, bool, bool, string?> handler = (t, index, suppression, help, ok, error) =>
             {
-                results++;
-                title = t;
-                success = ok;
+                try
+                {
+                    Debug.Log($"[NTK-MAC-HARNESS] alert result arrived index={index} success={ok}");
+                    results++;
+                    title = t;
+                    success = ok;
+                }
+                catch (Exception e)
+                {
+                    Debug.Log($"[NTK-MAC-HARNESS] alert handler threw {e}");
+                }
             };
             MacDialogManager.Instance.AlertDialogResult += handler;
             try
@@ -152,7 +183,9 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             }
         }
 
-        private static IEnumerator DialogPanelCancel(MacHarnessStepContext c)
+        private static IEnumerator DialogPanelCancel(MacHarnessStepContext c) => WithoutGc(PanelCancel(c));
+
+        private static IEnumerator PanelCancel(MacHarnessStepContext c)
         {
             int results = 0;
             bool cancelled = false;
@@ -165,7 +198,9 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             try
             {
                 int number = c.Link.Send("panel-cancel");
-                MacDialogManager.Instance.ShowFileDialog("NTK harness open");
+                // Not the default null message: 1.x's native showFileDialog ends the app on a NULL message
+                // ([NSString stringWithUTF8String:NULL]; the first VM run, 2026-12-02). Recorded for stage 3-R.
+                MacDialogManager.Instance.ShowFileDialog("NTK harness open", "The VM helper cancels.");
                 string? answer = null;
                 yield return c.Link.Wait(number, MacHarnessProtocol.ScreenAnswerTimeoutSeconds, a => answer = a);
                 yield return MacHarnessStepContext.Until(() => results > 0, 10f);
