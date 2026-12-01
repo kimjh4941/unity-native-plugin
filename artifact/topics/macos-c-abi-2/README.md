@@ -22,6 +22,9 @@
 
 ## 設計書
 
+- [designs/2026-12-01-macos-vm-test-harness-design-v1.md](designs/2026-12-01-macos-vm-test-harness-design-v1.md): 段 2 の VM で Player のテストを流す仕組みと、VM の中の UI の手伝い役（HM-1〜HM-7、V-1〜V-6）。レビュー中
+- 利用者の判断の見直し（2026-12-01）: 1.x の記録を 4 機能とも取る（計画書 6.2、段 3-R）
+
 - [designs/2026-12-01-macos-c-abi-2c-plan-design-v2.md](designs/2026-12-01-macos-c-abi-2c-plan-design-v2.md): 進め方と移行全体で決めること（MU-1〜MU-14、段 0〜4）。v1 からの変更は 0 章、残件は 7・8 章
 - レビュー: [v1 サブエージェント](reviews/2026-12-01-macos-c-abi-2c-plan-design-review-v1-subagent.md)、[v1 Codex](reviews/2026-12-01-macos-c-abi-2c-plan-design-review-v1-codex.md)、[v2 サブエージェント](reviews/2026-12-01-macos-c-abi-2c-plan-design-review-v2-subagent.md)、[v2 Codex](reviews/2026-12-01-macos-c-abi-2c-plan-design-review-v2-codex.md)
 

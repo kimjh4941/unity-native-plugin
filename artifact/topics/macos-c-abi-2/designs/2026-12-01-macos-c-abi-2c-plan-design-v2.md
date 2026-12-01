@@ -150,6 +150,7 @@ macOS には仕組みが無い（F-15）。iOS は段 2 で `verify_unity_ios.sh
 | 1 | スパイク（コミットしない写しで）: `dist/1.15.0` の 2 つを入れ、MU-1 の口（`NativeToolkit.Editor` の post-build）と MU-2 の `Main.cpp` の差し込みと MU-3 の IL2CPP を試作し、Mono と IL2CPP で `ntk_version() == 0x020000`、install が `NONE` を返すこと、書き出し直しと Append で二重にならないこと、MU-1 の「Create Xcode Project でない」の扱い（Test Runner の Player のビルドを含む）、MU-5、MU-14 の形。**形 2 の通知のクリックからのコールドスタート（MU-2）**。VM の手伝い役はまだ無いので、起動はこの Mac で、理由と 4 項目を示して許可を得て行う（1a-9 と同じ形。システムの画面は利用者の手）。結果で MU-1・MU-2・MU-3 を決める | 1 回（この Mac） |
 | 2 | `scripts/verify_unity_mac.sh`（MU-11）の層 0、テスト用のシーンの手順の口、VM への受け渡しと VM の中の起動、**VM の中の UI の手伝い役**（設計 → レビュー → 実装）。1.x のまま最小の手順（各機能を呼べる）で 15 と 26 の VM で流す。3-S の後は、まだ移していない機能の期待を「使えない」に替え、移すたびに戻す（iOS の I-11 と同じ） | VM（許可なし） |
 | 3-0 | 4 機能の型を `Runtime/macOS/<Feature>/` に移す（MU-9）。`using` を直す。EditMode・Editor の PlayMode・書き出しが基準と同じ | - |
+| 3-R | （6.2 で足した）機能ごとの確かめる項目の表 → レビュー → 1.x のまま VM で記録（4 機能）。iOS の段 3-R と同じ | VM |
 | 3-S | 切り替え（MU-10）: MU-1 の口・MU-2・MU-3・MU-5・MU-6 の共通部・MU-12 の照合を入れ、`VERSION.txt` を 1.15.0 にし、xcframework を替え、ブリッジの宣言と `PostBuildProcessor` の macOS の部分を消し、最小を 15.0 にする。4 機能は「使えない」に落ちる。`ntk_version` と install を VM の起動で確かめ、MU-14 の形でも | VM |
 | 3 | 機能ごとに: **写し方の設計 → レビュー → 実装 → EditMode・Editor の PlayMode・書き出し → 起動の手順（許可）→ 実装のレビュー → 実装結果**。順は Dialog → Share → Clipboard → Notification（iOS と同じ）。各機能で `common.md` と `testing.md` を直す | VM |
 | 3-E | 本物の 2.0.0 で Team の署名、Hardened Runtime（`allow-jit`）、sandbox の起動。IL2CPP の起動 | VM |
@@ -190,6 +191,12 @@ macOS には仕組みが無い（F-15）。iOS は段 2 で `verify_unity_ios.sh
 | MU-3 IL2CPP | **6000.4.2f1 に macOS の IL2CPP のモジュールを入れて確かめる**（Hub の操作は利用者） |
 | MU-11 確かめ方 | **起動する確かめは 15 と 26 の VM で流し、システムの画面は VM の中の UI の手伝い役が押す。1.x の記録は取らない** |
 | MU-1 直の `.app` のビルド | **止める**。段 1 で Test Runner などへの影響を見てから確定し、困るなら理由を添えて聞き直す。直のビルドは Unity が組み終えた雛形（`MacStandaloneSupport/Variations/*/UnityPlayer.app`）に中身を入れるだけで、framework のリンクも `Main.cpp` の直しもできない（利用者への説明に使った） |
+
+### 6.2 判断の見直し（2026-12-01、利用者）
+
+| 項目 | 決定 |
+|---|---|
+| MU-11 の 1.x の記録 | **4 機能とも取る**（6.1 の「取らない」を改めた）。iOS の段 3-R の記録は、予想と違う 1.x の振る舞いを捕まえていた（Dialog の同じフレームの 2 回の呼び出しで 2 つとも出る（レビューの 2 人の予想はどちらも外れた）、`SetBadgeCount(-1)` は 1.x でも失敗、Share の文言と背景での扱い）。段 2 の仕組みは各 Manager の公開 API を呼ぶので 1.x のまま流せる。**段 3-0 と 3-S の間に段 3-R を置く**: 機能ごとの確かめる項目の表 → レビュー → 1.x のまま 15 と 26 の VM で記録。同じ表を 2.0.0 の確かめに使う |
 
 ## 7. 残件（レビュー v1 で直さなかった指摘）
 
