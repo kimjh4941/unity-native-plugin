@@ -11,9 +11,9 @@
 
 ## 次にすること（再開の手がかり。区切りごとに書き直す）
 
-最終更新: 2026-12-02 02:05
+最終更新: 2026-12-02 02:50
 
-1. **段 2 は終わった**（[結果](results/2026-12-02-macos-vm-harness-stage2-result-v1.md)、`778a8ac`）: 15 と 26 の VM で V-3・V-4・V-5・V-7・V-10・V-12、15 で V-11、この Mac で V-9（`scripts/test_mac_vm_harness.py`）。流し方は `scripts/verify_unity_mac.sh --where vm|vm26 [--steps …] [--then …] [--wrong-copy]`（1 回 3 分ほど）。**次は段 3-0 と 3-R**（計画書 v2 の段 3 の前の作業: 各機能の項目の表、1.x の振る舞いの記録を VM で取る）。段 3-S（`dist/1.15.0/mac` `b9eabeb2` の宣言を `Mac*CApi` に）はその後
+1. **段 2 と段 3-0 は終わった**。段 2: [結果](results/2026-12-02-macos-vm-harness-stage2-result-v1.md)（`778a8ac`。`scripts/verify_unity_mac.sh --where vm|vm26 [--steps …] [--then …] [--wrong-copy]`、1 回 3 分ほど）。段 3-0: `033a4fd`（macOS の 31 ファイルを `Runtime/macOS/<Feature>/` へ、公開の 60 型に `[MovedFrom]`、接頭辞の無い Dialog の 3 型は `Runtime/Dialog/DialogTypes.cs`。EditMode 1640/1641、Editor の PlayMode 374/374、iOS の Profile のコンパイル、15 の VM の既定の手順）。**今は段 3-R**: 機能ごとの項目の表 → レビュー → 1.x を VM で記録。**Dialog の表は決まった**（[v3](../../macos/dialog/designs/2026-12-02-macos-dialog-vm-test-plan-v3.md)、レビュー 2 回で A1 が 0）。次は Share・Clipboard・Notification の表（iOS の表 `artifact/ios/<feature>/designs/*ui-test-plan*` と native-toolkit 第 2 部の 6 章・8.3・11 章・16 章を見て書く）、その後、表の項目を手伝い役（Dialog の表の 5 章の命令）と Player の手順に足して 15 と 26 で記録する
 2. **1.x の既知の不具合 2 つ**（段 3-R に書く。結果のファイルの表）: (a) このリポジトリの `MacDialogManager` が参照を持たないクロージャーの delegate をネイティブに渡し、ダイアログを開いている間に GC が走ると結果が失われる（利用者に報告済み。1.x を直すかは利用者の判断）。ハーネスのダイアログの手順は段 3 で Dialog を移すまで GC を止めて流す（`WithoutGc`、移したら外す）。(b) native-toolkit の UnityMacPlugin の `showFileDialog` などが message の NULL で落ちる（native-toolkit は 1.x を直さない。2.0.0 は NULL を「message なし」）
 3. VM は共有の排他（`~/.tart/ntk-vm.lock`）をスクリプトが持つ。native-toolkit が持っている間は待つ（`python3 scripts/ntk_vm_lock.py status`）。使う前と後の知らせも続ける
 4. **組み直した dist が届いた**: native-toolkit `dist/1.15.0/mac` は `b9eabeb2`（`feature/NTKIT-19`）。ヘッダーの値・型・名前と振る舞いの差分の表は native-toolkit-1e の 2026-12-02 01:00 ごろの知らせと、第 2 部の 16 章・17.5・17.6・付録 A。段 3-S で `Mac*CApi` の宣言と照合のテスト（MU-12）に入れる
