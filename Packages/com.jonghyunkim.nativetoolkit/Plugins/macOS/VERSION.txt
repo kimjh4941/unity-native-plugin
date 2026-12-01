@@ -44,4 +44,4 @@
 # native-toolkit's feature/NTKIT-19 branch (artifact/topics/macos-c-abi-2, 3-S design v3, 1.1).
 dist_version: 1.15.0
 xcframeworks: mac-native-toolkit-2.0.0.xcframework, mac-native-toolkit-capi-2.0.0.xcframework
-verified_native_toolkit_commit: b9eabeb2bf371f5aea01011bf7eebf745d4f797e
+verified_native_toolkit_commit: 31514fd50c755d96c8872d51715be48acccb2523
