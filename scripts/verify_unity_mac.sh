@@ -8,6 +8,7 @@
 #   scripts/verify_unity_mac.sh --where vm|vm26 [--steps <steps>] [--then <steps>]... [--wrong-copy]
 #                               [--keep-vm-run] [--run-limit <seconds>] [--build-only]
 #                               [--backend mono|il2cpp] [--profile <name>]
+#   scripts/verify_unity_mac.sh --where vm|vm26 --launch-app <path to .app>
 #
 #   --where vm        the macOS 15 VM (ntk-macos-15-new); vm26: the macOS 26 VM (ntk-macos-26)
 #   --steps           the player's steps, "<gen>:<name>,..." (MacHarnessSteps; default: the stage 2 set below)
@@ -22,6 +23,9 @@
 #   --backend         the scripting backend of the export (default mono). IL2CPP builds the app's scheme only
 #                     (3-S design v3, R2-3: building GameAssembly's scheme first made the app's scheme build it
 #                     again and fail on a .o.tmp rename in stage 1), into a derived data folder of this run
+#   --launch-app      MU-14 (3-S design v3, V-7): no export and no helper; copies the given .app (a user's form,
+#                     e.g. from a git URL install) to the VM, opens it, and passes when it still runs 10 s later with
+#                     no crash report. Such an app has no VM guard: it is opened in the VM only, never on this Mac
 #   --profile         the build profile under Assets/Settings/Build Profiles, without ".asset" (default
 #                     "macOS Profile"; "Test macOS Profile" has no build steps, so the committed XCFrameworks are
 #                     used as they are; "Test macOS SkipInstall Profile" sets the opt-out of the install)
@@ -64,7 +68,7 @@ LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchS
 fail() { echo "Error: $*" >&2; exit 1; }
 H() { python3 -I -B "$ROOT/scripts/mac_vm_harness.py" "$@"; }
 
-WHERE=""; STEPS="$DEFAULT_STEPS"; KEEP_VM_RUN=0; RUN_LIMIT=900; BUILD_ONLY=0; WRONG_COPY=0; THEN=(); BACKEND=mono
+LAUNCH_APP=""; WHERE=""; STEPS="$DEFAULT_STEPS"; KEEP_VM_RUN=0; RUN_LIMIT=900; BUILD_ONLY=0; WRONG_COPY=0; THEN=(); BACKEND=mono
 while [ $# -gt 0 ]; do
   case "$1" in
     --where) WHERE="${2:-}"; shift 2 ;;
@@ -76,6 +80,7 @@ while [ $# -gt 0 ]; do
     --run-limit) RUN_LIMIT="${2:-}"; shift 2 ;;
     --backend) BACKEND="${2:-}"; shift 2 ;;
     --profile) PROFILE_NAME="${2:-}"; shift 2 ;;
+    --launch-app) LAUNCH_APP="${2:-}"; shift 2 ;;
     *) fail "unknown option $1 (see the header of scripts/verify_unity_mac.sh)" ;;
   esac
 done
@@ -394,6 +399,34 @@ on_exit() {
 }
 trap on_exit EXIT
 trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
+
+# --- MU-14: launch a given .app only ----------------------------------------------------------------
+if [ -n "$LAUNCH_APP" ]; then
+  [ -d "$LAUNCH_APP/Contents/MacOS" ] || fail "--launch-app takes a .app"
+  PRODUCT="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$LAUNCH_APP/Contents/Info.plist")"
+  [[ "$PRODUCT" =~ ^[A-Za-z0-9_-]+$ ]] || fail "the app's executable name must be letters, digits, _ or -"
+  # vm_finish unregisters and removes "$RD/$PRODUCT.app".
+  [ "$(basename "$LAUNCH_APP")" = "$PRODUCT.app" ] || fail "the .app's folder must be named after its executable"
+  echo "[run] $STAMP ($WHERE) launch-only: $PRODUCT.app"
+  vm_lock_take
+  vm_start
+  vm_qualify
+  vm_prepare | grep '^NTK-VM' | sed 's/^/  /'
+  COPYFILE_DISABLE=1 tar -C "$(dirname "$LAUNCH_APP")" -cf - "$(basename "$LAUNCH_APP")" | vm_ssh "tar -xf - -C \"$RD\""
+  vm_script '
+app="$RD/'"$(basename "$LAUNCH_APP")"'"
+/usr/bin/open -n "$app" || { echo "NTK-VM open failed"; exit 1; }
+sleep 10
+if pgrep -x "$PRODUCT" >/dev/null; then echo "NTK-VM running after 10 s"; else echo "NTK-VM not running after 10 s"; fi
+ls "$HOME/Library/Logs/DiagnosticReports/" 2>/dev/null | grep "^$PRODUCT" | sed "s/^/NTK-VM crash report: /"
+stop_player || echo "NTK-VM could not stop the app"' > "$OUT/launch.txt"
+  sed 's/^/  /' "$OUT/launch.txt"
+  vm_finish
+  if grep -qx 'NTK-VM running after 10 s' "$OUT/launch.txt" && ! grep -q 'crash report' "$OUT/launch.txt"; then
+    echo "[result] passed"; exit 0
+  fi
+  echo "[result] FAILED"; exit 1
+fi
 
 # --- This Mac: export, build, layer 0 -----------------------------------------------------------
 
