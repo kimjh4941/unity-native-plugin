@@ -228,8 +228,82 @@ final class DriverUITests: XCTestCase {
             guard args.isEmpty else { return "fail bad-argument" }
             return Self.answer(SystemUI.pickerAbsent(app: player.app, timeout: 30))
         case "permission-answer":
-            guard args.count == 1, ["allow", "deny"].contains(args[0]) else { return "fail bad-argument" }
-            return Self.answer(SystemUI.permissionAnswer(appName: appName, allow: args[0] == "allow", timeout: 60))
+            // `allow|deny [<ms>]`: the optional raw wait (0-30000 ms) once the prompt is found (Notification v3 MN-1b).
+            guard (1...2).contains(args.count), ["allow", "deny"].contains(args[0]) else { return "fail bad-argument" }
+            var delay = 0
+            if args.count == 2 {
+                guard let ms = Int(args[1]), (0...30000).contains(ms) else { return "fail bad-argument" }
+                delay = ms
+            }
+            return Self.answer(SystemUI.permissionAnswer(appName: appName, allow: args[0] == "allow",
+                                                         delay: TimeInterval(delay) / 1000, timeout: 60))
+        case "permission-absent":
+            guard args.count == 1, let ms = Int(args[0]), (500...30000).contains(ms) else { return "fail bad-argument" }
+            return Self.answer(SystemUI.permissionAbsent(appName: appName, duration: TimeInterval(ms) / 1000))
+        case "alert-key":
+            guard args.count == 2, let text = Self.decode(args[0]) else { return "fail bad-argument" }
+            let key: SystemUI.AlertKey
+            switch args[1] {
+            case "escape": key = .escape
+            case "return": key = .return
+            default: return "fail bad-argument"
+            }
+            return Self.answer(SystemUI.alertKey(app: player, text: text, key: key, timeout: 60))
+        case "alert-check":
+            guard args.count == 2, let text = Self.decode(args[0]), let title = Self.decode(args[1]), !title.isEmpty else {
+                return "fail bad-argument"
+            }
+            return Self.answer(SystemUI.alertCheck(app: player, text: text, title: title, timeout: 60))
+        case "alert-help":
+            guard args.count == 1, let text = Self.decode(args[0]) else { return "fail bad-argument" }
+            return Self.answer(SystemUI.alertHelp(app: player, text: text, timeout: 60))
+        case "panel-disabled":
+            guard args.count == 2, let fixture = Self.decode(args[0]), let item = Self.decode(args[1]) else { return "fail bad-argument" }
+            return Self.answer(SystemUI.panelDisabled(app: player, fixture: fixture, item: item, timeout: 60))
+        case "panel-choose-many":
+            // The items are one Base64 string, comma-joined.
+            guard args.count == 2, let fixture = Self.decode(args[0]), let list = Self.decode(args[1]) else { return "fail bad-argument" }
+            let items = list.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+            return Self.answer(SystemUI.panelChooseMany(app: player, fixture: fixture, items: items, timeout: 60))
+        case "panel-confirm":
+            // An optional fixture (Base64): without it, the location's name must have the fixture's form.
+            guard args.count <= 1 else { return "fail bad-argument" }
+            let fixture = args.first.map { Self.decode($0) }
+            if case .some(.none) = fixture { return "fail bad-argument" }
+            return Self.answer(SystemUI.panelConfirm(app: player, fixture: fixture ?? nil, timeout: 60))
+        case "picker-present":
+            guard args.isEmpty else { return "fail bad-argument" }
+            return Self.answer(SystemUI.pickerPresent(app: player.app, timeout: 10))
+        case "picker-choose-copy":
+            guard args.isEmpty else { return "fail bad-argument" }
+            return Self.answer(SystemUI.pickerChooseCopy(app: player, timeout: 60))
+        case "pasteboard-write":
+            guard args.count == 1, let text = Self.decode(args[0]) else { return "fail bad-argument" }
+            return Self.answer(SystemUI.pasteboardWrite(text))
+        case "banner-click-live":
+            guard args.count == 3, let banner = Self.bannerText(args) else { return "fail bad-argument" }
+            return Self.answer(SystemUI.bannerClickLive(app: player, appName: appName, title: banner.title,
+                                                        subtitle: banner.subtitle, body: banner.body, timeout: 60))
+        case "banner-action", "banner-action-absent":
+            guard args.count == 4, let banner = Self.bannerText(args), let action = Self.decode(args[3]), !action.isEmpty else {
+                return "fail bad-argument"
+            }
+            if command == "banner-action" {
+                return Self.answer(SystemUI.bannerAction(app: player, appName: appName, title: banner.title, subtitle: banner.subtitle,
+                                                         body: banner.body, action: action, timeout: 60))
+            }
+            return Self.answer(SystemUI.bannerActionAbsent(app: player, appName: appName, title: banner.title, subtitle: banner.subtitle,
+                                                           body: banner.body, action: action, timeout: 60))
+        case "banner-reply":
+            // `<title> <subtitle|empty> <body> [<action title>] <text>`: the text input action is found in Options by its
+            // title, "Reply" when it is not given (the player's category and native-toolkit's CApiNotification.replyTitle).
+            guard (4...5).contains(args.count), let banner = Self.bannerText(args),
+                  let action = args.count == 5 ? Self.decode(args[3]) : "Reply", !action.isEmpty,
+                  let text = Self.decode(args[args.count - 1]), !text.isEmpty else {
+                return "fail bad-argument"
+            }
+            return Self.answer(SystemUI.bannerReply(app: player, appName: appName, title: banner.title, subtitle: banner.subtitle,
+                                                    body: banner.body, action: action, text: text, timeout: 60))
         case "background":
             guard args.isEmpty else { return "fail bad-argument" }
             return Self.answer(SystemUI.background(bundleId: player.bundleId, timeout: 10))
@@ -280,6 +354,18 @@ final class DriverUITests: XCTestCase {
     private static func decode(_ base64: String) -> String? {
         guard let data = Data(base64Encoded: base64) else { return nil }
         return String(data: data, encoding: .utf8)
+    }
+
+    /// The banner's `<title> <subtitle|empty> <body>` at the start of `args`: Base64 each, the title not empty. The
+    /// subtitle may be the raw word `empty` for none (an argument is never empty on the wire, and `empty` is never
+    /// Base64: its length is not a multiple of 4).
+    private static func bannerText(_ args: [String]) -> (title: String, subtitle: String?, body: String)? {
+        guard args.count >= 3, let title = decode(args[0]), !title.isEmpty, let body = decode(args[2]) else { return nil }
+        if args[1] == "empty" {
+            return (title, nil, body)
+        }
+        guard let subtitle = decode(args[1]) else { return nil }
+        return (title, subtitle.isEmpty ? nil : subtitle, body)
     }
 }
 

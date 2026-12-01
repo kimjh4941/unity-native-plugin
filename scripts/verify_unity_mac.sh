@@ -481,7 +481,8 @@ run_pass() {
   run="$(H new-id)"; port=$((47000 + RANDOM % 900))
   PASS_OUT="$OUT/pass-$index"; mkdir -p "$PASS_OUT"
   echo "[pass $index] $mode steps=$steps"
-  case ",$steps" in *:permission-before-*) reset=1 ;; esac
+  # The runs before the permission (HM-7): the stage 2 steps, and the Notification table's MN-1/1b/2 (stage 3-R).
+  case ",$steps," in *:permission-before-*|*,1:mn-1,*|*,1:mn-1b,*|*,1:mn-2,*) reset=1 ;; esac
   vm_script '
 stop_player || true
 rm -rf "$HARNESS_DIR" "$CONTAINER/Logs/ntk-player.log"

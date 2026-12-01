@@ -383,7 +383,8 @@ namespace JonghyunKim.NativeToolkit.MacHarness
         {
             string? answer = null;
             yield return s_current!.Ask(a => answer = a, "banner-action-absent", B64(title), B64(NtSubtitle), B64(NtBody), B64(action));
-            rec.Add($"act1-{tag}={(answer == "ok absent" ? "absent" : answer == "ok present" ? "present" : answer ?? "none")}");
+            // `ok no-options`: the banner showed no Options at all (no category), which counts as absent.
+            rec.Add($"act1-{tag}={(answer == "ok absent" ? "absent" : answer == "ok present" ? "present" : answer == "ok no-options" ? "absent(no-options)" : answer ?? "none")}");
             if (answer == null || !MacHarnessProtocol.IsSuccess(answer)) rec.Add($"helper banner-action-absent {answer ?? "none"}");
         }
 

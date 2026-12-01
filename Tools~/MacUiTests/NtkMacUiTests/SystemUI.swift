@@ -35,6 +35,38 @@
 //      (osMajorVersion), 297-319 (the gate before anything); .../Support/UnexpectedInterruptionGuard.swift 17-32
 //    mac/MacLibraryExample/MacLibraryExampleUITests/Support/OtherApps.swift 47-86 (FinderFront -> background)
 //
+//  The commands of the stage 3-R item tables (Dialog v3 5, Share v4 4, Clipboard v4 6, Notification v3 7), PORTED
+//  from native-toolkit d600b523 (the Support files above are the same at 5b6b43ff and d600b523, so the ranges above
+//  still hold). Source ranges (file:line at d600b523; paths under native-toolkit/):
+//    mac/MacLibraryCApiUITests/Support/CApiApp.swift
+//      181-183   hasKeyboardFocus (the reply field)
+//      507-538   CApiAlert.checkSuppression, checkboxValue -> alertCheck (the box also matched by its title)
+//      540-544   CApiAlert.pressHelp -> alertHelp
+//      693-701   CApiPanel.confirm -> panelConfirm, and the confirm of panelChooseMany
+//      719-722   CApiSharePicker.waitShown -> pickerPresent (read only)
+//      750-769   CApiSharePicker.copy -> pickerChooseCopy (buttonsSeen, 771-785, not ported: the detail gives a count)
+//    mac/MacLibraryCApiUITests/Support/CApiOverlay.swift
+//      38-39, 56-57   help, alertSuppressionCheckbox, copy -> Labels
+//    mac/MacLibraryCApiUITests/Support/CApiNotificationCenter.swift
+//      259-287   clickBody, hover -> bannerClickLive, openOptions
+//      289-335   optionsQuery, openOptions, waitForOneOpenMenu -> openOptions
+//      337-370   menuItem, menuItemCount, choose -> centerMenuItems, pressMenuItem, bannerAction, bannerActionAbsent
+//      372-387   escapeMenu -> escapeMenu (checks the one open menu, not an item known to be in it)
+//      389-422   replyField, reply -> bannerReply (the placeholder is not compared: it is the player's)
+//      424-432, 621-633   expectNoPermissionPrompt, QuietWatch -> permissionAbsent
+//      613-618   checkCenterInFront
+//    mac/MacLibraryExample/MacLibraryExampleUITests/Support/Panels.swift
+//      23, 130-147   PanelFixture.folders, choose(adding:) -> panelChooseMany (Cmd held from the second item)
+//    mac/MacLibraryExample/MacLibraryExampleUITests/Support/SampleApp.swift
+//      925-949   guardedClick(modifiers:) -> guardedClick's modifiers
+//      950-984   guardedTypeKey, checkBeforeKey (focused nil) -> checkBeforeKey
+//      1223-1228 SampleAlert.typeKey -> alertKey
+//    mac/MacLibraryExample/MacLibraryExampleUITests/Support/RunnerPasteboard.swift 22-30 (write) -> pasteboardWrite
+//    mac/MacLibraryExample/MacLibraryExampleUITests/DialogUITests.swift 106-123 (Return and Escape to the alert);
+//      149 (on the VM a row the panel would not let be chosen read enabled: see panelDisabled)
+//  Written here with the same checks (native-toolkit has none): alert-key's 3 s look for the close, panel-disabled's
+//  read of isEnabled, the no-fixture form of panel-confirm, permission-answer's wait before answering.
+//
 //  What changed in the port: the errors of the source (CApiUITestError and its StepCode) became `SystemUIResult`
 //  with one word of `SystemUI.Reason`; the session's interruption mark is a static of this file; the app is the
 //  Unity player taken with `XCUIApplication(bundleIdentifier:)` (never `launch()`), and its process is the pid
@@ -52,8 +84,12 @@
 //        panel, the panel service's), and no Notification Center window or banner list is over it
 //        (CApiApp.swift:391-420, 443-458; CApiOverlay.swift:94-130)
 //    R7  panels: only while the location pop-up shows the fixture, only from the one column listing exactly the
-//        fixture's items, scrolled into the panel first (macOS 26) (CApiApp.swift:627-691)
-//    R8  picker Escape: the app runningForeground and the frontmost app for AppKit by pid (CApiApp.swift:734-748)
+//        fixture's items, scrolled into the panel first (macOS 26) (CApiApp.swift:627-691). While adding an item
+//        with Cmd, and before confirming several, the location may also name one of the fixture's folders (choosing a
+//        folder moves into it; Panels.swift:136-140). panel-confirm without a fixture: the location's name has the
+//        fixture's form `ntk-uitest-<id>`
+//    R8  keys into the app (the picker's Escape, an alert's Escape or Return): the app runningForeground and the
+//        frontmost app for AppKit by pid (CApiApp.swift:734-748; SampleApp.swift:950-984)
 //    R9  front/behind by AppKit values, not XCUITest's state (CApiNotificationCenter.swift:130-166; OtherApps.swift)
 //    R10 front never launches: the app must already run as the player's pid (CApiApp.swift:186-189)
 //    R11 banner: found by its whole label (never another app's or a personal notification), the same group
@@ -71,6 +107,10 @@
 //        build token are the host's expected values (HM-3; CApiApp.swift:221-250)
 //    R17 an unexpected interruption: the monitor presses nothing and reads no label; it terminates the app and
 //        every later operation fails (UnexpectedInterruptionGuard.swift)
+//    R18 keys into Notification Center (a menu's Escape, the reply's text and Return): Notification Center is the
+//        frontmost app; the reply field is the one text view inside the root and has the keyboard focus, and is
+//        found again before Return (CApiNotificationCenter.swift:372-422, 613-618)
+//    R19 the suppression checkbox: found once, off before its press, read on within 5 s after it (CApiApp.swift:507-538)
 //
 //  UI tests never run on the development Mac (D-21): this file only compiles there.
 //
@@ -166,6 +206,12 @@ enum SystemUI {
     /// Wait before pressing a banner after it appeared (U-14 (b)).
     static let settleAfterAppear: TimeInterval = 1
     static let menuTimeout: TimeInterval = 5
+    /// How long the suppression checkbox may take to read on after its press (CApiApp.swift:507-508).
+    static let suppressionTimeout: TimeInterval = 5
+    /// How long the picker may take to list Copy (CApiApp.swift:752-753).
+    static let copyTimeout: TimeInterval = 5
+    /// How long alert-key looks for the alert to close after the key (Dialog v3 MD-4b, MD-4c).
+    static let alertKeyCloseWait: TimeInterval = 3
 
     // MARK: - Runner of every operation
 
@@ -309,6 +355,89 @@ enum SystemUI {
         }
     }
 
+    /// A key sent to an alert.
+    enum AlertKey {
+        case escape
+        case `return`
+
+        var key: String {
+            switch self {
+            case .escape: return XCUIKeyboardKey.escape.rawValue
+            case .return: return XCUIKeyboardKey.return.rawValue
+            }
+        }
+    }
+
+    /// Waits up to `timeout` for exactly one alert with `text` (Rule R2) and returns it once it has settled (Rule R3;
+    /// CApiApp.swift:485-490).
+    private static func settledAlert(_ player: Player, _ text: String, timeout: TimeInterval) throws -> XCUIElement {
+        let query = alertQuery(player.app, text)
+        _ = try waitForExactlyOne(query, "alert", timeout: timeout)
+        try waitSettled(try exactlyOne(query, "alert"), name: "the alert")
+        return try exactlyOne(query, "alert")
+    }
+
+    /// Waits up to `timeout` for exactly one alert with `text`, lets it settle and sends `key` to it with the app in
+    /// front (SampleApp.swift:1223-1228), then looks for up to 3 s whether the alert closed: `ok closed` or `ok open`.
+    /// Nothing else is pressed: an alert left open is the player's to close.
+    static func alertKey(app player: Player, text: String, key: AlertKey, timeout: TimeInterval) -> SystemUIResult {
+        perform(presses: true) {
+            let alert = try settledAlert(player, text, timeout: timeout)
+            // Rule R8.
+            try checkBeforeKey(player, name: "the alert's key")
+            alert.typeKey(key.key, modifierFlags: [])
+            try checkInterruption()
+            let closed = alertQuery(player.app, text).firstMatch.waitForNonExistence(timeout: alertKeyCloseWait)
+            try checkInterruption()
+            return closed ? "closed" : "open"
+        }
+    }
+
+    /// Waits up to `timeout` for exactly one alert with `text` and ticks its suppression checkbox titled `title`
+    /// (CApiApp.swift:507-538).
+    static func alertCheck(app player: Player, text: String, title: String, timeout: TimeInterval) -> SystemUIResult {
+        perform(presses: true) {
+            let alert = try settledAlert(player, text, timeout: timeout)
+            // Rule R19: exactly one box with the identifier and the title, off before its press.
+            let box = try exactlyOne(alert.checkBoxes.matching(NSPredicate(
+                format: "identifier == %@ AND (title == %@ OR label == %@)", Labels.alertSuppressionCheckbox, title, title)),
+                "suppression checkbox")
+            switch checkboxValue(box) {
+            case 0?:
+                break
+            case nil:
+                throw Failure(.unreadable, "the suppression checkbox's value cannot be read before its press")
+            case let value?:
+                throw Failure(.wrongState, "the suppression checkbox is \(value), not 0, before its press")
+            }
+            // Rules R4, R5, R6.
+            try guardedClick(box, .appWindow, player: player, name: "suppression checkbox")
+            try waitUntil("the suppression checkbox reading on", timeout: suppressionTimeout) { checkboxValue(box) == 1 }
+            return nil
+        }
+    }
+
+    /// Waits up to `timeout` for exactly one alert with `text` and presses its help button (CApiApp.swift:540-544).
+    /// The help button does not close the alert.
+    static func alertHelp(app player: Player, text: String, timeout: TimeInterval) -> SystemUIResult {
+        perform(presses: true) {
+            let alert = try settledAlert(player, text, timeout: timeout)
+            let help = try exactlyOne(alert.buttons.matching(NSPredicate(format: "label IN %@", Labels.help)), "help button")
+            // Rules R4, R5, R6.
+            try guardedClick(help, .appWindow, player: player, name: "help button")
+            return nil
+        }
+    }
+
+    /// A checkbox's value: 0 off, 1 on, nil when it cannot be read (CApiApp.swift:531-538).
+    private static func checkboxValue(_ box: XCUIElement) -> Int? {
+        switch box.value {
+        case let number as NSNumber: return number.intValue
+        case let text as String: return Int(text)
+        default: return nil
+        }
+    }
+
     // MARK: - Panels (CApiApp.swift:599-710; CApiOverlay.swift:203-225)
 
     /// The open or save panel of the app (either identifier; the source took the kind from the test).
@@ -358,6 +487,112 @@ enum SystemUI {
         }
     }
 
+    /// Waits up to `timeout` for exactly one panel, then chooses `items` (two or more distinct items of the fixture)
+    /// in that order, the first with a plain click and the rest with Cmd held (Panels.swift:130-147), and confirms with
+    /// the default button. Each item is taken only from the fixture's column (Rule R7).
+    static func panelChooseMany(app player: Player, fixture path: String, items: [String], timeout: TimeInterval) -> SystemUIResult {
+        perform(presses: true) {
+            let fixture = try PanelFixture.parse(path)
+            guard items.count >= 2, Set(items).count == items.count, items.allSatisfy(PanelFixture.items.contains) else {
+                throw Failure(.badArgument, "the items are not two or more distinct items of the fixture")
+            }
+            let query = panelQuery(player.app)
+            _ = try waitForExactlyOne(query, "panel", timeout: timeout)
+            for (index, item) in items.enumerated() {
+                let adding = index > 0
+                // Rule R7: at the fixture; while adding, also at one of its folders (Panels.swift:136-140).
+                try requireLocation(query, fixture, orFolder: adding, before: "choosing")
+                let panel = try exactlyOne(query, "panel")
+                try scrollPanelColumnIntoView(try fixtureItem(query, item), panel: panel, player: player, name: "fixture item")
+                let element = try fixtureItem(query, item)
+                try waitSettled(element, name: "fixture item")
+                try guardedClick(element, .panel, player: player, name: "fixture item", modifiers: adding ? .command : [])
+            }
+            // confirm (CApiApp.swift:694-701). Rule R7 again, with the fixture's column still there.
+            try requireLocation(query, fixture, orFolder: items.contains(where: PanelFixture.folders.contains), before: "confirming")
+            _ = try fixtureColumn(in: try columnSnapshot(try columnView(query)))
+            try pressPanelOK(query, player: player)
+            return nil
+        }
+    }
+
+    /// Waits up to `timeout` for exactly one panel and presses its default button (Open, Choose or Save) without
+    /// choosing anything (CApiApp.swift:693-701), while the location shows `fixture`; without a fixture, while the
+    /// location's name has the fixture's form (Rule R7).
+    static func panelConfirm(app player: Player, fixture path: String?, timeout: TimeInterval) -> SystemUIResult {
+        perform(presses: true) {
+            let fixture = try path.map(PanelFixture.parse)
+            let query = panelQuery(player.app)
+            _ = try waitForExactlyOne(query, "panel", timeout: timeout)
+            try waitUntil("the panel showing the fixture before confirming", timeout: elementTimeout, reason: .wrongFolder) {
+                guard let name = try locationName(query) else { return false }
+                return fixture.map { name == $0.name } ?? PanelFixture.isFixtureName(name)
+            }
+            try pressPanelOK(query, player: player)
+            return nil
+        }
+    }
+
+    /// Waits up to `timeout` for exactly one panel showing the fixture and reads whether `item` in the fixture's column
+    /// is enabled: `ok enabled` or `ok disabled`. Reads only (nothing is scrolled). The item is disabled when it, or
+    /// an element between it and the column, reads not enabled. On the 15 VM native-toolkit read a row the panel would
+    /// not let be chosen as enabled (DialogUITests.swift:149), so `enabled` may not mean choosable.
+    static func panelDisabled(app player: Player, fixture path: String, item: String, timeout: TimeInterval) -> SystemUIResult {
+        perform(presses: false) {
+            let fixture = try PanelFixture.parse(path)
+            guard PanelFixture.items.contains(item) else {
+                throw Failure(.badArgument, "the item is not one of the fixture's")
+            }
+            let query = panelQuery(player.app)
+            _ = try waitForExactlyOne(query, "panel", timeout: timeout)
+            // Rule R7.
+            try requireFixture(query, fixture, before: "reading")
+            // Rule R2: the item exactly once in the fixture's column.
+            _ = try fixtureItem(query, item)
+            let column = try fixtureColumn(in: try columnSnapshot(try columnView(query)))
+            var states: [Bool] = []
+            func visit(_ node: XCUIElementSnapshot, enabled: Bool) {
+                let here = enabled && node.isEnabled
+                if node.elementType == .textField, (node.value as? String) == item {
+                    states.append(here)
+                }
+                for child in node.children { visit(child, enabled: here) }
+            }
+            visit(column, enabled: true)
+            guard states.count == 1, let enabled = states.first else {
+                throw Failure(states.isEmpty ? .notFound : .ambiguous,
+                              "expected exactly one item in the fixture's column, found \(states.count)")
+            }
+            try checkInterruption()
+            return enabled ? "enabled" : "disabled"
+        }
+    }
+
+    /// The default button (`OKButton`), once enabled and settled (CApiApp.swift:697-700; Rules R4, R5, R6).
+    private static func pressPanelOK(_ query: XCUIElementQuery, player: Player) throws {
+        let panel = try exactlyOne(query, "panel")
+        let ok = try exactlyOne(panel.buttons.matching(identifier: Labels.okButton), Labels.okButton)
+        try waitUntil("OKButton being enabled", timeout: systemUITimeout) { ok.isEnabled }
+        try waitSettled(ok, name: Labels.okButton)
+        try guardedClick(ok, .panel, player: player, name: Labels.okButton)
+    }
+
+    /// The folder name the location pop-up shows (CApiApp.swift:628-633).
+    private static func locationName(_ query: XCUIElementQuery) throws -> String? {
+        let panel = try exactlyOne(query, "panel")
+        let popup = try exactlyOne(panel.popUpButtons.matching(identifier: Labels.wherePopup), Labels.wherePopup)
+        return popup.value as? String
+    }
+
+    /// Rule R7: waits until the location is the fixture, or, with `orFolder`, one of the fixture's folders.
+    private static func requireLocation(_ query: XCUIElementQuery, _ fixture: PanelFixture, orFolder: Bool,
+                                        before what: String) throws {
+        try waitUntil("the panel showing the fixture before \(what)", timeout: elementTimeout, reason: .wrongFolder) {
+            guard let name = try locationName(query) else { return false }
+            return name == fixture.name || (orFolder && PanelFixture.folders.contains(name))
+        }
+    }
+
     /// Whether the panel's location pop-up names the fixture folder (its name is unique per run).
     private static func isAtFixture(_ query: XCUIElementQuery, _ fixture: PanelFixture) throws -> Bool {
         let panel = try exactlyOne(query, "panel")
@@ -374,15 +609,34 @@ enum SystemUI {
     /// The text field of `item` in the column view, found only in the one column whose items are exactly the
     /// fixture's, so nothing of another folder can be chosen (Rule R7).
     private static func fixtureItem(_ query: XCUIElementQuery, _ item: String) throws -> XCUIElement {
+        let browser = try columnView(query)
+        let column = try fixtureColumn(in: try columnSnapshot(browser)).frame
+        let candidates = browser.textFields.matching(NSPredicate(format: "value == %@", item)).allElementsBoundByIndex
+            .filter { column.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+        guard candidates.count == 1, let element = candidates.first else {
+            throw Failure(candidates.isEmpty ? .notFound : .ambiguous,
+                          "expected exactly one item in the fixture's column, found \(candidates.count)")
+        }
+        return element
+    }
+
+    /// The panel's column view (exactly one).
+    private static func columnView(_ query: XCUIElementQuery) throws -> XCUIElement {
         let panel = try exactlyOne(query, "panel")
-        let browser = try exactlyOne(panel.browsers.matching(identifier: Labels.columnView), Labels.columnView)
-        let snapshot: XCUIElementSnapshot
+        return try exactlyOne(panel.browsers.matching(identifier: Labels.columnView), Labels.columnView)
+    }
+
+    private static func columnSnapshot(_ browser: XCUIElement) throws -> XCUIElementSnapshot {
         do {
-            snapshot = try browser.snapshot()
+            return try browser.snapshot()
         } catch {
             throw Failure(.unreadable, "the panel's column view could not be read")
         }
-        var fixtureColumns: [CGRect] = []
+    }
+
+    /// The one column (a scroll view without a scroll view inside) whose items are exactly the fixture's (Rule R7).
+    private static func fixtureColumn(in snapshot: XCUIElementSnapshot) throws -> XCUIElementSnapshot {
+        var fixtureColumns: [XCUIElementSnapshot] = []
 
         func names(in node: XCUIElementSnapshot) -> [String] {
             var found: [String] = []
@@ -396,7 +650,7 @@ enum SystemUI {
                 let listed = inner.flatMap(names(in:))
                 if node.children.allSatisfy({ $0.elementType != .scrollView }),
                    Set(listed) == PanelFixture.items, listed.count == PanelFixture.items.count {
-                    fixtureColumns.append(node.frame)
+                    fixtureColumns.append(node)
                 }
             }
             for child in node.children { visit(child) }
@@ -406,13 +660,7 @@ enum SystemUI {
             throw Failure(fixtureColumns.isEmpty ? .wrongFolder : .ambiguous,
                           "expected exactly one column listing the fixture, found \(fixtureColumns.count)")
         }
-        let candidates = browser.textFields.matching(NSPredicate(format: "value == %@", item)).allElementsBoundByIndex
-            .filter { column.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
-        guard candidates.count == 1, let element = candidates.first else {
-            throw Failure(candidates.isEmpty ? .notFound : .ambiguous,
-                          "expected exactly one item in the fixture's column, found \(candidates.count)")
-        }
-        return element
+        return column
     }
 
     /// The runner's fixture folder (the source's `PanelFixture`, the same rule, U-11).
@@ -421,7 +669,15 @@ enum SystemUI {
         let path: String
 
         static let items: Set<String> = ["a.txt", "b.txt", "note.md", "pic.png", "dirA", "dirB", "default.txt"]
+        /// The fixture's folders (Panels.swift:23).
+        static let folders: Set<String> = ["dirA", "dirB"]
         private static let prefix = "/private/tmp/ntk-uitest-"
+        private static let namePrefix = "ntk-uitest-"
+
+        /// Whether a folder name has the fixture's form `ntk-uitest-<id>` (panel-confirm without a fixture).
+        static func isFixtureName(_ name: String) -> Bool {
+            name.hasPrefix(namePrefix) && name.count > namePrefix.count && !name.contains("/")
+        }
 
         static func parse(_ raw: String) throws -> PanelFixture {
             let trimmed = raw.hasSuffix("/") ? String(raw.dropLast()) : raw
@@ -468,6 +724,64 @@ enum SystemUI {
             }
             try checkInterruption()
             return nil
+        }
+    }
+
+    /// `ok` once exactly one picker (the one popover of the app's tree) is shown within `timeout`, else `not-found`
+    /// (CApiApp.swift:719-722). Reads only; no service name is read.
+    static func pickerPresent(app: XCUIApplication, timeout: TimeInterval) -> SystemUIResult {
+        perform(presses: false) {
+            do {
+                try waitUntil("exactly one share picker", timeout: timeout) { app.popovers.count == 1 }
+            } catch let failure as Failure where failure.reason == .timeout {
+                throw Failure(.notFound, "expected exactly one share picker in \(timeout)s, found \(app.popovers.count)")
+            }
+            return nil
+        }
+    }
+
+    /// Waits up to `timeout` for exactly one picker and presses its Copy (CApiApp.swift:750-769): macOS 26 only (15's
+    /// picker has none: `not-found` without pressing). Copy is found by its title, exactly once, after up to 5 s for
+    /// the picker to list it, and pressed once settled with the checks of a press into the app. The failure's detail
+    /// gives the number of the picker's buttons, never their labels.
+    static func pickerChooseCopy(app player: Player, timeout: TimeInterval) -> SystemUIResult {
+        perform(presses: true) {
+            guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 else {
+                throw Failure(.notFound, "the share picker has Copy on macOS 26 only")
+            }
+            let popovers = player.app.popovers
+            let copyTitle = NSPredicate(format: "label IN %@", Labels.copy)
+            _ = try waitForExactlyOne(popovers, "share picker", timeout: timeout)
+            var picker = try exactlyOne(popovers, "share picker")
+            let deadline = Date(timeIntervalSinceNow: copyTimeout)
+            while picker.buttons.matching(copyTitle).count == 0 {
+                guard Date() < deadline else {
+                    throw Failure(.notFound, "the share picker has no Copy after \(copyTimeout)s; it has \(picker.buttons.count) buttons")
+                }
+                Thread.sleep(forTimeInterval: 0.2)
+                try checkInterruption()
+                picker = try exactlyOne(popovers, "share picker")
+            }
+            let copy = try exactlyOne(picker.buttons.matching(copyTitle), "Copy")
+            try waitSettled(copy, name: "Copy")
+            // Rules R4, R5, R6.
+            try guardedClick(copy, .appWindow, player: player, name: "Copy")
+            return nil
+        }
+    }
+
+    // MARK: - Pasteboard (RunnerPasteboard.swift:22-30)
+
+    /// Replaces the general pasteboard with `text` as another app would (clear, then one string) and answers the
+    /// change count right after. The VM only (Rule R1): it replaces what is on the pasteboard. Nothing is read.
+    static func pasteboardWrite(_ text: String) -> SystemUIResult {
+        perform(presses: true) {
+            let board = NSPasteboard.general
+            board.clearContents()
+            guard board.setString(text, forType: .string) else {
+                throw Failure(.unreadable, "the general pasteboard could not be written")
+            }
+            return "\(board.changeCount)"
         }
     }
 
@@ -705,11 +1019,29 @@ enum SystemUI {
         return pid
     }
 
-    /// The check before every press and the click (Rules R4, R5, R6).
-    private static func guardedClick(_ element: XCUIElement, _ target: PressTarget, player: Player, name: String) throws {
+    /// The check before every press and the click, with `modifiers` held (Rules R4, R5, R6; SampleApp.swift:925-949).
+    private static func guardedClick(_ element: XCUIElement, _ target: PressTarget, player: Player, name: String,
+                                     modifiers: XCUIElement.KeyModifierFlags = []) throws {
         try checkBeforePress(element, target, player: player, name: name)
-        element.click()
+        if modifiers.isEmpty {
+            element.click()
+        } else {
+            XCUIElement.perform(withKeyModifiers: modifiers) {
+                element.click()
+            }
+        }
         try checkInterruption()
+    }
+
+    /// Rule R8 before a key into the app: runningForeground for XCUITest, and the frontmost app for AppKit is the
+    /// player's one process (SampleApp.swift:971-984, `focused` nil; CApiApp.swift:740-745).
+    private static func checkBeforeKey(_ player: Player, name: String) throws {
+        guard player.app.state == .runningForeground else {
+            throw Failure(.notFront, "the app is not in the foreground before \(name)")
+        }
+        guard OverlayCheck.frontmostPID() == (try appPID(player)) else {
+            throw Failure(.notFront, "the app is not the frontmost app before \(name)")
+        }
     }
 
     /// Returns once the verdict is clear; fails at the limits (5 s for another owner, 10 s for Notification Center).
@@ -846,13 +1178,109 @@ enum SystemUI {
     /// Waits up to `timeout` for exactly one notification permission prompt of `appName`, then hovers it, presses its
     /// Options and the one `Allow` or `Don’t Allow` of the one open menu, with every check of the source. `expecting`:
     /// the app's banner this answer brings (allowed and shown at once), which the reads after the click set aside;
-    /// `ok` with "banner-seen" when they saw it.
+    /// `ok` with "banner-seen" when they saw it. `delay`: how long to wait once the prompt is found before answering
+    /// (Notification v3 MN-1b); the prompt must still be the same root after it.
     static func permissionAnswer(appName: String, allow: Bool, expecting banner: BannerAnchor? = nil,
-                                 timeout: TimeInterval) -> SystemUIResult {
+                                 delay: TimeInterval = 0, timeout: TimeInterval) -> SystemUIResult {
         perform(presses: true) {
             let prompt = try waitForPermissionPrompt(appName: appName, timeout: timeout)
+            if delay > 0 {
+                Thread.sleep(forTimeInterval: delay)
+                try checkInterruption()
+            }
             let brought = try answerPermissionPrompt(prompt, appName: appName, allow: allow, expecting: banner)
             return brought == nil ? nil : "banner-seen"
+        }
+    }
+
+    /// `ok` when no notification permission prompt of `appName` is shown at any look until `duration` has passed
+    /// (looked at every 0.2 s and once more after the end; CApiNotificationCenter.swift:424-432, 621-633), else
+    /// `arrived`. Reads only: the prompt is never pressed.
+    static func permissionAbsent(appName: String, duration: TimeInterval) -> SystemUIResult {
+        perform(presses: false) {
+            let deadline = Date().addingTimeInterval(duration)
+            while true {
+                // Decided before the look, so the last look is after the deadline.
+                let ended = Date() >= deadline
+                guard center.groups.matching(permissionPromptPredicate(appName: appName)).count == 0 else {
+                    throw Failure(.arrived, "a permission prompt of the app was shown")
+                }
+                if ended { break }
+                Thread.sleep(forTimeInterval: min(0.2, max(0, deadline.timeIntervalSinceNow)))
+                try checkInterruption()
+            }
+            try checkInterruption()
+            return nil
+        }
+    }
+
+    /// Like `bannerClick` for the running player in front (`appIs: .foreground`): waits up to `timeout` for exactly
+    /// one banner root with the whole label and, 1 s after it appeared, clicks its body (CApiNotificationCenter.swift:
+    /// 259-274), with the player's one process as HELLO's pid (Rule R5) at every check.
+    static func bannerClickLive(app player: Player, appName: String, title: String, subtitle: String?, body: String,
+                                timeout: TimeInterval) -> SystemUIResult {
+        perform(presses: true) {
+            let anchor = BannerAnchor(appName: appName, title: title, subtitle: subtitle, body: body)
+            let root = try waitForRoot(anchor, timeout: timeout)
+            let wait = settleAfterAppear - Date().timeIntervalSince(root.appearedAt)
+            if wait > 0 {
+                Thread.sleep(forTimeInterval: wait)
+            }
+            let element = try rootElement(root, anchor)
+            _ = try pressInCenter(element, root: root, press: .body,
+                                  kind: { .banner(rootFrame: try rootElement(root, anchor).frame) },
+                                  stateCheck: { try checkLivePlayer(player, before: "body of the banner") },
+                                  name: "body of the banner")
+            return nil
+        }
+    }
+
+    /// Waits up to `timeout` for exactly one banner root with the whole label, opens its Options and presses the item
+    /// titled `action` of the one open menu (CApiNotificationCenter.swift:305-370), the player in front.
+    static func bannerAction(app player: Player, appName: String, title: String, subtitle: String?, body: String,
+                             action: String, timeout: TimeInterval) -> SystemUIResult {
+        perform(presses: true) {
+            let anchor = BannerAnchor(appName: appName, title: title, subtitle: subtitle, body: body)
+            let root = try waitForRoot(anchor, timeout: timeout)
+            _ = try openOptions(root, anchor, player: player, missingIsAnswer: false)
+            try pressMenuItem(action, root, anchor, player: player)
+            return nil
+        }
+    }
+
+    /// Waits up to `timeout` for exactly one banner root with the whole label, opens its Options and answers whether
+    /// the one open menu has an item titled `action` (`present` or `absent`; CApiNotificationCenter.swift:353-361),
+    /// then closes the menu with Escape without pressing any item (372-387). When the banner shows no Options at all
+    /// within 5 s of the hover (a notification without actions; 293-303), the answer is `no-options` and nothing is
+    /// pressed after the hover.
+    static func bannerActionAbsent(app player: Player, appName: String, title: String, subtitle: String?, body: String,
+                                   action: String, timeout: TimeInterval) -> SystemUIResult {
+        perform(presses: true) {
+            let anchor = BannerAnchor(appName: appName, title: title, subtitle: subtitle, body: body)
+            let root = try waitForRoot(anchor, timeout: timeout)
+            guard try openOptions(root, anchor, player: player, missingIsAnswer: true) else {
+                return "no-options"
+            }
+            _ = try rootElement(root, anchor)
+            let count = try centerMenuItems(action).count
+            try escapeMenu(root, anchor)
+            return count == 0 ? "absent" : "present"
+        }
+    }
+
+    /// Waits up to `timeout` for exactly one banner root with the whole label, opens its Options, presses the text
+    /// input action titled `action` (the driver passes "Reply" when the request names none), types `text` into the
+    /// reply field and sends it with Return
+    /// (CApiNotificationCenter.swift:389-422; the order of NotificationCApiUITests.swift:148-151).
+    static func bannerReply(app player: Player, appName: String, title: String, subtitle: String?, body: String,
+                            action: String, text: String, timeout: TimeInterval) -> SystemUIResult {
+        perform(presses: true) {
+            let anchor = BannerAnchor(appName: appName, title: title, subtitle: subtitle, body: body)
+            let root = try waitForRoot(anchor, timeout: timeout)
+            _ = try openOptions(root, anchor, player: player, missingIsAnswer: false)
+            try pressMenuItem(action, root, anchor, player: player)
+            try reply(text, root, anchor)
+            return nil
         }
     }
 
@@ -920,6 +1348,145 @@ enum SystemUI {
             Thread.sleep(forTimeInterval: 0.1)
         }
         try checkInterruption()
+    }
+
+    /// Rules R5 and R15 for a press while the player runs in front: its one process is HELLO's pid, and it is in the
+    /// foreground (XCUITest's state, as the source's `.foreground`).
+    private static func checkLivePlayer(_ player: Player, before name: String) throws {
+        _ = try appPID(player)
+        try checkAppState(player.app, bundleId: player.bundleId, .foreground, before: name)
+    }
+
+    /// Hovers the root 1 s after it appeared, presses its Options and waits for exactly one open menu
+    /// (CApiNotificationCenter.swift:276-335). `missingIsAnswer`: when the root shows no Options within 5 s of the
+    /// hover, returns false instead of failing (nothing more is pressed).
+    private static func openOptions(_ root: NotificationRoot, _ anchor: BannerAnchor, player: Player,
+                                    missingIsAnswer: Bool) throws -> Bool {
+        // Rule R14: no menu of Notification Center open before Options.
+        guard try openMenuFrames().isEmpty else {
+            throw Failure(.changed, "a menu of Notification Center is open before Options")
+        }
+        let wait = settleAfterAppear - Date().timeIntervalSince(root.appearedAt)
+        if wait > 0 {
+            Thread.sleep(forTimeInterval: wait)
+        }
+        let element = try rootElement(root, anchor)
+        // Rules R15 and R12 before the hover.
+        try centerCheckBeforePress(element, kind: { .banner(rootFrame: try rootElement(root, anchor).frame) },
+                                   stateCheck: { try checkLivePlayer(player, before: "hover of the banner") },
+                                   name: "hover of the banner")
+        element.hover()
+        try checkInterruption()
+        let deadline = Date().addingTimeInterval(menuTimeout)
+        while optionsQuery(in: try rootElement(root, anchor)).count == 0 {
+            guard Date() < deadline else {
+                if missingIsAnswer {
+                    try checkInterruption()
+                    return false
+                }
+                throw Failure(.timeout, "the banner shows no Options")
+            }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        let options = try exactlyOne(optionsQuery(in: try rootElement(root, anchor)), "Options of the banner")
+        // Rules R11, R12, R13, R15.
+        _ = try pressInCenter(options, root: root, press: .options,
+                              kind: { .banner(rootFrame: try rootElement(root, anchor).frame) },
+                              stateCheck: { try checkLivePlayer(player, before: "Options of the banner") },
+                              name: "Options of the banner")
+        // Rule R14: exactly one open menu after Options.
+        try waitForOneOpenMenu()
+        return true
+    }
+
+    /// The items titled `title` (title or identifier) inside the one open menu (CApiNotificationCenter.swift:340-361).
+    private static func centerMenuItems(_ title: String) throws -> [XCUIElement] {
+        let menus = try openMenuFrames()
+        guard menus.count == 1, let menu = menus.first else {
+            throw Failure(menus.isEmpty ? .notFound : .ambiguous, "\(menus.count) open menus")
+        }
+        return center.menuItems.matching(NSPredicate(format: "title == %@ OR identifier == %@", title, title))
+            .allElementsBoundByIndex.filter { menu.contains($0.frame) && $0.frame.width > 0 }
+    }
+
+    /// Rule R14: the item exactly once inside the one open menu.
+    private static func centerMenuItem(_ title: String) throws -> XCUIElement {
+        let items = try centerMenuItems(title)
+        guard items.count == 1, let item = items.first else {
+            throw Failure(items.isEmpty ? .notFound : .ambiguous, "\(items.count) items of that title in the open menu")
+        }
+        return item
+    }
+
+    /// Presses the item `title` of the menu the root's Options opened; the root is still the same one and the menu
+    /// the only open one (CApiNotificationCenter.swift:365-370).
+    private static func pressMenuItem(_ title: String, _ root: NotificationRoot, _ anchor: BannerAnchor,
+                                      player: Player) throws {
+        _ = try rootElement(root, anchor)
+        let item = try centerMenuItem(title)
+        // Rules R11, R12, R13, R14, R15.
+        _ = try pressInCenter(item, root: root, press: .menuItem,
+                              kind: { _ = try rootElement(root, anchor); _ = try centerMenuItem(title); return .menuItem },
+                              stateCheck: { try checkLivePlayer(player, before: "menu item of the banner") },
+                              name: "menu item of the banner")
+    }
+
+    /// Closes the one open menu with Escape, Notification Center in front, and waits until no menu is open
+    /// (CApiNotificationCenter.swift:372-387).
+    private static func escapeMenu(_ root: NotificationRoot, _ anchor: BannerAnchor) throws {
+        _ = try rootElement(root, anchor)
+        let menus = try openMenuFrames()
+        guard menus.count == 1 else {
+            throw Failure(menus.isEmpty ? .notFound : .ambiguous, "\(menus.count) open menus before Escape")
+        }
+        // Rule R18.
+        try checkCenterInFront(name: "the menu's Escape")
+        center.typeKey(XCUIKeyboardKey.escape.rawValue, modifierFlags: [])
+        try checkInterruption()
+        try waitUntil("the menu closing", timeout: menuTimeout) { try openMenuFrames().isEmpty }
+    }
+
+    /// Waits for the reply field in the root, types `text` and sends it with Return; the root and the field are
+    /// found again before typing and before Return (CApiNotificationCenter.swift:404-422). Rule R18.
+    private static func reply(_ text: String, _ root: NotificationRoot, _ anchor: BannerAnchor) throws {
+        let deadline = Date().addingTimeInterval(menuTimeout)
+        while try rootElement(root, anchor).textViews.count == 0 {
+            guard Date() < deadline else {
+                throw Failure(.timeout, "no reply field in the banner")
+            }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        let field = try replyField(root, anchor)
+        try checkCenterInFront(name: "the reply's text")
+        field.typeText(text)
+        try checkInterruption()
+        let again = try replyField(root, anchor)
+        try checkCenterInFront(name: "the reply's Return")
+        again.typeKey(XCUIKeyboardKey.return.rawValue, modifierFlags: [])
+        try checkInterruption()
+    }
+
+    /// The reply field inside the root: exactly one text view, with the keyboard focus (CApiNotificationCenter.swift:
+    /// 391-402). The placeholder is not compared (the source compared its own app's; this one is the player's).
+    private static func replyField(_ root: NotificationRoot, _ anchor: BannerAnchor) throws -> XCUIElement {
+        let field = try exactlyOne(try rootElement(root, anchor).textViews, "reply field in the banner")
+        guard hasKeyboardFocus(field) == true else {
+            throw Failure(.notFront, "the reply field does not have the keyboard focus")
+        }
+        return field
+    }
+
+    /// Whether `element` has the keyboard focus; nil when it cannot be read (CApiApp.swift:181-183).
+    private static func hasKeyboardFocus(_ element: XCUIElement) -> Bool? {
+        element.value(forKey: "hasKeyboardFocus") as? Bool
+    }
+
+    /// Rule R18: Notification Center is the frontmost app (CApiNotificationCenter.swift:613-618).
+    private static func checkCenterInFront(name: String) throws {
+        let centers = OverlayCheck.pids(of: Labels.notificationCenterBundleIdentifier)
+        guard let front = OverlayCheck.frontmostPID(), centers.contains(front) else {
+            throw Failure(.notFront, "Notification Center is not the frontmost app before \(name)")
+        }
     }
 
     private static func waitForPermissionPrompt(appName: String, timeout: TimeInterval) throws -> NotificationRoot {
@@ -1162,6 +1729,12 @@ extension SystemUI {
         static let okButton = "OKButton"
         static let cancelButton = "CancelButton"
         static func alertButtonIdentifier(_ number: Int) -> String { "action-button-\(number)" }
+        /// The alert's help button (CApiOverlay.swift:38).
+        static let help = ["Help", "ヘルプ"]
+        /// The alert's suppression checkbox, Apple's spelling (CApiOverlay.swift:39).
+        static let alertSuppressionCheckbox = "supression-checkbox"
+        /// Copy of the share picker, macOS 26 only (CApiOverlay.swift:56-57).
+        static let copy = ["Copy", "コピー"]
         static let notificationLabelSeparator = ", "
         /// The menu button a root shows on hover; it carries the text as its title (the label is empty).
         static let notificationOptions = ["Options", "オプション"]

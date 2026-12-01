@@ -46,6 +46,10 @@ namespace JonghyunKim.NativeToolkit.MacHarness
         {
             "alert-tap", "alert-absent", "panel-cancel", "panel-choose", "picker-escape", "picker-absent",
             "permission-answer",
+            // Stage 3-R (the helper may wait up to 60 s for the screen, plus its checks).
+            "alert-key", "alert-check", "alert-help", "panel-disabled", "panel-choose-many", "panel-confirm",
+            "picker-present", "picker-choose-copy", "banner-click-live", "banner-action", "banner-action-absent",
+            "banner-reply", "permission-absent",
         };
 
         // \A and \z, not ^ and $: .NET's $ also matches before a final "\n" (iOS implementation review v1, Codex C-4).

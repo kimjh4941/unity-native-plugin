@@ -82,6 +82,8 @@ namespace JonghyunKim.NativeToolkit.MacHarness.Tests
             Assert.AreEqual("", MacHarnessProtocol.ValueOf("ok"));
             Assert.AreEqual(MacHarnessProtocol.ScreenAnswerTimeoutSeconds, MacHarnessProtocol.AnswerTimeoutFor("alert-tap"));
             Assert.AreEqual(MacHarnessProtocol.AnswerTimeoutSeconds, MacHarnessProtocol.AnswerTimeoutFor("ping"));
+            Assert.AreEqual(MacHarnessProtocol.ScreenAnswerTimeoutSeconds, MacHarnessProtocol.AnswerTimeoutFor("banner-action"));
+            Assert.AreEqual(MacHarnessProtocol.AnswerTimeoutSeconds, MacHarnessProtocol.AnswerTimeoutFor("pasteboard-write"));
         }
 
         [Test]
