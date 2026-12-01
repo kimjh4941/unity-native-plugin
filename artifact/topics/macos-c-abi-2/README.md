@@ -11,12 +11,13 @@
 
 ## 次にすること（再開の手がかり。区切りごとに書き直す）
 
-最終更新: 2026-12-02 00:00
+最終更新: 2026-12-02 00:30
 
-1. **段 2 の実装**: スパイク V-1・V-2 は 15 と 26 で通った（[結果](results/2026-12-02-macos-vm-harness-spike-result-v1.md)。Player が待ち受け、手伝い役がつなぐ形で決まり）。次は設計 v3 の 5 章の実装: 行のプロトコル（世代つき）と EditMode のテスト、Player の手順の口とテスト用のシーン（iOS の `Assets/NativeToolkitIosUiHarness/` の形を見て置き場所を決める）、手伝い役の本体（`Tools~/MacUiTests/`。native-toolkit の `CApiApp.swift`・`CApiNotificationCenter.swift` の押し方と、押す前の確かめ（窓の持ち主、通知センターの重なり、私物の通知に触れない規則、`VMGate`）を写す。写した元のコミットを記録する）、`scripts/verify_unity_mac.sh`（`test_mac.sh` の VM の扱いを写す）。その後 V-3・V-4・V-7〜V-12 を 15 と 26 で
-2. VM を使う前に native-toolkit-1e に時刻を知らせ、`tart list` で動いている VM が無いことを確かめる（共有の排他の仕様が届いたらそれに従う）
-3. 待っているもの: native-toolkit の組み直した `dist/1.15.0/mac`（12/2 の昼ごろ。段 3-S 以降の宣言を固める作業はそれまで待つ）、VM の共有の排他の仕様（12/2 の朝ごろ）
+1. **段 2 の実装は書いた（`a10642a`）**: Player の側 `Assets/NativeToolkitMacHarness/`（EditMode 34 件成功）、手伝い役 `Tools~/MacUiTests/`（`SystemUI.swift` は native-toolkit `5b6b43ff` からの写し、`DriverUITests.test_drive`）、ホスト `scripts/verify_unity_mac.sh`・`mac_vm_harness.py`・`ntk_vm_lock.py`（native-toolkit `88d5b87e` の写し、同じ中身）。`--build-only`（書き出し・build・層 0、VM に触れない）は通った。**次は VM で流す**: `scripts/verify_unity_mac.sh --where vm`、続けて `--where vm26`。既定の手順は V-3（alert・panel・picker・許可）、V-7（`dialog-alert-drop`）、V-4（`cold-arm` → 世代 2）。その後 V-10（別の道のコピー）、V-5（`--reset-permission`）、V-8・V-9・V-11・V-12 を足し、結果を `results/` に書く
+2. VM は共有の排他（`~/.tart/ntk-vm.lock`）をスクリプトが持つ。native-toolkit が持っている間は待つ（`python3 scripts/ntk_vm_lock.py status`）。入ったことは native-toolkit-1e に伝えた。念のため使う前の知らせも続ける
+3. 待っているもの: native-toolkit の組み直した `dist/1.15.0/mac`（12/2 の昼ごろ。段 3-S 以降の宣言を固める作業はそれまで待つ）
 4. 任された範囲（記憶 `feedback_macos_cabi_autonomy`）: コミット・push・レビューの回数・設計の判断。PR 以降と、この Mac の私物に触れる操作は毎回聞く
+5. 設計 v3 から変えたところ（結果のファイルに写す）: 行のプロトコルは `Tests/PlayMode` でなく `Assets/NativeToolkitMacHarness/Runtime`（Player が Test Runner でなく自前のシーンのため）、設定のファイルは `ntk-test-config.txt`（key=value）、試しの命令 `ping`・`fault drop-next` を足した、`alert-tap` は本文と押すボタンの 2 つ、`banner-click` は title・subtitle・body の 3 つ（subtitle にアプリ名を入れる形が native-toolkit で確かめ済み）、IL2CPP は段 3-S まで流さない（1.x のブリッジの宣言でリンクできない）。書き出しは macOS Profile の build steps が `Plugins/macOS` を dist から写し直すので、スクリプトが元に戻す
 
 `<w>` は `$HOME/Desktop/ntk-macos-1a9-probe`（どちらのリポジトリにも入れない作業の場所）。
 
