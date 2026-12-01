@@ -1,6 +1,6 @@
 #nullable enable
 
-#if UNITY_STANDALONE_OSX
+#if UNITY_STANDALONE_OSX || UNITY_EDITOR
 // The three unprefixed types of the macOS dialog API, split out of MacDialogManager.cs when it moved to
 // Runtime/macOS/Dialog (artifact/topics/macos-c-abi-2, stage 3-0, MU-9). They keep their place and namespace until
 // stage 4 renames them (os-prefix-violations).

@@ -27,65 +27,80 @@ namespace JonghyunKim.NativeToolkit.MacHarness
         static partial void AddDialogRecordSteps(Dictionary<string, (Step Run, bool NeedsHelper)> steps)
         {
             // Alerts (table section 1). 1.x loses dialog results to the GC (K-1): GC off but in MD-30.
-            steps["md-1"] = (c => WithoutGc(AlertRecord(c, "NTK MD-1", Buttons(("OK", true), ("Cancel", false)), Info(), Tap("OK"))), true);
-            steps["md-2"] = (c => WithoutGc(AlertRecord(c, "NTK MD-2", Buttons(("OK", true), ("Cancel", false)), Info(), Tap("Cancel"))), true);
-            steps["md-3"] = (c => WithoutGc(AlertRecord(c, "NTK MD-3", Buttons(("A", true), ("B", false), ("C", false)),
+            steps["md-1"] = (c => DialogGc(AlertRecord(c, "NTK MD-1", Buttons(("OK", true), ("Cancel", false)), Info(), Tap("OK"))), true);
+            steps["md-2"] = (c => DialogGc(AlertRecord(c, "NTK MD-2", Buttons(("OK", true), ("Cancel", false)), Info(), Tap("Cancel"))), true);
+            steps["md-3"] = (c => DialogGc(AlertRecord(c, "NTK MD-3", Buttons(("A", true), ("B", false), ("C", false)),
                 new DialogOptions(DialogOptions.AlertStyle.Warning), Tap("C"))), true);
-            steps["md-4"] = (c => WithoutGc(AlertRecord(c, "NTK MD-4",
+            steps["md-4"] = (c => DialogGc(AlertRecord(c, "NTK MD-4",
                 new[] { new DialogButton("OK", true), new DialogButton("Esc", false, "\u001b") },
                 new DialogOptions(DialogOptions.AlertStyle.Critical), Tap("Esc"))), true);
-            steps["md-4b"] = (c => WithoutGc(AlertRecord(c, "NTK MD-4b", Buttons(("OK", true), ("Cancel", false)), Info(),
+            steps["md-4b"] = (c => DialogGc(AlertRecord(c, "NTK MD-4b", Buttons(("OK", true), ("Cancel", false)), Info(),
                 KeyThenTap("escape", "Cancel"))), true);
-            steps["md-4c"] = (c => WithoutGc(AlertRecord(c, "NTK MD-4c", Buttons(("Yes", false), ("No", false)), Info(),
+            steps["md-4c"] = (c => DialogGc(AlertRecord(c, "NTK MD-4c", Buttons(("Yes", false), ("No", false)), Info(),
                 KeyThenTap("return", "No"))), true);
-            steps["md-5"] = (c => WithoutGc(AlertRecord(c, "NTK MD-5", Buttons(("OK", true)),
+            steps["md-5"] = (c => DialogGc(AlertRecord(c, "NTK MD-5", Buttons(("OK", true)),
                 new DialogOptions(DialogOptions.AlertStyle.Informational, showsSuppressionButton: true, suppressionButtonTitle: "Don't ask"),
                 (text, rec) => Seq(Helper(rec, "alert-check", B64(text), B64("Don't ask")), Helper(rec, "alert-tap", B64(text), B64("OK"))))), true);
-            steps["md-5b"] = (c => WithoutGc(AlertRecord(c, "NTK MD-5b", Buttons(("OK", true)),
+            steps["md-5b"] = (c => DialogGc(AlertRecord(c, "NTK MD-5b", Buttons(("OK", true)),
                 new DialogOptions(DialogOptions.AlertStyle.Informational, showsSuppressionButton: false, suppressionButtonTitle: "Don't ask"),
                 Tap("OK"))), true);
-            steps["md-6"] = (c => WithoutGc(AlertRecord(c, "NTK MD-6", Buttons(("OK", true)),
+            steps["md-6"] = (c => DialogGc(AlertRecord(c, "NTK MD-6", Buttons(("OK", true)),
                 new DialogOptions(DialogOptions.AlertStyle.Informational, showsHelp: true),
                 (text, rec) => Seq(Helper(rec, "alert-help", B64(text)), Helper(rec, "alert-help", B64(text)),
                     Helper(rec, "alert-tap", B64(text), B64("OK"))))), true);
-            steps["md-7"] = (c => WithoutGc(AlertRecord(c, "NTK MD-7", Buttons(("OK", true)),
+            steps["md-7"] = (c => DialogGc(AlertRecord(c, "NTK MD-7", Buttons(("OK", true)),
                 new DialogOptions(DialogOptions.AlertStyle.Informational,
                     icon: new IconConfiguration(IconConfiguration.IconType.SystemSymbol, "star.fill", IconConfiguration.RenderingMode.Hierarchical)),
                 Tap("OK"))), true);
-            steps["md-8"] = (c => WithoutGc(TwoAlerts(c, sameFrame: true)), true);
-            steps["md-8b"] = (c => WithoutGc(TwoAlerts(c, sameFrame: false)), true);
-            steps["md-9"] = (c => WithoutGc(AlertFromBackground(c)), true);
-            steps["md-9b"] = (c => WithoutGc(AlertThenStatus(c)), true);
+            steps["md-8"] = (c => DialogGc(TwoAlerts(c, sameFrame: true)), true);
+            steps["md-8b"] = (c => DialogGc(TwoAlerts(c, sameFrame: false)), true);
+            steps["md-9"] = (c => DialogGc(AlertFromBackground(c)), true);
+            steps["md-9b"] = (c => DialogGc(AlertThenStatus(c)), true);
             steps["md-30"] = (c => AlertRecord(c, "NTK MD-30", Buttons(("OK", true), ("Cancel", false)), Info(), Tap("OK")), true);
 
             // Panels (table section 2).
-            steps["md-10"] = (c => WithoutGc(PanelRecord(c, PanelKind.File, null, fx => Helper1("panel-cancel"))), true);
-            steps["md-11"] = (c => WithoutGc(PanelRecord(c, PanelKind.File, null, fx => Helper1("panel-choose", B64(fx), B64("a.txt")))), true);
-            steps["md-12"] = (c => WithoutGc(PanelRecord(c, PanelKind.File, new[] { "txt" }, fx => Helper1("panel-choose", B64(fx), B64("a.txt")))), true);
-            steps["md-13"] = (c => WithoutGc(PanelRecord(c, PanelKind.File, new[] { "txt" },
+            steps["md-10"] = (c => DialogGc(PanelRecord(c, PanelKind.File, null, fx => Helper1("panel-cancel"))), true);
+            steps["md-11"] = (c => DialogGc(PanelRecord(c, PanelKind.File, null, fx => Helper1("panel-choose", B64(fx), B64("a.txt")))), true);
+            steps["md-12"] = (c => DialogGc(PanelRecord(c, PanelKind.File, new[] { "txt" }, fx => Helper1("panel-choose", B64(fx), B64("a.txt")))), true);
+            steps["md-13"] = (c => DialogGc(PanelRecord(c, PanelKind.File, new[] { "txt" },
                 fx => Seq2(("panel-disabled", new[] { B64(fx), B64("pic.png") }), ("panel-cancel", Array.Empty<string>())))), true);
-            steps["md-14"] = (c => WithoutGc(PanelRecord(c, PanelKind.MultiFile, null, fx => Helper1("panel-choose-many", B64(fx), B64("a.txt,b.txt")))), true);
-            steps["md-15"] = (c => WithoutGc(PanelRecord(c, PanelKind.Folder, null, fx => Helper1("panel-choose", B64(fx), B64("dirA")))), true);
-            steps["md-16"] = (c => WithoutGc(PanelRecord(c, PanelKind.MultiFolder, null, fx => Helper1("panel-choose-many", B64(fx), B64("dirA,dirB")))), true);
-            steps["md-17"] = (c => WithoutGc(PanelRecord(c, PanelKind.Folder, null, fx => Helper1("panel-cancel"))), true);
-            steps["md-18"] = (c => WithoutGc(PanelRecord(c, PanelKind.Save, null, fx => Helper1("panel-confirm"))), true);
-            steps["md-19"] = (c => WithoutGc(PanelRecord(c, PanelKind.Save, null, fx => Helper1("panel-cancel"))), true);
-            steps["md-26"] = (c => WithoutGc(PanelRecord(c, PanelKind.File, null, fx => Helper1("panel-cancel"), emptyDirectory: true)), true);
-            steps["md-26s"] = (c => WithoutGc(PanelRecord(c, PanelKind.Save, null, fx => Helper1("panel-cancel"), emptyDirectory: true)), true);
+            steps["md-14"] = (c => DialogGc(PanelRecord(c, PanelKind.MultiFile, null, fx => Helper1("panel-choose-many", B64(fx), B64("a.txt,b.txt")))), true);
+            steps["md-15"] = (c => DialogGc(PanelRecord(c, PanelKind.Folder, null, fx => Helper1("panel-choose", B64(fx), B64("dirA")))), true);
+            steps["md-16"] = (c => DialogGc(PanelRecord(c, PanelKind.MultiFolder, null, fx => Helper1("panel-choose-many", B64(fx), B64("dirA,dirB")))), true);
+            steps["md-17"] = (c => DialogGc(PanelRecord(c, PanelKind.Folder, null, fx => Helper1("panel-cancel"))), true);
+            steps["md-18"] = (c => DialogGc(PanelRecord(c, PanelKind.Save, null, fx => Helper1("panel-confirm"))), true);
+            steps["md-19"] = (c => DialogGc(PanelRecord(c, PanelKind.Save, null, fx => Helper1("panel-cancel"))), true);
+            steps["md-26"] = (c => DialogGc(PanelRecord(c, PanelKind.File, null, fx => Helper1("panel-cancel"), emptyDirectory: true)), true);
+            steps["md-26s"] = (c => DialogGc(PanelRecord(c, PanelKind.Save, null, fx => Helper1("panel-cancel"), emptyDirectory: true)), true);
 
             // Checks without a screen, and the ones a check does not stop (table section 3).
-            steps["md-20"] = (c => WithoutGc(EmptyTitles(c)), false);
-            steps["md-21"] = (c => WithoutGc(AlertRecord(c, "NTK MD-21", Array.Empty<DialogButton>(), Info(), null)), false);
-            steps["md-21b"] = (c => WithoutGc(NullButtons(c)), false);
-            steps["md-22"] = (c => WithoutGc(AlertRecord(c, "NTK MD-22", Buttons(("A", true), ("B", true)), Info(), null)), false);
-            steps["md-23"] = (c => WithoutGc(AlertRecord(c, "NTK MD-23", Buttons(("OK", true)), null!, Tap("OK"))), true);
-            steps["md-24"] = (c => WithoutGc(AlertRecord(c, "NTK MD-24", Buttons(("OK", true)),
+            steps["md-20"] = (c => DialogGc(EmptyTitles(c)), false);
+            steps["md-21"] = (c => DialogGc(AlertRecord(c, "NTK MD-21", Array.Empty<DialogButton>(), Info(), null)), false);
+            steps["md-21b"] = (c => DialogGc(NullButtons(c)), false);
+            steps["md-22"] = (c => DialogGc(AlertRecord(c, "NTK MD-22", Buttons(("A", true), ("B", true)), Info(), null)), false);
+            steps["md-23"] = (c => DialogGc(AlertRecord(c, "NTK MD-23", Buttons(("OK", true)), null!, Tap("OK"))), true);
+            steps["md-24"] = (c => DialogGc(AlertRecord(c, "NTK MD-24", Buttons(("OK", true)),
                 new DialogOptions(DialogOptions.AlertStyle.Informational,
                     icon: new IconConfiguration(IconConfiguration.IconType.SystemSymbol, "", IconConfiguration.RenderingMode.Hierarchical)),
                 null)), false);
-            steps["md-25"] = (c => WithoutGc(NullContentTypes(c)), false);
-            steps["md-27"] = (c => WithoutGc(AlertRecord(c, "NTK MD-27",
+            steps["md-25"] = (c => DialogGc(NullContentTypes(c)), false);
+            steps["md-27"] = (c => DialogGc(AlertRecord(c, "NTK MD-27",
                 new[] { new DialogButton("A", true), new DialogButton(null!, false), new DialogButton("C", false) }, Info(), Tap("C"))), true);
+
+            // native-toolkit 2.0.0 (artifact/macos/dialog, C ABI design v3): the new items and the expected `detail`.
+            AddDialog2Steps(steps);
+        }
+
+        static partial void AddDialog2Steps(Dictionary<string, (Step Run, bool NeedsHelper)> steps);
+
+        /// <summary>1.x loses results to the GC (K-1), so its steps run with the GC off; 2.0.0 keeps its delegates (D-2).</summary>
+        private static IEnumerator DialogGc(IEnumerator steps)
+        {
+#if NTK_MAC_CABI_2_DIALOG
+            return steps;
+#else
+            return WithoutGc(steps);
+#endif
         }
 
         // --- Alerts ------------------------------------------------------------------------------------------------
@@ -107,7 +122,7 @@ namespace JonghyunKim.NativeToolkit.MacHarness
         {
             string? answer = null;
             yield return s_current!.Ask(a => answer = a, "alert-key", B64(text), key);
-            rec.Add($"{key}-closed={(answer == "ok closed" ? 1 : 0)}");
+            rec.Insert(0, $"{key}-closed={(answer == "ok closed" ? 1 : 0)}");
             if (answer == "ok open") yield return Helper(rec, "alert-tap", B64(text), B64(button));
             else if (answer != "ok closed") rec.Add($"helper alert-key {answer ?? "none"}");
         }
@@ -356,7 +371,7 @@ namespace JonghyunKim.NativeToolkit.MacHarness
         }
 
         private static IEnumerator PanelRecord(MacHarnessStepContext c, PanelKind kind, string[]? types, Func<string, IEnumerator> script,
-            bool emptyDirectory = false)
+            bool emptyDirectory = false, string? message = "m", string? saveName = "out.txt", Func<List<string>, IEnumerator>? before = null)
         {
             s_current = c;
             string? fixture = c.Config.Fixture;
@@ -368,29 +383,34 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             var rec = new List<string>();
             s_record = rec;
             var m = MacDialogManager.Instance;
-            Action<string[]?, int, string?, bool, bool, string?> many = (p, n, d, x, ok, e) => rec.Add(PanelEntry(p, n, d, x, ok, e, fixture));
-            Action<string?, int, string?, bool, bool, string?> save = (p, n, d, x, ok, e) => rec.Add(PanelEntry(p == null ? null : new[] { p }, n, d, x, ok, e, fixture));
-            m.FileDialogResult += many; m.MultiFileDialogResult += many; m.FolderDialogResult += many;
-            m.MultiFolderDialogResult += many; m.SaveFileDialogResult += save;
+            // Each event writes its name (design v3, R-6), so a result raised on the wrong event is seen.
+            Action<string[]?, int, string?, bool, bool, string?> file = (p, n, d, x, ok, e) => rec.Add("file" + PanelEntry(p, n, d, x, ok, e, fixture));
+            Action<string[]?, int, string?, bool, bool, string?> multiFile = (p, n, d, x, ok, e) => rec.Add("multi-file" + PanelEntry(p, n, d, x, ok, e, fixture));
+            Action<string[]?, int, string?, bool, bool, string?> folder = (p, n, d, x, ok, e) => rec.Add("folder" + PanelEntry(p, n, d, x, ok, e, fixture));
+            Action<string[]?, int, string?, bool, bool, string?> multiFolder = (p, n, d, x, ok, e) => rec.Add("multi-folder" + PanelEntry(p, n, d, x, ok, e, fixture));
+            Action<string?, int, string?, bool, bool, string?> save = (p, n, d, x, ok, e) => rec.Add("save" + PanelEntry(p == null ? null : new[] { p }, n, d, x, ok, e, fixture));
+            m.FileDialogResult += file; m.MultiFileDialogResult += multiFile; m.FolderDialogResult += folder;
+            m.MultiFolderDialogResult += multiFolder; m.SaveFileDialogResult += save;
             try
             {
                 string directory = emptyDirectory ? "" : fixture;
                 string title = $"NTK {kind}";
+                if (before != null) yield return before(rec);
                 switch (kind)
                 {
-                    case PanelKind.File: m.ShowFileDialog(title, "m", types, directory); break;
-                    case PanelKind.MultiFile: m.ShowMultiFileDialog(title, "m", types, directory); break;
-                    case PanelKind.Folder: m.ShowFolderDialog(title, "m", directory); break;
-                    case PanelKind.MultiFolder: m.ShowMultiFolderDialog(title, "m", directory); break;
-                    case PanelKind.Save: m.ShowSaveFileDialog(title, "m", "out.txt", types, directory); break;
+                    case PanelKind.File: m.ShowFileDialog(title, message, types, directory); break;
+                    case PanelKind.MultiFile: m.ShowMultiFileDialog(title, message, types, directory); break;
+                    case PanelKind.Folder: m.ShowFolderDialog(title, message, directory); break;
+                    case PanelKind.MultiFolder: m.ShowMultiFolderDialog(title, message, directory); break;
+                    case PanelKind.Save: m.ShowSaveFileDialog(title, message, saveName, types, directory); break;
                 }
                 yield return script(fixture);
                 yield return Wait(CountWaitSeconds);
             }
             finally
             {
-                m.FileDialogResult -= many; m.MultiFileDialogResult -= many; m.FolderDialogResult -= many;
-                m.MultiFolderDialogResult -= many; m.SaveFileDialogResult -= save;
+                m.FileDialogResult -= file; m.MultiFileDialogResult -= multiFile; m.FolderDialogResult -= folder;
+                m.MultiFolderDialogResult -= multiFolder; m.SaveFileDialogResult -= save;
                 s_record = null;
             }
             Record(c, rec);

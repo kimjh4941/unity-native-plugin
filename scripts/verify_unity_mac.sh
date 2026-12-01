@@ -56,11 +56,12 @@ PROFILE_NAME="macOS Profile"
 BUNDLE="com.jonghyunkim.nativetoolkit.mactest"
 PRODUCT="NtkMacTest"
 APP_NAME="NtkMacTest"
-# Stage 3-S (3-S design v3, 1.7): the C ABI version and installer, each feature's "unavailable" results, and the
-# 3-R items that are C# checks only (MC-48 last: it destroys the Clipboard Manager for the rest of the process).
-# The stage 2 set (dialog-alert-*, share-picker-escape, permission-before-allow, the cold start) comes back as each
-# feature moves in stage 3.
-DEFAULT_STEPS="1:ping,1:cabi-version,1:cabi-install,1:dialog-unavailable,1:share-unavailable,1:clipboard-unavailable,1:notification-unavailable,1:md-20,1:md-21,1:md-21b,1:md-22,1:md-25,1:ms-20,1:ms-21,1:ms-22,1:ms-26,1:mc-13,1:mc-41,1:mc-46,1:mc-47,1:mc-48"
+# Stage 3 (3-S design v3, 1.7): the C ABI version and installer; Dialog on 2.0.0, every item of its table compared with
+# the expected detail (artifact/macos/dialog, C ABI design v3; the background items last); the other features'
+# "unavailable" results and their 3-R items that are C# checks only (MC-48 last: it destroys the Clipboard Manager for
+# the rest of the process). The stage 2 set (share-picker-escape, permission-before-allow, the cold start) comes back
+# as each feature moves.
+DEFAULT_STEPS="1:ping,1:cabi-version,1:cabi-install,1:md-1,1:md-2,1:md-3,1:md-4,1:md-4b,1:md-4c,1:md-4d,1:md-5,1:md-5b,1:md-6,1:md-7,1:md-8,1:md-8b,1:md-30,1:md-10,1:md-11,1:md-12,1:md-13,1:md-14,1:md-15,1:md-16,1:md-17,1:md-18,1:md-19,1:md-26,1:md-26s,1:md-30p,1:md-31,1:md-32,1:md-20,1:md-21,1:md-21b,1:md-22,1:md-23,1:md-24,1:md-25,1:md-27,1:md-9b,1:md-9,1:md-9p,1:share-unavailable,1:clipboard-unavailable,1:notification-unavailable,1:ms-20,1:ms-21,1:ms-22,1:ms-26,1:mc-13,1:mc-41,1:mc-46,1:mc-47,1:mc-48"
 NC_GROUP_PREFS="Library/Group Containers/group.com.apple.usernoted/Library/Preferences/group.com.apple.usernoted.plist"
 PLUGINS="Packages/com.jonghyunkim.nativetoolkit/Plugins/macOS"
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"

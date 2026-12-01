@@ -31,7 +31,76 @@ namespace JonghyunKim.NativeToolkit.Tests
         private static readonly string[] Expected =
         {
             "ntk_version",
+            // Dialog (artifact/macos/dialog, C ABI design v3, D-16).
+            "ntk_dialog_show_alert_async",
+            "ntk_dialog_show_open_panel_async",
+            "ntk_dialog_show_save_panel_async",
+            "ntk_dialog_result_button_index",
+            "ntk_dialog_result_button_title",
+            "ntk_dialog_result_suppression_checked",
+            "ntk_dialog_result_path_count",
+            "ntk_dialog_result_path_at",
+            "ntk_dialog_result_directory",
+            "ntk_dialog_result_save_path",
+            "ntk_dialog_result_free",
         };
+
+        /// <summary>
+        /// The C# signature of each declaration, written from the header: a value struct passed instead of a pointer, a
+        /// missing <c>out</c> or a wrong width keeps the name and still breaks on the player (as iOS's check).
+        /// "ref"/"out" mark pointer parameters; IntPtr stands for a pointer or a function pointer.
+        /// </summary>
+        private static readonly Dictionary<string, string> Signatures = new()
+        {
+            ["ntk_version"] = "UInt32()",
+            ["ntk_dialog_show_alert_async"] = "Int32(ref AlertRequest, IntPtr, IntPtr, IntPtr, IntPtr, IntPtr)",
+            ["ntk_dialog_show_open_panel_async"] = "Int32(ref OpenPanelRequest, IntPtr, IntPtr, IntPtr, IntPtr)",
+            ["ntk_dialog_show_save_panel_async"] = "Int32(ref SavePanelRequest, IntPtr, IntPtr, IntPtr, IntPtr)",
+            ["ntk_dialog_result_button_index"] = "Int32(IntPtr)",
+            ["ntk_dialog_result_button_title"] = "IntPtr(IntPtr, out UIntPtr)",
+            ["ntk_dialog_result_suppression_checked"] = "Int32(IntPtr)",
+            ["ntk_dialog_result_path_count"] = "UIntPtr(IntPtr)",
+            ["ntk_dialog_result_path_at"] = "IntPtr(IntPtr, UIntPtr, out UIntPtr)",
+            ["ntk_dialog_result_directory"] = "IntPtr(IntPtr, out UIntPtr)",
+            ["ntk_dialog_result_save_path"] = "IntPtr(IntPtr, out UIntPtr)",
+            ["ntk_dialog_result_free"] = "Void(IntPtr)",
+        };
+
+        private static string SignatureOf(MethodInfo method)
+        {
+            IEnumerable<string> parameters = method.GetParameters().Select(p =>
+                p.ParameterType.IsByRef
+                    ? (p.IsOut ? "out " : "ref ") + p.ParameterType.GetElementType()!.Name
+                    : p.ParameterType.Name);
+            return $"{method.ReturnType.Name}({string.Join(", ", parameters)})";
+        }
+
+        [Test]
+        public void EveryDeclarationHasTheHeadersSignature()
+        {
+            Assembly runtime = typeof(MacNativeToolkitCApi).Assembly;
+            const string ns = "JonghyunKim.NativeToolkit.Runtime.macOS";
+            var found = new Dictionary<string, string>();
+            foreach (Type type in runtime.GetTypes().Where(t => t.Namespace == ns || (t.Namespace?.StartsWith(ns + ".") ?? false)))
+            {
+                foreach (MethodInfo method in type.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                {
+                    var import = method.GetCustomAttribute<DllImportAttribute>();
+                    if (import != null) found[import.EntryPoint ?? method.Name] = SignatureOf(method);
+                }
+            }
+            CollectionAssert.AreEquivalent(Signatures.Keys, found.Keys, "every declaration needs its signature here");
+            foreach (var pair in Signatures)
+                Assert.AreEqual(pair.Value, found[pair.Key], pair.Key);
+        }
+
+        /// <summary>ntk_dialog_result_fn and ntk_dialog_help_fn (Dialog.h).</summary>
+        [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Dialog.MacDialogCApi.ResultCallback), "Void(IntPtr, UInt64, Int32, UInt32, IntPtr)")]
+        [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Dialog.MacDialogCApi.HelpCallback), "Void(IntPtr, UInt64)")]
+        public void TheDialogCallbacksHaveTheHeadersSignatures(Type callback, string signature)
+        {
+            Assert.AreEqual(signature, SignatureOf(callback.GetMethod("Invoke")!));
+        }
 
         private static IEnumerable<string> DeclaredNames()
         {
