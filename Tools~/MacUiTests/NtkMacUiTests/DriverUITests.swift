@@ -46,6 +46,7 @@ final class DriverUITests: XCTestCase {
         let subtitle: String?
         let body: String
         let previousPid: pid_t
+        let armedAt: Date
     }
 
     func test_drive() throws {
@@ -79,20 +80,25 @@ final class DriverUITests: XCTestCase {
 
         while Date() < deadline {
             if let pending = banner {
-                banner = nil
-                // HM-1: the click comes after the previous generation is gone (CApiApp.swift:207-211).
-                guard waitUntilGone(bundle, until: min(deadline, Date().addingTimeInterval(60))) else {
-                    XCTFail("the previous generation did not end")
-                    return
-                }
-                let result = SystemUI.bannerClick(
-                    app: XCUIApplication(bundleIdentifier: bundle), bundleId: bundle, appIs: .notRunning,
-                    appName: appName, title: pending.title, subtitle: pending.subtitle, body: pending.body, timeout: 60)
-                log("banner-click after gen \(generation) -> \(Self.word(result))")
-                guard case .ok = result else {
-                    log("detail: \(SystemUI.lastDetail ?? "")")
-                    XCTFail("banner-click \(Self.word(result))")
-                    return
+                // HM-1: the click comes after the previous generation is gone (CApiApp.swift:207-211). While that
+                // process still runs it may not have read "ok armed" (the write can fail): keep connecting, so it
+                // sends the request again and gets the remembered answer (implementation review v1, Codex C-4).
+                if Self.isRunning(pending.previousPid, bundle: bundle) {
+                    guard Date() < pending.armedAt.addingTimeInterval(60) else {
+                        XCTFail("the previous generation did not end")
+                        return
+                    }
+                } else {
+                    banner = nil
+                    let result = SystemUI.bannerClick(
+                        app: XCUIApplication(bundleIdentifier: bundle), bundleId: bundle, appIs: .notRunning,
+                        appName: appName, title: pending.title, subtitle: pending.subtitle, body: pending.body, timeout: 60)
+                    log("banner-click after gen \(generation) -> \(Self.word(result))")
+                    guard case .ok = result else {
+                        log("detail: \(SystemUI.lastDetail ?? "")")
+                        XCTFail("banner-click \(Self.word(result))")
+                        return
+                    }
                 }
             }
             guard let connection = LoopbackClient.connect(port: port, timeout: 1) else {
@@ -118,6 +124,8 @@ final class DriverUITests: XCTestCase {
             }
             if gen < generation || (gen == generation && pid != playerPid) {
                 log("refused gen \(gen) (current \(generation))")
+                // Not at once again: the refused side may still be listening (implementation review v1, R-15).
+                Thread.sleep(forTimeInterval: 1)
                 continue
             }
             // HM-3: exactly one process, HELLO's pid and path, and the host's path and token.
@@ -160,7 +168,8 @@ final class DriverUITests: XCTestCase {
                     let args = Array(words.dropFirst(2))
                     if args.count == 3, let title = Self.decode(args[0]), let subtitle = Self.decode(args[1]),
                        let body = Self.decode(args[2]), !title.isEmpty {
-                        banner = Banner(title: title, subtitle: subtitle.isEmpty ? nil : subtitle, body: body, previousPid: pid)
+                        banner = Banner(title: title, subtitle: subtitle.isEmpty ? nil : subtitle, body: body, previousPid: pid,
+                                        armedAt: Date())
                         answer = "ok armed"
                     } else {
                         answer = "fail bad-argument"
@@ -226,13 +235,11 @@ final class DriverUITests: XCTestCase {
         }
     }
 
-    /// Waits until no process of the bundle id runs (AppKit's list).
-    private func waitUntilGone(_ bundle: String, until deadline: Date) -> Bool {
-        while !NSRunningApplication.runningApplications(withBundleIdentifier: bundle).isEmpty {
-            if Date() > deadline { return false }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
-        }
-        return true
+    /// Whether `pid` is still a running process of the bundle id (AppKit's list, refreshed by a run loop turn).
+    private static func isRunning(_ pid: pid_t, bundle: String) -> Bool {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        return NSRunningApplication.runningApplications(withBundleIdentifier: bundle)
+            .contains { $0.processIdentifier == pid && !$0.isTerminated }
     }
 
     private static func answer(_ result: SystemUIResult) -> String {

@@ -23,7 +23,8 @@ namespace JonghyunKim.NativeToolkit.MacHarness.Editor
     /// build only), its own bundle id and product name, a 1000×700 window and runInBackground. Those Player
     /// Settings are restored before the method returns. After the export: the build token goes into Info.plist
     /// (NTKTestBuildToken), the native VM guard into Main.cpp, and &lt;out&gt;/ntk-harness.entitlements is written
-    /// for xcodebuild (the sandbox, and network.server so the player can listen for the helper; HM-1).
+    /// for xcodebuild (the sandbox, network.server so the player can listen for the helper (HM-1), and
+    /// user-selected.read-write for the panels).
     /// </remarks>
     public static class MacHarnessBuild
     {
@@ -129,6 +130,9 @@ namespace JonghyunKim.NativeToolkit.MacHarness.Editor
                 "<plist version=\"1.0\"><dict>",
                 "<key>com.apple.security.app-sandbox</key><true/>",
                 "<key>com.apple.security.network.server</key><true/>",
+                // A sandboxed app shows the open and save panels only with this (native-toolkit C ABI design part 1;
+                // implementation review v1, R-1).
+                "<key>com.apple.security.files.user-selected.read-write</key><true/>",
                 "</dict></plist>",
                 ""));
 

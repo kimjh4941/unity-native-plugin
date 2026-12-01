@@ -5,12 +5,13 @@
 # the sandbox and network.server, checks the .app on this Mac (layer 0), then in the VM: builds and starts the
 # helper (XCUITest, Tools~/MacUiTests), opens the player, waits for its results, and applies the gate (HM-4).
 #
-#   scripts/verify_unity_mac.sh --where vm|vm26 [--steps <steps>] [--reset-permission] [--keep-vm-run]
-#                               [--run-limit <seconds>]
+#   scripts/verify_unity_mac.sh --where vm|vm26 [--steps <steps>] [--keep-vm-run] [--run-limit <seconds>]
+#                               [--build-only]
 #
 #   --where vm        the macOS 15 VM (ntk-macos-15-new); vm26: the macOS 26 VM (ntk-macos-26)
 #   --steps           the player's steps, "<gen>:<name>,..." (MacHarnessSteps; default: the stage 2 set below)
-#   --reset-permission  removes the test app's notification permission in the VM before the run (HM-7)
+#                     A step named permission-before-* makes the run reset the test app's notification
+#                     permission in the VM first (HM-7, the run before the permission)
 #   --keep-vm-run     leaves the run folder in the VM (~/ntk-unity/runs/<run>) for reading; it is removed by
 #                     the next run
 #   --build-only      stops after layer 0 (export, build, the checks of the .app); no VM is touched
@@ -41,19 +42,19 @@ PROFILE="Assets/Settings/Build Profiles/macOS Profile.asset"
 BUNDLE="com.jonghyunkim.nativetoolkit.mactest"
 PRODUCT="NtkMacTest"
 APP_NAME="NtkMacTest"
-DEFAULT_STEPS="1:ping,1:dialog-alert,1:dialog-alert-drop,1:dialog-panel-cancel,1:share-picker-escape,1:notification-allow,1:cold-arm,2:cold-landed,2:dialog-alert"
+DEFAULT_STEPS="1:ping,1:dialog-alert,1:dialog-alert-drop,1:dialog-panel-cancel,1:share-picker-escape,1:permission-before-allow,1:cold-arm,2:cold-landed,2:dialog-alert"
 NC_GROUP_PREFS="Library/Group Containers/group.com.apple.usernoted/Library/Preferences/group.com.apple.usernoted.plist"
+PLUGINS="Packages/com.jonghyunkim.nativetoolkit/Plugins/macOS"
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 
 fail() { echo "Error: $*" >&2; exit 1; }
 H() { python3 -I -B "$ROOT/scripts/mac_vm_harness.py" "$@"; }
 
-WHERE=""; STEPS="$DEFAULT_STEPS"; RESET_PERMISSION=0; KEEP_VM_RUN=0; RUN_LIMIT=900; BUILD_ONLY=0
+WHERE=""; STEPS="$DEFAULT_STEPS"; KEEP_VM_RUN=0; RUN_LIMIT=900; BUILD_ONLY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --where) WHERE="${2:-}"; shift 2 ;;
     --steps) STEPS="${2:-}"; shift 2 ;;
-    --reset-permission) RESET_PERMISSION=1; shift ;;
     --keep-vm-run) KEEP_VM_RUN=1; shift ;;
     --build-only) BUILD_ONLY=1; shift ;;
     --run-limit) RUN_LIMIT="${2:-}"; shift 2 ;;
@@ -67,6 +68,8 @@ case "$WHERE" in
 esac
 [[ "$RUN_LIMIT" =~ ^[1-9][0-9]{1,4}$ ]] || fail "--run-limit must be seconds"
 H expected --steps "$STEPS" > /dev/null || fail "--steps is not a list of <gen>:<name>"
+RESET_PERMISSION=0
+case ",$STEPS" in *:permission-before-*) RESET_PERMISSION=1 ;; esac
 
 ACCOUNT_HOME="$(python3 -I -c 'import os, pwd; print(pwd.getpwuid(os.getuid()).pw_dir)')"
 VM_KEYS="$ACCOUNT_HOME/.tart/ntk-ssh"
@@ -76,7 +79,7 @@ OUT="$ROOT/Build/verify_unity_mac/$STAMP-$WHERE"
 mkdir -p "$OUT"
 RUN="$(H new-id)"; TOKEN="$(H new-id)"
 PORT=$((47000 + RANDOM % 900))
-VM_IP=""; VM_UUID=""; VM_BOOT=""; VM_SESSION=""; TART_PID=""; STARTED_VM=0; VM_FINISHED=0
+VM_IP=""; VM_UUID=""; VM_BOOT=""; VM_SESSION=""; TART_PID=""; VM_FINISHED=0; EXPORT_TOUCHED=0
 VM_LOCK_PID=""; VM_LOCK_STOP=""
 RD="\$HOME/ntk-unity/runs/$RUN"
 CONTAINER="\$HOME/Library/Containers/$BUNDLE/Data/Library"
@@ -128,19 +131,26 @@ vm_lock_release() {
   VM_LOCK_PID=""
 }
 
+# Whether the VM is still the one this run started: its `tart run` process lives and is the only one, as qualified.
+our_vm() {
+  [ -n "$TART_PID" ] && kill -0 "$TART_PID" 2>/dev/null && ps -axo args= | H tart-check --vm "$VM_NAME" 2>/dev/null
+}
+
 vm_start() {
   local running i
   running="$(tart list 2>/dev/null | awk 'NR>1 && $NF=="running"{print $2}')"
   [ -z "$running" ] || fail "a VM is already running ($running); it is not ours to use or stop"
+  # The VM is this run's while this `tart run` process lives: on_exit stops it only then (HM-6; implementation
+  # review v1, Codex C-5 and R-6).
   tart run "$VM_NAME" --no-graphics --no-clipboard > "$PRIVATE/tart.log" 2>&1 &
   TART_PID=$!
-  STARTED_VM=1
   for i in $(seq 1 90); do
     VM_IP="$(tart ip "$VM_NAME" 2>/dev/null || true)"
     [ -n "$VM_IP" ] && break
     sleep 2
   done
   [[ "$VM_IP" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "the VM did not get an address"
+  our_vm || fail "the VM's tart process is not this run's"
   for i in $(seq 1 60); do vm_ssh_raw true 2>/dev/null && break; sleep 2; done
   vm_ssh_raw true || fail "no ssh to the VM"
   echo "[vm] $VM_NAME started"
@@ -234,6 +244,8 @@ db="$HOME/Library/Group Containers/group.com.apple.usernoted/db2/db"
 [ -f "$db" ] || { echo "NTK-VM prepare failed (no notification records)"; exit 1; }
 /usr/bin/sqlite3 "$db" "delete from record where app_id in (select app_id from app where identifier != '"'"'$BUNDLE'"'"');" \
   || { echo "NTK-VM prepare failed (notification records)"; exit 1; }
+left="$(/usr/bin/sqlite3 "$db" "select count(*) from record r join app a on r.app_id = a.app_id where a.identifier != '"'"'$BUNDLE'"'"';")"
+[ "$left" = 0 ] || { echo "NTK-VM prepare failed ($left notification records of other apps left)"; exit 1; }
 killall NotificationCenter usernoted 2>/dev/null || true
 for i in $(seq 1 60); do pgrep -x NotificationCenter >/dev/null && pgrep -x usernoted >/dev/null && break; sleep 0.5; done
 sleep 5
@@ -254,7 +266,19 @@ sys.stdout.buffer.write(plistlib.dumps(d))" "$BUNDLE" > "$RD/nc.plist" && /usr/b
     rm -f "$RD/nc.plist"
     killall usernoted NotificationCenter 2>/dev/null || true
     sleep 3
-    /usr/bin/defaults export "$prefs" - | grep -qF "$BUNDLE" || { echo "NTK-VM permission reset attempt=$attempt"; exit 0; }
+    # 0 there, 1 read and not there, 2 not readable: only 1 is a reset (native-toolkit vm_nc_group has; review v1 C-7, R-4).
+    found=0
+    /usr/bin/defaults export "$prefs" "$RD/nc-read.plist" && /usr/bin/python3 -I -c "
+import plistlib, sys
+try:
+    d = plistlib.load(open(sys.argv[1], \"rb\"))
+    assert isinstance(d, dict) and isinstance(d.get(\"apps\", []), list)
+except Exception:
+    sys.exit(2)
+sys.exit(0 if any(a.get(\"bundle-id\") == sys.argv[2] for a in d.get(\"apps\", [])) else 1)" "$RD/nc-read.plist" "$BUNDLE" || found=$?
+    [ -f "$RD/nc-read.plist" ] || found=2
+    rm -f "$RD/nc-read.plist"
+    [ "$found" = 1 ] && { echo "NTK-VM permission reset attempt=$attempt"; exit 0; }
   else
     /usr/bin/python3 -I - "$BUNDLE" <<PY
 import os, plistlib, sys
@@ -274,10 +298,20 @@ echo "NTK-VM permission reset failed"; exit 1'
 # HM-3: every registered copy of the test app outside this run is unregistered, and that is checked.
 vm_unregister_outside() {
   vm_script '
+# By bundle id, as native-toolkit does (review v1, R-5): the dump is records split by lines of dashes.
 outside() {
   "$LSREGISTER" -dump 2>/dev/null > "$RD/ls.txt" || return 1
   [ -s "$RD/ls.txt" ] || return 1
-  sed -nE "s/^path: +(.*\/$PRODUCT\.app)( \(0x[0-9a-f]+\))?$/\1/p" "$RD/ls.txt" | grep -vF "$RD/" | sort -u
+  /usr/bin/python3 -I -c "
+import re, sys
+text = open(sys.argv[1], encoding=\"utf-8\", errors=\"replace\").read()
+paths = set()
+for block in re.split(r\"(?m)^-{20,}\\s*$\", text):
+    ident = re.search(r\"(?m)^identifier:\\s+(\\S+)\", block)
+    path = re.search(r\"(?m)^path:\\s+(.+?)(?: \\(0x[0-9a-f]+\\))?\\s*$\", block)
+    if ident and path and ident.group(1) == sys.argv[2] and not path.group(1).startswith(sys.argv[3] + \"/\"):
+        paths.add(path.group(1))
+print(\"\\n\".join(sorted(paths)))" "$RD/ls.txt" "$BUNDLE" "$RD"
 }
 paths="$(outside)" || { echo "NTK-VM prepare failed (lsregister -dump)"; exit 1; }
 printf "%s\n" "$paths" | while IFS= read -r p; do
@@ -294,22 +328,40 @@ vm_finish() {
   vm_script '
 stop_player || true
 [ -f "$RD/helper.pid" ] && kill "$(cat "$RD/helper.pid")" 2>/dev/null || true
-[ -d "$RD/'"$PRODUCT"'.app" ] && "$LSREGISTER" -u "$RD/'"$PRODUCT"'.app" >/dev/null 2>&1 || true
+# The helper'"'"'s xcodebuild and runner were started from this run'"'"'s folder (review v1, R-17).
+pkill -f "$RD/" 2>/dev/null || true
+for app in "$RD/'"$PRODUCT"'.app" "$RD"/dd/Build/Products/*/NtkMacUiTests-Runner.app "$RD"/dd/Build/Products/*/NtkMacUiTestHost.app; do
+  [ -d "$app" ] && "$LSREGISTER" -u "$app" >/dev/null 2>&1 || true
+done
 rm -rf "$HARNESS_DIR"
 if [ '"$KEEP_VM_RUN"' = 1 ]; then echo "NTK-VM kept the run folder"; else rm -rf "$RD"; echo "NTK-VM removed the run folder"; fi
 sync' 2>/dev/null | grep '^NTK-VM' | sed 's/^/  /' || true
+}
+
+# The build steps of the macOS Profile copy the dist's xcframework into Plugins/macOS; the tracked one goes back on
+# every way out once the export started (review v1, Codex C-6). The run refuses to start when it was not clean.
+restore_plugins() {
+  [ "$EXPORT_TOUCHED" = 1 ] || return 0
+  EXPORT_TOUCHED=0
+  if [ -n "$(git -C "$ROOT" status --porcelain -- "$PLUGINS")" ]; then
+    git -C "$ROOT" checkout -- "$PLUGINS" && git -C "$ROOT" clean -fdq -- "$PLUGINS" \
+      && echo "  put back the tracked $PLUGINS (the build steps had copied the dist's xcframework there)"
+  fi
 }
 
 on_exit() {
   local code=$?
   trap - EXIT INT TERM HUP
   stop_running_step || true
+  restore_plugins
   if [ -n "$VM_UUID" ] && [ "$VM_FINISHED" != 1 ]; then vm_finish; fi
-  if [ "$STARTED_VM" = 1 ]; then
-    [ -n "$VM_IP" ] && vm_ssh_raw sync 2>/dev/null || true
+  if our_vm; then
+    if [ -n "$VM_UUID" ]; then vm_ssh sync 2>/dev/null || true; elif [ -n "$VM_IP" ]; then vm_ssh_raw sync 2>/dev/null || true; fi
     tart stop "$VM_NAME" >/dev/null 2>&1 || true
     wait "$TART_PID" 2>/dev/null || true
     echo "[vm] $VM_NAME stopped"
+  elif [ -n "$TART_PID" ]; then
+    echo "[vm] the VM's tart process is no longer this run's; it was not stopped"
   fi
   vm_lock_release
   rm -rf "$PRIVATE"
@@ -321,26 +373,27 @@ trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
 # --- This Mac: export, build, layer 0 -----------------------------------------------------------
 
 echo "[run] $STAMP ($WHERE) steps=$STEPS"
-SETTINGS_BEFORE="$(git -C "$ROOT" status --porcelain -- ProjectSettings)"
-# The macOS Profile runs the package's build steps, whose PreBuildProcessor copies the pinned xcframework from the
-# dist into Plugins/macOS. The export has its own copy; the tracked one is put back when it was clean before.
-PLUGINS="Packages/com.jonghyunkim.nativetoolkit/Plugins/macOS"
-PLUGINS_BEFORE="$(git -C "$ROOT" status --porcelain -- "$PLUGINS")"
+# The Player Settings the export sets live in ProjectSettings and in the active profile's override; both must come
+# back as they were (review v1, R-2).
+SETTINGS_PATHS=(ProjectSettings "Assets/Settings/Build Profiles")
+SETTINGS_BEFORE="$(git -C "$ROOT" status --porcelain -- "${SETTINGS_PATHS[@]}")"
+[ -z "$(git -C "$ROOT" status --porcelain -- "$PLUGINS")" ] \
+  || fail "$PLUGINS has local changes; the export's build steps would overwrite them (commit or stash them first)"
 EXPORT="$OUT/export"
 echo "[export] Unity (Mono)"
-run_limited mac-export 3600 900 "$OUT/export.log" "$PRIVATE/export.console.log" "$UNITY_EXE" -batchmode \
+EXPORT_TOUCHED=1
+run_limited mac-export 3600 900 "$PRIVATE/export.log" "$PRIVATE/export.console.log" "$UNITY_EXE" -batchmode \
   -projectPath "$ROOT" -activeBuildProfile "$PROFILE" \
   -executeMethod JonghyunKim.NativeToolkit.MacHarness.Editor.MacHarnessBuild.Export \
-  -ntkHarnessOut "$EXPORT" -ntkHarnessToken "$TOKEN" -ntkHarnessBackend mono -logFile "$OUT/export.log" \
-  || { grep -E 'error CS|NTK-MAC-HARNESS-BUILD' "$OUT/export.log" | head -5; fail "the export failed"; }
-if [ -z "$PLUGINS_BEFORE" ] && [ -n "$(git -C "$ROOT" status --porcelain -- "$PLUGINS")" ]; then
-  git -C "$ROOT" checkout -- "$PLUGINS"
-  echo "  put back the tracked $PLUGINS (the build steps had copied the dist's xcframework there)"
-fi
-[ "$(git -C "$ROOT" status --porcelain -- ProjectSettings)" == "$SETTINGS_BEFORE" ] \
-  || fail "the export changed ProjectSettings (the Player Settings it sets must be restored)"
+  -ntkHarnessOut "$EXPORT" -ntkHarnessToken "$TOKEN" -ntkHarnessBackend mono -logFile "$PRIVATE/export.log" \
+  || { grep -E 'error CS|NTK-MAC-HARNESS-BUILD' "$PRIVATE/export.log" | sed "s#$ACCOUNT_HOME#~#g" | head -5; fail "the export failed"; }
+# The export log names this Mac's paths: only its harness lines, with the home as ~, are kept (review v1, R-12).
+grep -E 'NTK-MAC-HARNESS|error CS|warning CS' "$PRIVATE/export.log" | sed "s#$ACCOUNT_HOME#~#g" > "$OUT/export-lines.txt" || true
+restore_plugins
+[ "$(git -C "$ROOT" status --porcelain -- "${SETTINGS_PATHS[@]}")" == "$SETTINGS_BEFORE" ] \
+  || fail "the export changed ProjectSettings or a build profile (the Player Settings it sets must be restored)"
 
-echo "[build] xcodebuild (Xcode 26.6, the team's signing, sandbox + network.server)"
+echo "[build] xcodebuild (Xcode 26.6, the team's signing, sandbox + network.server + user-selected)"
 select_team || fail "no signing team"
 DEVELOPER_DIR="$MAC_XCODE" run_limited mac-xcodebuild 1800 600 "$PRIVATE/xcodebuild.log" "$PRIVATE/xcodebuild.log" \
   xcodebuild -project "$EXPORT/export.xcodeproj" -target "$PRODUCT" -configuration Release \
@@ -352,16 +405,25 @@ APP="$EXPORT/build/Release/$PRODUCT.app"
 
 echo "[layer 0] the .app"
 [ -d "$APP" ] || fail "no $PRODUCT.app"
-codesign --verify --deep --strict "$APP" || fail "codesign --verify failed"
+codesign --verify --deep --strict "$APP" 2>/dev/null || fail "codesign --verify failed"
 codesign -d --entitlements - --xml "$APP" 2>/dev/null | plutil -convert json -o - - | python3 -I -c '
 import json, sys
 e = json.load(sys.stdin)
-ok = e.get("com.apple.security.app-sandbox") is True and e.get("com.apple.security.network.server") is True
+ok = all(e.get(k) is True for k in ("com.apple.security.app-sandbox", "com.apple.security.network.server",
+                                    "com.apple.security.files.user-selected.read-write"))
 print("  entitlements:", " ".join(sorted(k for k in e if k.startswith("com.apple.security."))), "ok" if ok else "MISSING")
-sys.exit(0 if ok else 1)' || fail "the .app lacks the sandbox or network.server"
+sys.exit(0 if ok else 1)' || fail "the .app lacks the sandbox, network.server or user-selected.read-write"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")" == "$BUNDLE" ] || fail "bundle id"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :NTKTestBuildToken' "$APP/Contents/Info.plist")" == "$TOKEN" ] || fail "build token"
-grep -qF 'native-toolkit test harness: VM guard (begin)' "$EXPORT/$PRODUCT/Main.cpp" || fail "Main.cpp has no VM guard"
+# The guard before the install block (when there is one) and before PlayerMain (review v1, R-11).
+python3 -I - "$EXPORT/$PRODUCT/Main.cpp" <<'PY' || fail "Main.cpp has no VM guard before the install and PlayerMain"
+import sys
+t = open(sys.argv[1], encoding="utf-8").read()
+g = t.find("native-toolkit test harness: VM guard (begin)")
+i = t.find("native-toolkit: notification install (begin)")
+m = t.find("return PlayerMain(argc, argv);")
+sys.exit(0 if 0 <= g < m and (i < 0 or g < i) else 1)
+PY
 echo "  bundle id, build token, VM guard: ok"
 if [ "$BUILD_ONLY" = 1 ]; then
   echo "[out] Build/verify_unity_mac/$STAMP-$WHERE/ (--build-only: no VM was touched)"
@@ -417,15 +479,22 @@ done
 echo "[vm] helper ready; opening the player"
 vm_ssh "open -n \"$RD/$PRODUCT.app\" --args -ntkRun $RUN -ntkPort $PORT -ntkSteps '$STEPS' -ntkToken $TOKEN"
 
-start=$(date +%s); state=""
+# The run ends at done, at the helper's end, at the run limit (a failure whatever comes later; review v1, Codex C-1),
+# or when no player has run for 60 s (it ended without results, R-7; a cold start leaves a gap of seconds).
+start=$(date +%s); state=""; HOST_PROBLEM=""; gone_since=""
 while true; do
   state="$(vm_ssh "f=\"$HARNESS_DIR/results-$RUN.json\"; d=no; [ -f \"\$f\" ] && grep -q '\"done\":true' \"\$f\" && d=done; \
-h=no; [ -f \"$RD/helper.exit\" ] && h=exited; echo \"\$d \$h\"")"
-  [ "${state%% *}" == done ] && break
-  [ "${state##* }" == exited ] && { echo "[vm] the helper ended before the player was done"; break; }
-  [ $(($(date +%s) - start)) -lt "$RUN_LIMIT" ] || { echo "[vm] the run limit ($RUN_LIMIT s) passed"; break; }
+h=no; [ -f \"$RD/helper.exit\" ] && h=exited; p=gone; pgrep -x $PRODUCT >/dev/null && p=running; echo \"\$d \$h \$p\"")"
+  read -r s_done s_helper s_player <<< "$state"
+  [ "$s_done" == done ] && break
+  [ "$s_helper" == exited ] && { HOST_PROBLEM="the helper ended before the player was done"; break; }
+  [ $(($(date +%s) - start)) -lt "$RUN_LIMIT" ] || { HOST_PROBLEM="the run limit ($RUN_LIMIT s) passed"; break; }
+  if [ "$s_player" == running ]; then gone_since=""
+  elif [ -z "$gone_since" ]; then gone_since=$(date +%s)
+  elif [ $(($(date +%s) - gone_since)) -ge 60 ]; then HOST_PROBLEM="no player ran for 60 s before done"; break; fi
   sleep 5
 done
+[ -z "$HOST_PROBLEM" ] || echo "[vm] $HOST_PROBLEM"
 for i in $(seq 1 30); do vm_ssh "test -f \"$RD/helper.exit\"" && break; sleep 2; done
 
 echo "[vm] reading the results"
@@ -441,5 +510,9 @@ echo "[gate]"
 code=0
 H gate --results "$OUT/results-$RUN.json" --run "$RUN" --steps "$STEPS" --helper-log "$PRIVATE/helper.log" \
   --helper-exit "$HELPER_EXIT" | tee "$OUT/gate.txt" || code=1
+if [ -n "$HOST_PROBLEM" ]; then
+  echo "  GATE: $HOST_PROBLEM" | tee -a "$OUT/gate.txt"
+  code=1
+fi
 echo "[out] Build/verify_unity_mac/$STAMP-$WHERE/"
 exit "$code"

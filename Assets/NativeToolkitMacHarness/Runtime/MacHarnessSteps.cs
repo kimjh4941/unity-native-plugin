@@ -79,7 +79,8 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             ["dialog-alert-drop"] = (DialogAlertDrop, true),
             ["dialog-panel-cancel"] = (DialogPanelCancel, true),
             ["share-picker-escape"] = (SharePickerEscape, true),
-            ["notification-allow"] = (NotificationAllow, true),
+            ["permission-before-allow"] = (PermissionBeforeAllow, true),
+            ["permission-after"] = (PermissionAfter, false),
             ["cold-arm"] = (ColdArm, true),
             ["cold-landed"] = (ColdLanded, true),
         };
@@ -200,14 +201,18 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             else c.Pass($"success={success}");
         }
 
-        private static IEnumerator NotificationAllow(MacHarnessStepContext c)
+        /// <summary>
+        /// HM-7, the run before the permission (the host reset it): the status must start as notDetermined; then the
+        /// prompt is answered Allow and the status must end authorized. Any other start is a failed preparation, and
+        /// nothing is asked then (implementation review v1, Codex C-3 and R-3).
+        /// </summary>
+        private static IEnumerator PermissionBeforeAllow(MacHarnessStepContext c)
         {
-            bool? granted = null;
-            MacNotificationManager.Instance.HasPermission(g => granted = g);
-            yield return MacHarnessStepContext.Until(() => granted.HasValue, 10f);
-            if (granted == true)
+            MacNotificationAuthorizationStatus? start = null;
+            yield return Status(s => start = s);
+            if (start != MacNotificationAuthorizationStatus.NotDetermined)
             {
-                c.Pass("already");
+                c.Fail($"start={start?.ToString() ?? "none"}");
                 yield break;
             }
             int number = c.Link.Send("permission-answer", "allow");
@@ -216,12 +221,34 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             string? answer = null;
             yield return c.Link.Wait(number, MacHarnessProtocol.ScreenAnswerTimeoutSeconds, a => answer = a);
             yield return MacHarnessStepContext.Until(() => requested.HasValue, 10f);
-            granted = null;
-            MacNotificationManager.Instance.HasPermission(g => granted = g);
-            yield return MacHarnessStepContext.Until(() => granted.HasValue, 10f);
+            MacNotificationAuthorizationStatus? end = null;
+            yield return Status(s => end = s);
             if (answer == null || !MacHarnessProtocol.IsSuccess(answer)) c.Fail($"answer {answer ?? "none"}");
-            else if (granted != true) c.Fail($"requested={requested?.ToString() ?? "none"} granted={granted?.ToString() ?? "none"}");
-            else c.Pass("asked");
+            else if (end != MacNotificationAuthorizationStatus.Authorized)
+                c.Fail($"requested={requested?.ToString() ?? "none"} end={end?.ToString() ?? "none"}");
+            else c.Pass();
+        }
+
+        /// <summary>HM-7, the run after the permission: the status must be authorized at the start.</summary>
+        private static IEnumerator PermissionAfter(MacHarnessStepContext c)
+        {
+            MacNotificationAuthorizationStatus? status = null;
+            yield return Status(s => status = s);
+            if (status == MacNotificationAuthorizationStatus.Authorized) c.Pass();
+            else c.Fail($"start={status?.ToString() ?? "none"}");
+        }
+
+        private static IEnumerator Status(Action<MacNotificationAuthorizationStatus?> done)
+        {
+            MacNotificationAuthorizationStatus? status = null;
+            bool answered = false;
+            MacNotificationManager.Instance.GetAuthorizationStatus(r =>
+            {
+                answered = true;
+                status = r.IsSuccess ? MacNotificationAuthorizationStatusParser.ParseJson(r.Json) : null;
+            });
+            yield return MacHarnessStepContext.Until(() => answered, 10f);
+            done(status);
         }
 
         /// <summary>
@@ -230,12 +257,11 @@ namespace JonghyunKim.NativeToolkit.MacHarness
         /// </summary>
         private static IEnumerator ColdArm(MacHarnessStepContext c)
         {
-            bool? granted = null;
-            MacNotificationManager.Instance.HasPermission(g => granted = g);
-            yield return MacHarnessStepContext.Until(() => granted.HasValue, 10f);
-            if (granted != true)
+            MacNotificationAuthorizationStatus? status = null;
+            yield return Status(s => status = s);
+            if (status != MacNotificationAuthorizationStatus.Authorized)
             {
-                c.Fail("no-permission");
+                c.Fail($"permission={status?.ToString() ?? "none"}");
                 yield break;
             }
             string title = $"NTK harness {c.Config.Run.Substring(0, 8)}";
