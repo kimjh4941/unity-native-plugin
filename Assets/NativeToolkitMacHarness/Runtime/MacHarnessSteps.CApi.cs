@@ -22,8 +22,12 @@ namespace JonghyunKim.NativeToolkit.MacHarness
     /// </summary>
     internal static partial class MacHarnessSteps
     {
-        /// <summary>The delegate class the installer sets (native-toolkit mac/MacLibrary, NotificationDelegateProxy).</summary>
-        private const string InstallDelegateClass = "_TtC10MacLibrary25NotificationDelegateProxy";
+        /// <summary>
+        /// The delegate class the installer sets (native-toolkit mac/MacLibrary, NotificationDelegateProxy), as
+        /// <c>object_getClassName</c> reports it: the Swift name with its module, not the mangled symbol name
+        /// (seen in the VM, 2026-12-02; 3-S design v3, R-16).
+        /// </summary>
+        private const string InstallDelegateClass = "MacLibrary.NotificationDelegateProxy";
 
         /// <summary>The C# checks the record steps keep while a feature has not moved (they never reach native code).</summary>
         private static readonly HashSet<string> s_csharpOnly = new()

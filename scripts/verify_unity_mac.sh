@@ -413,7 +413,10 @@ run_limited mac-export 3600 900 "$PRIVATE/export.log" "$PRIVATE/export.console.l
   -ntkHarnessOut "$EXPORT" -ntkHarnessToken "$TOKEN" -ntkHarnessBackend "$BACKEND" -logFile "$PRIVATE/export.log" \
   || { grep -E 'error CS|NTK-MAC-HARNESS-BUILD' "$PRIVATE/export.log" | sed "s#$ACCOUNT_HOME#~#g" | head -5; fail "the export failed"; }
 # The export log names this Mac's paths: only its harness lines, with the home as ~, are kept (review v1, R-12).
-grep -E 'NTK-MAC-HARNESS|error CS|warning CS' "$PRIVATE/export.log" | sed "s#$ACCOUNT_HOME#~#g" > "$OUT/export-lines.txt" || true
+grep -E 'NTK-MAC-HARNESS|\[NativeToolkit\]\[macOS\]|error CS|warning CS' "$PRIVATE/export.log" | sed "s#$ACCOUNT_HOME#~#g" > "$OUT/export-lines.txt" || true
+# The export hook's counts (3-S design v3, V-2): each framework linked and embedded once, the install block, the
+# il2cpp flag.
+grep -E '\[NativeToolkit\]\[macOS\]\[Setup\]' "$OUT/export-lines.txt" | sed 's/^/  /' || fail "the export hook did not run"
 restore_plugins
 [ "$(git -C "$ROOT" status --porcelain -- "${SETTINGS_PATHS[@]}")" == "$SETTINGS_BEFORE" ] \
   || fail "the export changed ProjectSettings or a build profile (the Player Settings it sets must be restored)"
