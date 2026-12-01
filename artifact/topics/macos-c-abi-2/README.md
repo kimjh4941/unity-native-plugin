@@ -11,14 +11,14 @@
 
 ## 次にすること（再開の手がかり。区切りごとに書き直す）
 
-最終更新: 2026-12-02 01:00
+最終更新: 2026-12-02 01:15
 
-1. **段 2 の実装は書いた（`a10642a`）**: Player の側 `Assets/NativeToolkitMacHarness/`（EditMode 34 件成功）、手伝い役 `Tools~/MacUiTests/`（`SystemUI.swift` は native-toolkit `5b6b43ff` からの写し、`DriverUITests.test_drive`）、ホスト `scripts/verify_unity_mac.sh`・`mac_vm_harness.py`・`ntk_vm_lock.py`（native-toolkit `88d5b87e` の写し、同じ中身）。`--build-only`（書き出し・build・層 0、VM に触れない）は通った。実装レビュー v1（サブエージェントと Codex、[対応](reviews/2026-12-02-macos-vm-harness-implementation-review-v1-response.md)）を `5fd57be` で直した（パネルの entitlement、許可の始めの状態、上限、VM を止める条件など）。**次は VM で流す**: `scripts/verify_unity_mac.sh --where vm`、続けて `--where vm26`。既定の手順は V-3（alert・panel・picker・許可の前の Allow。許可はホストがリセットする）、V-7（`dialog-alert-drop`）、V-4（`cold-arm` → 世代 2）。その後 V-10（別の道のコピー）、V-5（許可の前と後を同じ道のコピーで 1 回の呼び出しの中で流す形を作る。Codex C-2）、V-8・V-9・V-11・V-12 を足し、結果を `results/` に書く
-2. 最初の VM の回で見ること: `ready` の行がその場で log に出るか、`nohup` の手伝い役が ssh の後も残るか（R-9）、1.x の Share のピッカーがマウスのイベントの外でも出るか（R-10）、VM の中の各命令の時間（R-8 の上限を決める）
-3. VM は共有の排他（`~/.tart/ntk-vm.lock`）をスクリプトが持つ。native-toolkit が持っている間は待つ（`python3 scripts/ntk_vm_lock.py status`）。2026-12-02 00:12 から native-toolkit が 26・15・smoke を流している（01:30〜02:00 ごろまで。終わったら知らせが来る）。入ったことは native-toolkit-1e に伝えた。念のため使う前の知らせも続ける
-4. 待っているもの: native-toolkit の組み直した `dist/1.15.0/mac`（12/2 の昼ごろ。段 3-S 以降の宣言を固める作業はそれまで待つ）
+1. **段 2 の既定の手順が 15 と 26 の VM で通った**（[結果](results/2026-12-02-macos-vm-harness-stage2-result-v1.md)、`ac94125`）: V-3（alert・パネル・ピッカー・許可の求め）、V-7（切断と覚えた答え）、V-4（通知からのコールドスタートで世代 2）、同じコピーの照らし、ゲート。流し方は `scripts/verify_unity_mac.sh --where vm|vm26`（1 回 3 分ほど）。**次は段 2 の残り**: V-5（許可の前と後を同じ道のコピーで 1 回の呼び出しの中に。Codex C-2）、V-9（古い結果を残す試し）、V-10（別の道のコピー）、V-11、V-12（Swift の守りの単体の試し）、R-8（VM の中の命令の上限）。その後、段 3-0・3-R
+2. **1.x の既知の不具合 2 つ**（段 3-R に書く。結果のファイルの表）: (a) このリポジトリの `MacDialogManager` が参照を持たないクロージャーの delegate をネイティブに渡し、ダイアログを開いている間に GC が走ると結果が失われる（利用者に報告済み。1.x を直すかは利用者の判断）。ハーネスのダイアログの手順は段 3 で Dialog を移すまで GC を止めて流す（`WithoutGc`、移したら外す）。(b) native-toolkit の UnityMacPlugin の `showFileDialog` などが message の NULL で落ちる（native-toolkit は 1.x を直さない。2.0.0 は NULL を「message なし」）
+3. VM は共有の排他（`~/.tart/ntk-vm.lock`）をスクリプトが持つ。native-toolkit が持っている間は待つ（`python3 scripts/ntk_vm_lock.py status`）。使う前と後の知らせも続ける
+4. **組み直した dist が届いた**: native-toolkit `dist/1.15.0/mac` は `b9eabeb2`（`feature/NTKIT-19`）。ヘッダーの値・型・名前と振る舞いの差分の表は native-toolkit-1e の 2026-12-02 01:00 ごろの知らせと、第 2 部の 16 章・17.5・17.6・付録 A。段 3-S で `Mac*CApi` の宣言と照合のテスト（MU-12）に入れる
 5. 任された範囲（記憶 `feedback_macos_cabi_autonomy`）: コミット・push・レビューの回数・設計の判断。PR 以降と、この Mac の私物に触れる操作は毎回聞く
-6. 設計 v3 から変えたところ（結果のファイルに写す）: 行のプロトコルは `Tests/PlayMode` でなく `Assets/NativeToolkitMacHarness/Runtime`（Player が Test Runner でなく自前のシーンのため）、設定のファイルは `ntk-test-config.txt`（key=value）、試しの命令 `ping`・`fault drop-next` を足した、`alert-tap` は本文と押すボタンの 2 つ、`banner-click` は title・subtitle・body の 3 つ（subtitle にアプリ名を入れる形が native-toolkit で確かめ済み）、IL2CPP は段 3-S まで流さない（1.x のブリッジの宣言でリンクできない）。書き出しは macOS Profile の build steps が `Plugins/macOS` を dist から写し直すので、スクリプトが元に戻す
+6. 設計 v3 から変えたところ（[結果](results/2026-12-02-macos-vm-harness-stage2-result-v1.md)と[実装レビューの対応](reviews/2026-12-02-macos-vm-harness-implementation-review-v1-response.md)にも）: 行のプロトコルは `Assets/NativeToolkitMacHarness/Runtime`、設定のファイルは `ntk-test-config.txt`、試しの命令 `ping`・`fault drop-next`、`alert-tap` は本文とボタンの 2 つ、`banner-click` は title・subtitle・body、許可の手順は `permission-before-allow`・`permission-after`（`permission-before-*` があればホストがリセット）、IL2CPP は段 3-S まで流さない、書き出しの後に `Plugins/macOS` を戻す、Player は `-logFile` で container に log を書く
 
 `<w>` は `$HOME/Desktop/ntk-macos-1a9-probe`（どちらのリポジトリにも入れない作業の場所）。
 
