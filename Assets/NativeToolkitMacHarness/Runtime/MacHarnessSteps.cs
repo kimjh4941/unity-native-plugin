@@ -66,7 +66,7 @@ namespace JonghyunKim.NativeToolkit.MacHarness
     /// harness on 1.x: one per kind of system screen, the dropped connection (V-7) and the cold start (V-4).
     /// They call the public managers only; stage 3-R adds the item tables of each feature.
     /// </summary>
-    internal static class MacHarnessSteps
+    internal static partial class MacHarnessSteps
     {
         private const string AlertTitle = "NTK harness alert";
         private const string ColdSubtitle = "NtkMacTest";
@@ -74,7 +74,25 @@ namespace JonghyunKim.NativeToolkit.MacHarness
 
         private delegate IEnumerator Step(MacHarnessStepContext context);
 
-        private static readonly Dictionary<string, (Step Run, bool NeedsHelper)> s_steps = new()
+        private static readonly Dictionary<string, (Step Run, bool NeedsHelper)> s_steps = BuildSteps();
+
+        // Stage 3-R: each feature's item table adds its steps from its own file (MacHarnessSteps.<Feature>.cs).
+        static partial void AddDialogRecordSteps(Dictionary<string, (Step Run, bool NeedsHelper)> steps);
+        static partial void AddShareRecordSteps(Dictionary<string, (Step Run, bool NeedsHelper)> steps);
+        static partial void AddClipboardRecordSteps(Dictionary<string, (Step Run, bool NeedsHelper)> steps);
+        static partial void AddNotificationRecordSteps(Dictionary<string, (Step Run, bool NeedsHelper)> steps);
+
+        private static Dictionary<string, (Step Run, bool NeedsHelper)> BuildSteps()
+        {
+            var steps = BaseSteps();
+            AddDialogRecordSteps(steps);
+            AddShareRecordSteps(steps);
+            AddClipboardRecordSteps(steps);
+            AddNotificationRecordSteps(steps);
+            return steps;
+        }
+
+        private static Dictionary<string, (Step Run, bool NeedsHelper)> BaseSteps() => new()
         {
             ["ping"] = (Ping, true),
             ["dialog-alert"] = (DialogAlert, true),

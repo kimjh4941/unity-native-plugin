@@ -21,7 +21,7 @@ namespace JonghyunKim.NativeToolkit.MacHarness
         public const string Fail = "fail";
         public const string Skip = "skip";
 
-        private const int MaxDetail = 200;
+        private const int MaxDetail = 3000;
         private static readonly Regex s_id = new(@"\A[a-z0-9]+(-[a-z0-9]+)*\z", RegexOptions.CultureInvariant);
         private static readonly Regex s_source = new(@"\A[a-z]+\z", RegexOptions.CultureInvariant);
 
@@ -45,7 +45,7 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             return $"gen {Num(gen)} {Num(pid)} {source}";
         }
 
-        /// <summary>The line to append for an item. The detail keeps printable ASCII only, up to 200 characters.</summary>
+        /// <summary>The line to append for an item. The detail keeps printable ASCII only, up to 3000 characters (stage 3-R records).</summary>
         public static string ItemLine(string id, int gen, string outcome, string detail)
         {
             if (!s_id.IsMatch(id)) throw new ArgumentException($"Not an item id: '{id}'.", nameof(id));

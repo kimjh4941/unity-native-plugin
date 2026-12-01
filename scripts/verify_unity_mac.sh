@@ -342,7 +342,7 @@ pkill -f "$RD/" 2>/dev/null || true
 for app in "$RD/'"$PRODUCT"'.app" "$RD/other/'"$PRODUCT"'.app" "$RD"/dd/Build/Products/*/NtkMacUiTests-Runner.app "$RD"/dd/Build/Products/*/NtkMacUiTestHost.app; do
   [ -d "$app" ] && "$LSREGISTER" -u "$app" >/dev/null 2>&1 || true
 done
-rm -rf "$HARNESS_DIR"
+rm -rf "$HARNESS_DIR" /private/tmp/ntk-uitest-* 2>/dev/null
 if [ '"$KEEP_VM_RUN"' = 1 ]; then echo "NTK-VM kept the run folder"; else rm -rf "$RD"; echo "NTK-VM removed the run folder"; fi
 sync' 2>/dev/null | grep '^NTK-VM' | sed 's/^/  /' || true
 }
@@ -488,6 +488,16 @@ rm -rf "$HARNESS_DIR" "$CONTAINER/Logs/ntk-player.log"
 rm -f "$HOME/Library/Logs/DiagnosticReports/$PRODUCT"* 2>/dev/null
 echo "NTK-VM pass prepared"' | sed 's/^/  /'
   [ "$reset" = 0 ] || vm_reset_permission | sed 's/^/  /'
+  # The panel fixture (the helper's SystemUI.PanelFixture; the Dialog item table, section 2): made anew per pass,
+  # by the host, because the sandboxed helper cannot (design v3, HM-5).
+  fixture="/private/tmp/ntk-uitest-$run"
+  vm_script '
+fx="'"$fixture"'"
+rm -rf /private/tmp/ntk-uitest-* 2>/dev/null
+mkdir -p "$fx/dirA" "$fx/dirB" && printf "a\n" > "$fx/a.txt" && printf "b\n" > "$fx/b.txt" && printf "# n\n" > "$fx/note.md" \
+  && printf "d\n" > "$fx/default.txt" \
+  && printf "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" | /usr/bin/base64 -D > "$fx/pic.png" \
+  && echo "NTK-VM fixture made" || { echo "NTK-VM fixture failed"; exit 1; }' | sed 's/^/  /'
   open_path="$RD/$PRODUCT.app"
   if [ "$mode" = wrong-copy ]; then
     vm_ssh "rm -rf \"$RD/other\" && mkdir -p \"$RD/other\" && cp -R \"$RD/$PRODUCT.app\" \"$RD/other/\""
@@ -521,7 +531,7 @@ echo "NTK-VM helper started"' | sed 's/^/  /'
   # The sandboxed player writes no Player.log of its own where the host looks: -logFile puts it in the container
   # (a cold-started generation gets no arguments and logs nowhere).
   vm_ssh "open -n \"$open_path\" --args -ntkRun $run -ntkPort $port -ntkSteps '$steps' -ntkToken $TOKEN \
--logFile \"$CONTAINER/Logs/ntk-player.log\""
+-ntkFixture $fixture -logFile \"$CONTAINER/Logs/ntk-player.log\""
 
   # The pass ends at done, at the helper's end, at the run limit (a failure whatever comes later; review v1,
   # Codex C-1), or when no player has run for 60 s (it ended without results, R-7; a cold start leaves seconds).

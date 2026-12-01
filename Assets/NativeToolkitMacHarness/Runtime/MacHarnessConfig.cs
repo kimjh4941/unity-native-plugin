@@ -33,18 +33,27 @@ namespace JonghyunKim.NativeToolkit.MacHarness
     {
         private static readonly Regex s_stepName = new(@"\A[a-z0-9]+(-[a-z0-9]+)*\z", RegexOptions.CultureInvariant);
 
-        public MacHarnessConfig(string run, int port, IReadOnlyList<MacHarnessStep> steps, string token)
+        public MacHarnessConfig(string run, int port, IReadOnlyList<MacHarnessStep> steps, string token, string? fixture = null)
         {
             Run = run;
             Port = port;
             Steps = steps;
             Token = token;
+            Fixture = fixture;
         }
 
         public string Run { get; }
         public int Port { get; }
         public IReadOnlyList<MacHarnessStep> Steps { get; }
         public string Token { get; }
+
+        /// <summary>
+        /// The panel fixture the host made in the VM (<c>/private/tmp/ntk-uitest-&lt;id&gt;</c>, the helper's
+        /// <c>SystemUI.PanelFixture</c>), or null when the run has none.
+        /// </summary>
+        public string? Fixture { get; }
+
+        private static readonly Regex s_fixture = new(@"\A/private/tmp/ntk-uitest-[A-Za-z0-9-]+\z", RegexOptions.CultureInvariant);
 
         /// <summary>The highest generation any step names: the run is done when that generation has run its steps.</summary>
         public int LastGeneration
@@ -67,13 +76,15 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             string? port = ValueAfter(args, "-ntkPort");
             string? steps = ValueAfter(args, "-ntkSteps");
             string? token = ValueAfter(args, "-ntkToken");
+            string? fixture = ValueAfter(args, "-ntkFixture");
             if (run == null && port == null && steps == null && token == null) return null;
-            return Create(run, port, steps, token);
+            return Create(run, port, steps, token, fixture);
         }
 
         /// <summary>The saved form: one "key=value" line each.</summary>
         public string ToFileText() =>
-            $"run={Run}\nport={Port.ToString(CultureInfo.InvariantCulture)}\nsteps={StepsText(Steps)}\ntoken={Token}\n";
+            $"run={Run}\nport={Port.ToString(CultureInfo.InvariantCulture)}\nsteps={StepsText(Steps)}\ntoken={Token}\n" +
+            (Fixture != null ? $"fixture={Fixture}\n" : "");
 
         /// <summary>Reads <see cref="ToFileText"/>; throws <see cref="FormatException"/> on anything else.</summary>
         public static MacHarnessConfig FromFileText(string text)
@@ -91,7 +102,8 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             values.TryGetValue("port", out string? port);
             values.TryGetValue("steps", out string? steps);
             values.TryGetValue("token", out string? token);
-            return Create(run, port, steps, token);
+            values.TryGetValue("fixture", out string? fixture);
+            return Create(run, port, steps, token, fixture);
         }
 
         /// <summary>
@@ -133,15 +145,16 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             return text.ToString();
         }
 
-        private static MacHarnessConfig Create(string? run, string? port, string? steps, string? token)
+        private static MacHarnessConfig Create(string? run, string? port, string? steps, string? token, string? fixture = null)
         {
+            if (fixture != null && !s_fixture.IsMatch(fixture)) throw new FormatException("The fixture is not /private/tmp/ntk-uitest-<id>.");
             if (!MacHarnessProtocol.IsHex32(run)) throw new FormatException("The run id is missing or not 32 hex digits.");
             if (!MacHarnessProtocol.IsHex32(token)) throw new FormatException("The build token is missing or not 32 hex digits.");
             if (port == null || !int.TryParse(port, NumberStyles.None, CultureInfo.InvariantCulture, out int portNumber) ||
                 portNumber < 1024 || portNumber > 65535)
                 throw new FormatException("The port is missing or not in 1024-65535.");
             if (string.IsNullOrEmpty(steps)) throw new FormatException("The steps are missing.");
-            return new MacHarnessConfig(run!, portNumber, ParseSteps(steps!), token!);
+            return new MacHarnessConfig(run!, portNumber, ParseSteps(steps!), token!, fixture);
         }
 
         private static string? ValueAfter(IReadOnlyList<string> args, string name)
