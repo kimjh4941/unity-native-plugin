@@ -266,7 +266,7 @@ final class DriverUITests: XCTestCase {
     }
 
     /// "<gen>:<n>" of the current generation, or nil.
-    private static func key(_ text: String, generation: Int) -> String? {
+    static func key(_ text: String, generation: Int) -> String? {
         let pieces = text.split(separator: ":", omittingEmptySubsequences: false)
         guard pieces.count == 2, let gen = Int(pieces[0]), gen == generation, let number = Int(pieces[1]), number >= 1,
               String(gen) == pieces[0], String(number) == pieces[1] else { return nil }

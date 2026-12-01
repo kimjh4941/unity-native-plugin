@@ -5,13 +5,16 @@
 # the sandbox and network.server, checks the .app on this Mac (layer 0), then in the VM: builds and starts the
 # helper (XCUITest, Tools~/MacUiTests), opens the player, waits for its results, and applies the gate (HM-4).
 #
-#   scripts/verify_unity_mac.sh --where vm|vm26 [--steps <steps>] [--keep-vm-run] [--run-limit <seconds>]
-#                               [--build-only]
+#   scripts/verify_unity_mac.sh --where vm|vm26 [--steps <steps>] [--then <steps>]... [--wrong-copy]
+#                               [--keep-vm-run] [--run-limit <seconds>] [--build-only]
 #
 #   --where vm        the macOS 15 VM (ntk-macos-15-new); vm26: the macOS 26 VM (ntk-macos-26)
 #   --steps           the player's steps, "<gen>:<name>,..." (MacHarnessSteps; default: the stage 2 set below)
 #                     A step named permission-before-* makes the run reset the test app's notification
 #                     permission in the VM first (HM-7, the run before the permission)
+#   --then            another pass after the first, with the same .app at the same path (HM-7: the runs before
+#                     and after the permission); may be given more than once
+#   --wrong-copy      V-10: opens a second copy at another path; passes when the helper refuses it
 #   --keep-vm-run     leaves the run folder in the VM (~/ntk-unity/runs/<run>) for reading; it is removed by
 #                     the next run
 #   --build-only      stops after layer 0 (export, build, the checks of the .app); no VM is touched
@@ -50,13 +53,15 @@ LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchS
 fail() { echo "Error: $*" >&2; exit 1; }
 H() { python3 -I -B "$ROOT/scripts/mac_vm_harness.py" "$@"; }
 
-WHERE=""; STEPS="$DEFAULT_STEPS"; KEEP_VM_RUN=0; RUN_LIMIT=900; BUILD_ONLY=0
+WHERE=""; STEPS="$DEFAULT_STEPS"; KEEP_VM_RUN=0; RUN_LIMIT=900; BUILD_ONLY=0; WRONG_COPY=0; THEN=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --where) WHERE="${2:-}"; shift 2 ;;
     --steps) STEPS="${2:-}"; shift 2 ;;
     --keep-vm-run) KEEP_VM_RUN=1; shift ;;
     --build-only) BUILD_ONLY=1; shift ;;
+    --then) THEN+=("${2:-}"); shift 2 ;;
+    --wrong-copy) WRONG_COPY=1; shift ;;
     --run-limit) RUN_LIMIT="${2:-}"; shift 2 ;;
     *) fail "unknown option $1 (see the header of scripts/verify_unity_mac.sh)" ;;
   esac
@@ -67,9 +72,11 @@ case "$WHERE" in
   *) fail "--where vm|vm26 is required (UI tests never run on this Mac)" ;;
 esac
 [[ "$RUN_LIMIT" =~ ^[1-9][0-9]{1,4}$ ]] || fail "--run-limit must be seconds"
-H expected --steps "$STEPS" > /dev/null || fail "--steps is not a list of <gen>:<name>"
-RESET_PERMISSION=0
-case ",$STEPS" in *:permission-before-*) RESET_PERMISSION=1 ;; esac
+PASSES=("$STEPS" ${THEN[@]+"${THEN[@]}"})
+for steps in "${PASSES[@]}"; do
+  H expected --steps "$steps" > /dev/null || fail "--steps and --then take a list of <gen>:<name>: $steps"
+done
+[ "$WRONG_COPY" = 0 ] || [ ${#THEN[@]} = 0 ] || fail "--wrong-copy is a pass of its own (no --then)"
 
 ACCOUNT_HOME="$(python3 -I -c 'import os, pwd; print(pwd.getpwuid(os.getuid()).pw_dir)')"
 VM_KEYS="$ACCOUNT_HOME/.tart/ntk-ssh"
@@ -77,11 +84,10 @@ PRIVATE="$(umask 077; mktemp -d "${TMPDIR:-/tmp}/ntk-unity-mac-private.XXXXXX")"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 OUT="$ROOT/Build/verify_unity_mac/$STAMP-$WHERE"
 mkdir -p "$OUT"
-RUN="$(H new-id)"; TOKEN="$(H new-id)"
-PORT=$((47000 + RANDOM % 900))
+TOKEN="$(H new-id)"
 VM_IP=""; VM_UUID=""; VM_BOOT=""; VM_SESSION=""; TART_PID=""; VM_FINISHED=0; EXPORT_TOUCHED=0
 VM_LOCK_PID=""; VM_LOCK_STOP=""
-RD="\$HOME/ntk-unity/runs/$RUN"
+RD="\$HOME/ntk-unity/runs/$STAMP"
 CONTAINER="\$HOME/Library/Containers/$BUNDLE/Data/Library"
 HARNESS_DIR="$CONTAINER/Application Support/$BUNDLE/ntk-harness"
 
@@ -108,7 +114,7 @@ case \"\$b\" in ''|*[!0-9]*) b=-1 ;; esac; \
 vm_lock_take() {
   local answer="$PRIVATE/vm-lock.answer" waited=0
   VM_LOCK_STOP="$PRIVATE/vm-lock.stop"
-  python3 -I -B "$ROOT/scripts/ntk_vm_lock.py" hold --repo unity-native-plugin --run-id "$RUN" --pid "$$" \
+  python3 -I -B "$ROOT/scripts/ntk_vm_lock.py" hold --repo unity-native-plugin --run-id "$STAMP" --pid "$$" \
     --answer "$answer" --stop "$VM_LOCK_STOP" &
   VM_LOCK_PID=$!
   while [ ! -s "$answer" ]; do
@@ -189,9 +195,11 @@ vm_script() {
 set -u
 [ "\$(/usr/sbin/sysctl -n kern.hv_vmm_present)" = 1 ] || { echo 'Error: not a VM' >&2; exit 96; }
 case "\$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) echo 'Error: not a VM' >&2; exit 96 ;; esac
-RD="$RD"; BUNDLE="$BUNDLE"; PRODUCT="$PRODUCT"; RUN="$RUN"
+RD="$RD"; BUNDLE="$BUNDLE"; PRODUCT="$PRODUCT"
 CONTAINER="$CONTAINER"; HARNESS_DIR="$HARNESS_DIR"; LSREGISTER="$LSREGISTER"
 os_major() { /usr/bin/sw_vers -productVersion | /usr/bin/cut -d. -f1; }
+# A command with a limit: SIGALRM ends it after the seconds (review v1, R-8).
+limited() { local seconds="\$1"; shift; /usr/bin/perl -e 'alarm shift; exec @ARGV or die "exec: \$!\\n"' "\$seconds" "\$@"; }
 stop_player() {
   pkill -x "\$PRODUCT" 2>/dev/null || true
   for i in \$(seq 1 40); do pgrep -x "\$PRODUCT" >/dev/null || return 0; sleep 0.25; done
@@ -328,10 +336,10 @@ vm_finish() {
   VM_FINISHED=1
   vm_script '
 stop_player || true
-[ -f "$RD/helper.pid" ] && kill "$(cat "$RD/helper.pid")" 2>/dev/null || true
+for f in "$RD"/helper-*.pid; do [ -f "$f" ] && kill "$(cat "$f")" 2>/dev/null; done
 # The helper'"'"'s xcodebuild and runner were started from this run'"'"'s folder (review v1, R-17).
 pkill -f "$RD/" 2>/dev/null || true
-for app in "$RD/'"$PRODUCT"'.app" "$RD"/dd/Build/Products/*/NtkMacUiTests-Runner.app "$RD"/dd/Build/Products/*/NtkMacUiTestHost.app; do
+for app in "$RD/'"$PRODUCT"'.app" "$RD/other/'"$PRODUCT"'.app" "$RD"/dd/Build/Products/*/NtkMacUiTests-Runner.app "$RD"/dd/Build/Products/*/NtkMacUiTestHost.app; do
   [ -d "$app" ] && "$LSREGISTER" -u "$app" >/dev/null 2>&1 || true
 done
 rm -rf "$HARNESS_DIR"
@@ -443,86 +451,138 @@ COPYFILE_DISABLE=1 tar -C "$ROOT/Tools~/MacUiTests" -cf - NtkMacUiTestHost NtkMa
   | vm_ssh "tar -xf - -C \"$RD/ui\""
 vm_unregister_outside | sed 's/^/  /'
 vm_prepare_notifications | sed 's/^/  /'
-[ "$RESET_PERMISSION" = 0 ] || vm_reset_permission | sed 's/^/  /'
 VM_APP_PATH="$(vm_ssh "cd \"$RD/$PRODUCT.app\" && pwd -P")"
 
 echo "[vm] building the helper"
 vm_script '
-cd "$RD/ui" && xcodebuild -project NtkMacUiTests.xcodeproj -scheme NtkMacUiTests -destination platform=macOS \
+cd "$RD/ui" && limited 900 xcodebuild -project NtkMacUiTests.xcodeproj -scheme NtkMacUiTests -destination platform=macOS \
   -derivedDataPath "$RD/dd" build-for-testing CODE_SIGN_IDENTITY=- > "$RD/helper-build.log" 2>&1 \
   && echo "NTK-VM helper built" || { grep -E "error:" "$RD/helper-build.log" | head -5; echo "NTK-VM helper build failed"; exit 1; }' \
   | sed 's/^/  /'
 
-echo "[vm] starting the helper"
+# V-12: the helper's guards as plain XCTests in the VM, before anything is pressed.
+echo "[vm] the helper's guard tests"
 vm_script '
 xr="$(ls "$RD"/dd/Build/Products/*.xctestrun | head -1)"
-cat > "$RD/helper.sh" <<SH
+cd "$RD/ui" && limited 300 xcodebuild test-without-building -xctestrun "$xr" -destination platform=macOS \
+  -only-testing:NtkMacUiTests/GuardTests > "$RD/guard.log" 2>&1
+grep -aE "Executed [0-9]+ tests?, with|error:" "$RD/guard.log" | sort -u | head -5' | sed 's/^/  /' | tee "$OUT/guard-tests.txt"
+grep -qE 'Executed 4 tests, with 0 failures' "$OUT/guard-tests.txt" || fail "the helper's guard tests did not pass"
+
+# One pass: a new run id and port, the same .app (HM-7: the runs before and after the permission use the same copy;
+# review v1, Codex C-2), the helper started first, then the player; the gate on its results. $1 index, $2 steps,
+# $3 "normal" or "wrong-copy" (V-10: a second copy at another path is opened; the helper must refuse it).
+run_pass() {
+  local index="$1" steps="$2" mode="$3" run port reset=0 open_path ready i
+  run="$(H new-id)"; port=$((47000 + RANDOM % 900))
+  PASS_OUT="$OUT/pass-$index"; mkdir -p "$PASS_OUT"
+  echo "[pass $index] $mode steps=$steps"
+  case ",$steps" in *:permission-before-*) reset=1 ;; esac
+  vm_script '
+stop_player || true
+rm -rf "$HARNESS_DIR" "$CONTAINER/Logs/ntk-player.log"
+rm -f "$HOME/Library/Logs/DiagnosticReports/$PRODUCT"* 2>/dev/null
+echo "NTK-VM pass prepared"' | sed 's/^/  /'
+  [ "$reset" = 0 ] || vm_reset_permission | sed 's/^/  /'
+  open_path="$RD/$PRODUCT.app"
+  if [ "$mode" = wrong-copy ]; then
+    vm_ssh "rm -rf \"$RD/other\" && mkdir -p \"$RD/other\" && cp -R \"$RD/$PRODUCT.app\" \"$RD/other/\""
+    open_path="$RD/other/$PRODUCT.app"
+  fi
+
+  vm_script '
+xr="$(ls "$RD"/dd/Build/Products/*.xctestrun | head -1)"
+cat > "$RD/helper-'"$index"'.sh" <<SH
 cd "$RD/ui"
-TEST_RUNNER_NTK_PORT='"$PORT"' TEST_RUNNER_NTK_RUN='"$RUN"' TEST_RUNNER_NTK_BUNDLE='"$BUNDLE"' \
+TEST_RUNNER_NTK_PORT='"$port"' TEST_RUNNER_NTK_RUN='"$run"' TEST_RUNNER_NTK_BUNDLE='"$BUNDLE"' \
 TEST_RUNNER_NTK_APP_PATH='"$VM_APP_PATH"' TEST_RUNNER_NTK_TOKEN='"$TOKEN"' TEST_RUNNER_NTK_APP_NAME='"$APP_NAME"' \
 TEST_RUNNER_NTK_LIMIT='"$((RUN_LIMIT + 300))"' \
 xcodebuild test-without-building -xctestrun "$xr" -destination platform=macOS \
   -only-testing:NtkMacUiTests/DriverUITests/test_drive -test-timeouts-enabled NO \
-  -resultBundlePath "$RD/helper.xcresult" > "$RD/helper.log" 2>&1
-echo \$? > "$RD/helper.exit"
+  -resultBundlePath "$RD/helper-'"$index"'.xcresult" > "$RD/helper-'"$index"'.log" 2>&1
+echo \$? > "$RD/helper-'"$index"'.exit"
 SH
-nohup /bin/bash "$RD/helper.sh" > /dev/null 2>&1 < /dev/null &
-echo $! > "$RD/helper.pid"
+nohup /bin/bash "$RD/helper-'"$index"'.sh" > /dev/null 2>&1 < /dev/null &
+echo $! > "$RD/helper-'"$index"'.pid"
 echo "NTK-VM helper started"' | sed 's/^/  /'
 
-ready=0
-for i in $(seq 1 90); do
-  if vm_ssh "grep -aq '^\[NTK-MAC-UI\] ready $PORT\$' \"$RD/helper.log\" 2>/dev/null"; then ready=1; break; fi
-  vm_ssh "test -f \"$RD/helper.exit\"" && break
-  sleep 2
-done
-[ "$ready" = 1 ] || { vm_ssh "grep -a 'NTK-MAC-UI\|error' \"$RD/helper.log\" | tail -5" || true; fail "the helper did not say ready"; }
-echo "[vm] helper ready; opening the player"
-# The sandboxed player writes no Player.log of its own where the host looks: -logFile puts it in the container (a
-# cold-started generation gets no arguments and logs nowhere).
-vm_ssh "open -n \"$RD/$PRODUCT.app\" --args -ntkRun $RUN -ntkPort $PORT -ntkSteps '$STEPS' -ntkToken $TOKEN \
+  ready=0
+  for i in $(seq 1 90); do
+    if vm_ssh "grep -aq '^\[NTK-MAC-UI\] ready $port\$' \"$RD/helper-$index.log\" 2>/dev/null"; then ready=1; break; fi
+    vm_ssh "test -f \"$RD/helper-$index.exit\"" && break
+    sleep 2
+  done
+  [ "$ready" = 1 ] || { vm_ssh "grep -a 'NTK-MAC-UI\|error' \"$RD/helper-$index.log\" | tail -5" || true; fail "the helper did not say ready"; }
+  echo "  helper ready; opening the player"
+  # The sandboxed player writes no Player.log of its own where the host looks: -logFile puts it in the container
+  # (a cold-started generation gets no arguments and logs nowhere).
+  vm_ssh "open -n \"$open_path\" --args -ntkRun $run -ntkPort $port -ntkSteps '$steps' -ntkToken $TOKEN \
 -logFile \"$CONTAINER/Logs/ntk-player.log\""
 
-# The run ends at done, at the helper's end, at the run limit (a failure whatever comes later; review v1, Codex C-1),
-# or when no player has run for 60 s (it ended without results, R-7; a cold start leaves a gap of seconds).
-start=$(date +%s); state=""; HOST_PROBLEM=""; gone_since=""
-while true; do
-  state="$(vm_ssh "f=\"$HARNESS_DIR/results-$RUN.json\"; d=no; [ -f \"\$f\" ] && grep -q '\"done\":true' \"\$f\" && d=done; \
-h=no; [ -f \"$RD/helper.exit\" ] && h=exited; p=gone; pgrep -x $PRODUCT >/dev/null && p=running; echo \"\$d \$h \$p\"")"
-  read -r s_done s_helper s_player <<< "$state"
-  [ "$s_done" == done ] && break
-  [ "$s_helper" == exited ] && { HOST_PROBLEM="the helper ended before the player was done"; break; }
-  [ $(($(date +%s) - start)) -lt "$RUN_LIMIT" ] || { HOST_PROBLEM="the run limit ($RUN_LIMIT s) passed"; break; }
-  if [ "$s_player" == running ]; then gone_since=""
-  elif [ -z "$gone_since" ]; then gone_since=$(date +%s)
-  elif [ $(($(date +%s) - gone_since)) -ge 60 ]; then HOST_PROBLEM="no player ran for 60 s before done"; break; fi
-  sleep 5
-done
-[ -z "$HOST_PROBLEM" ] || echo "[vm] $HOST_PROBLEM"
-for i in $(seq 1 30); do vm_ssh "test -f \"$RD/helper.exit\"" && break; sleep 2; done
+  # The pass ends at done, at the helper's end, at the run limit (a failure whatever comes later; review v1,
+  # Codex C-1), or when no player has run for 60 s (it ended without results, R-7; a cold start leaves seconds).
+  local start state s_done s_helper s_player gone_since="" problem=""
+  start=$(date +%s)
+  while true; do
+    state="$(vm_ssh "f=\"$HARNESS_DIR/results-$run.json\"; d=no; [ -f \"\$f\" ] && grep -q '\"done\":true' \"\$f\" && d=done; \
+h=no; [ -f \"$RD/helper-$index.exit\" ] && h=exited; p=gone; pgrep -x $PRODUCT >/dev/null && p=running; echo \"\$d \$h \$p\"")"
+    read -r s_done s_helper s_player <<< "$state"
+    [ "$s_done" == done ] && break
+    [ "$s_helper" == exited ] && { problem="the helper ended before the player was done"; break; }
+    [ $(($(date +%s) - start)) -lt "$RUN_LIMIT" ] || { problem="the run limit ($RUN_LIMIT s) passed"; break; }
+    if [ "$s_player" == running ]; then gone_since=""
+    elif [ -z "$gone_since" ]; then gone_since=$(date +%s)
+    elif [ $(($(date +%s) - gone_since)) -ge 60 ]; then problem="no player ran for 60 s before done"; break; fi
+    sleep 5
+  done
+  [ -z "$problem" ] || echo "  $problem"
+  for i in $(seq 1 30); do vm_ssh "test -f \"$RD/helper-$index.exit\"" && break; sleep 2; done
+  vm_script 'stop_player || true' > /dev/null
 
-echo "[vm] reading the results"
-vm_ssh "cat \"$HARNESS_DIR/results-$RUN.json\" 2>/dev/null" > "$OUT/results-$RUN.json" || true
-vm_ssh "cat \"$RD/helper.log\" 2>/dev/null" > "$PRIVATE/helper.log" || true
-HELPER_EXIT="$(vm_ssh "cat \"$RD/helper.exit\" 2>/dev/null" || echo none)"
-# The VM's own paths only (no label of Notification Center is printed by the helper; design v3, privacy).
-grep -aE '^\[NTK-MAC-UI\]|Test Case|Executed [0-9]+ test|TEST EXECUTE|error:|failed|Failure|Assertion' \
-  "$PRIVATE/helper.log" > "$OUT/helper-lines.txt" || true
-vm_ssh "cat \"$CONTAINER/Logs/ntk-player.log\" 2>/dev/null" > "$OUT/player.log" || true
-[ -s "$OUT/player.log" ] || echo "  (no player log in the container)"
-# Crash reports of the player in this run (prepare removed the older ones; the VM's paths only).
-vm_ssh "for f in \$(ls -t \"\$HOME/Library/Logs/DiagnosticReports/\" 2>/dev/null | grep '^$PRODUCT' | head -3); do \
-echo \"== \$f\"; cat \"\$HOME/Library/Logs/DiagnosticReports/\$f\"; done" > "$OUT/crash-reports.txt" || true
-[ -s "$OUT/crash-reports.txt" ] && echo "  the player crashed: crash-reports.txt" || rm -f "$OUT/crash-reports.txt"
-vm_finish
+  vm_ssh "cat \"$HARNESS_DIR/results-$run.json\" 2>/dev/null" > "$PASS_OUT/results-$run.json" || true
+  vm_ssh "cat \"$RD/helper-$index.log\" 2>/dev/null" > "$PRIVATE/helper-$index.log" || true
+  local helper_exit
+  helper_exit="$(vm_ssh "cat \"$RD/helper-$index.exit\" 2>/dev/null" || echo none)"
+  # The VM's own paths only (no label of Notification Center is printed by the helper; design v3, privacy).
+  grep -aE '^\[NTK-MAC-UI\]|Test Case|Executed [0-9]+ test|TEST EXECUTE|error:|failed|Failure|Assertion' \
+    "$PRIVATE/helper-$index.log" > "$PASS_OUT/helper-lines.txt" || true
+  vm_ssh "cat \"$CONTAINER/Logs/ntk-player.log\" 2>/dev/null" > "$PASS_OUT/player.log" || true
+  [ -s "$PASS_OUT/player.log" ] || echo "  (no player log in the container)"
+  vm_ssh "for f in \$(ls -t \"\$HOME/Library/Logs/DiagnosticReports/\" 2>/dev/null | grep '^$PRODUCT' | head -3); do \
+echo \"== \$f\"; cat \"\$HOME/Library/Logs/DiagnosticReports/\$f\"; done" > "$PASS_OUT/crash-reports.txt" || true
+  [ -s "$PASS_OUT/crash-reports.txt" ] && echo "  the player crashed: crash-reports.txt" || rm -f "$PASS_OUT/crash-reports.txt"
 
-echo "[gate]"
-code=0
-H gate --results "$OUT/results-$RUN.json" --run "$RUN" --steps "$STEPS" --helper-log "$PRIVATE/helper.log" \
-  --helper-exit "$HELPER_EXIT" | tee "$OUT/gate.txt" || code=1
-if [ -n "$HOST_PROBLEM" ]; then
-  echo "  GATE: $HOST_PROBLEM" | tee -a "$OUT/gate.txt"
-  code=1
+  echo "  [gate]"
+  if [ "$mode" = wrong-copy ]; then
+    # V-10: the helper refuses the other copy before READY: its test fails with "copy wrong-app" and nothing passes.
+    if [ "$helper_exit" != 0 ] && grep -q 'copy wrong-app' "$PRIVATE/helper-$index.log" \
+       && ! grep -q '"outcome":"pass"' "$PASS_OUT/results-$run.json" 2>/dev/null; then
+      echo "  gate: passed (the helper refused the copy at another path)" | tee "$PASS_OUT/gate.txt"
+    else
+      echo "  gate: FAILED (the copy at another path was not refused)" | tee "$PASS_OUT/gate.txt"
+      CODE=1
+    fi
+    return 0
+  fi
+  H gate --results "$PASS_OUT/results-$run.json" --run "$run" --steps "$steps" --helper-log "$PRIVATE/helper-$index.log" \
+    --helper-exit "$helper_exit" | sed 's/^/  /' | tee "$PASS_OUT/gate.txt" || CODE=1
+  if [ -n "$problem" ]; then
+    echo "  GATE: $problem" | tee -a "$PASS_OUT/gate.txt"
+    CODE=1
+  fi
+}
+
+CODE=0
+if [ "$WRONG_COPY" = 1 ]; then
+  run_pass 1 "1:ping" wrong-copy
+else
+  i=0
+  for steps in "${PASSES[@]}"; do
+    i=$((i + 1))
+    run_pass "$i" "$steps" normal
+  done
 fi
+vm_finish
+echo "[result] $([ "$CODE" = 0 ] && echo passed || echo FAILED)"
 echo "[out] Build/verify_unity_mac/$STAMP-$WHERE/"
-exit "$code"
+exit "$CODE"

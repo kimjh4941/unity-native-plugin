@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "CC38CEAD25CC68A66B63314E"
+               BlueprintIdentifier = "7EBA47980BE9BC217951DF33"
                BuildableName = "NtkMacUiTestHost.app"
                BlueprintName = "NtkMacUiTestHost"
                ReferencedContainer = "container:NtkMacUiTests.xcodeproj">
@@ -28,7 +28,7 @@
             buildForAnalyzing = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "20E73D9B74D07FD36B3D63A4"
+               BlueprintIdentifier = "2A957463062072B22BDA374C"
                BuildableName = "NtkMacUiTests.xctest"
                BlueprintName = "NtkMacUiTests"
                ReferencedContainer = "container:NtkMacUiTests.xcodeproj">
@@ -46,7 +46,7 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "20E73D9B74D07FD36B3D63A4"
+               BlueprintIdentifier = "2A957463062072B22BDA374C"
                BuildableName = "NtkMacUiTests.xctest"
                BlueprintName = "NtkMacUiTests"
                ReferencedContainer = "container:NtkMacUiTests.xcodeproj">
