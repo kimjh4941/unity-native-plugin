@@ -9,6 +9,17 @@
 - 相手側: native-toolkit `artifact/topics/macos-c-abi/`（`feature/NTKIT-19`）。問い合わせと進み具合は native-toolkit のセッションへ
 - 前段: [macos-c-abi-handoff](../macos-c-abi-handoff/README.md)
 
+## 次にすること（再開の手がかり。区切りごとに書き直す）
+
+最終更新: 2026-12-02 00:00
+
+1. **段 2 のスパイク V-1・V-2（15 の VM）**: テスト用の Player（`<w>/s1/out-sp/build/Release/NtkStage1.app`。Mono、sandbox と `network.server`、`-ntkStep listen -ntkPort <port>` で待ち受ける）と、手伝い役の試作（`Tools~/MacUiTests/`、`SpikeUITests.test_spike`。未コミット）は組めている。次は VM に写して流す: VM を使う前に native-toolkit-1e に時刻を知らせ、`tart list` で動いている VM が無いことを確かめる。手順は `<w>/s1/vm_run.sh` の形（`tart run --no-graphics --no-clipboard`、`tar | ssh`、`open -n`、`xcodebuild build-for-testing` と `test-without-building -only-testing:NtkMacUiTests/SpikeUITests/test_spike`、`TEST_RUNNER_NTK_PORT`・`TEST_RUNNER_NTK_BUNDLE`）。終わったら消して `sync`、`tart stop`
+2. 結果で HM-1〜HM-3 を確かめ、V-3・V-4（26 の VM も）へ。結果は `results/` に書く
+3. 待っているもの: native-toolkit の組み直した `dist/1.15.0/mac`（12/2 の昼ごろ。段 3-S 以降の宣言を固める作業はそれまで待つ）、VM の共有の排他の仕様（12/2 の朝ごろ。それまでは使う前の知らせと `tart list`）
+4. 任された範囲（記憶 `feedback_macos_cabi_autonomy`）: コミット・push・レビューの回数・設計の判断。PR 以降と、この Mac の私物に触れる操作は毎回聞く
+
+`<w>` は `$HOME/Desktop/ntk-macos-1a9-probe`（どちらのリポジトリにも入れない作業の場所）。
+
 ## 参照（native-toolkit `artifact/topics/macos-c-abi/`）
 
 | 見るもの | 場所 |

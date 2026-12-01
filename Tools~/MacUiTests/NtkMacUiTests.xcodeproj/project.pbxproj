@@ -1,0 +1,440 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 46;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		718D7876245490E838D64492 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7BD35BCF4EF1F7833DC576AD /* Cocoa.framework */; };
+		8809752245EC32D61AC3E45E /* NtkMacUiTestHostApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AD579C5C59730474CA4752F /* NtkMacUiTestHostApp.swift */; };
+		96D60A282E79DA9BE3865683 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7BD35BCF4EF1F7833DC576AD /* Cocoa.framework */; };
+		FEE7CB0DC08578C62048ECEF /* SpikeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2123D7C5D6E069373474FB38 /* SpikeUITests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		7AD0D313EBD999A71A901A97 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 779A18FB1FC04768FBC8A74B /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 63557A8DE093ECA7DD9E3C80;
+			remoteInfo = NtkMacUiTestHost;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		2123D7C5D6E069373474FB38 /* SpikeUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpikeUITests.swift; sourceTree = "<group>"; };
+		2AD579C5C59730474CA4752F /* NtkMacUiTestHostApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NtkMacUiTestHostApp.swift; sourceTree = "<group>"; };
+		63AE634DAA4904A7FE3DA900 /* NtkMacUiTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NtkMacUiTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7BD35BCF4EF1F7833DC576AD /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX10.15.sdk/System/Library/Frameworks/Cocoa.framework; sourceTree = DEVELOPER_DIR; };
+		FA01D499FD35A1420AA6C9F0 /* NtkMacUiTestHost.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NtkMacUiTestHost.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		8B9400E57EFC454CE03782D6 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				96D60A282E79DA9BE3865683 /* Cocoa.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A20CCC3FC72013510441347E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				718D7876245490E838D64492 /* Cocoa.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		5283CC6164CBA43DF7401CCD /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				E8115AAB27B4B2C42C5EFD9F /* OS X */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		616AE21D45909FA226CF0ABB = {
+			isa = PBXGroup;
+			children = (
+				8B8B853F32D4665D2D7E582A /* Products */,
+				5283CC6164CBA43DF7401CCD /* Frameworks */,
+				7854726AA7F13CFEFCDBD71B /* NtkMacUiTestHost */,
+				911800B5631F4E9BA6A3E2DC /* NtkMacUiTests */,
+			);
+			sourceTree = "<group>";
+		};
+		7854726AA7F13CFEFCDBD71B /* NtkMacUiTestHost */ = {
+			isa = PBXGroup;
+			children = (
+				2AD579C5C59730474CA4752F /* NtkMacUiTestHostApp.swift */,
+			);
+			name = NtkMacUiTestHost;
+			path = NtkMacUiTestHost;
+			sourceTree = "<group>";
+		};
+		8B8B853F32D4665D2D7E582A /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				FA01D499FD35A1420AA6C9F0 /* NtkMacUiTestHost.app */,
+				63AE634DAA4904A7FE3DA900 /* NtkMacUiTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		911800B5631F4E9BA6A3E2DC /* NtkMacUiTests */ = {
+			isa = PBXGroup;
+			children = (
+				2123D7C5D6E069373474FB38 /* SpikeUITests.swift */,
+			);
+			name = NtkMacUiTests;
+			path = NtkMacUiTests;
+			sourceTree = "<group>";
+		};
+		E8115AAB27B4B2C42C5EFD9F /* OS X */ = {
+			isa = PBXGroup;
+			children = (
+				7BD35BCF4EF1F7833DC576AD /* Cocoa.framework */,
+			);
+			name = "OS X";
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		63557A8DE093ECA7DD9E3C80 /* NtkMacUiTestHost */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9A85252D55418A8C08E182FC /* Build configuration list for PBXNativeTarget "NtkMacUiTestHost" */;
+			buildPhases = (
+				7D514EB7C33DD2EDE4465D98 /* Sources */,
+				A20CCC3FC72013510441347E /* Frameworks */,
+				6DA88B0F73735854A40A2352 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = NtkMacUiTestHost;
+			productName = NtkMacUiTestHost;
+			productReference = FA01D499FD35A1420AA6C9F0 /* NtkMacUiTestHost.app */;
+			productType = "com.apple.product-type.application";
+		};
+		C9409FC29F6039DFB23342D0 /* NtkMacUiTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0B948A85C5260F074838B900 /* Build configuration list for PBXNativeTarget "NtkMacUiTests" */;
+			buildPhases = (
+				61331ECBC368CB96306B1BCB /* Sources */,
+				8B9400E57EFC454CE03782D6 /* Frameworks */,
+				4CCA2A7D171EF9F192CA7EDD /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				17EC6273043BE75C3E570953 /* PBXTargetDependency */,
+			);
+			name = NtkMacUiTests;
+			productName = NtkMacUiTests;
+			productReference = 63AE634DAA4904A7FE3DA900 /* NtkMacUiTests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		779A18FB1FC04768FBC8A74B /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+			};
+			buildConfigurationList = 6F9401B78A7756A5A428CC78 /* Build configuration list for PBXProject "NtkMacUiTests" */;
+			compatibilityVersion = "Xcode 3.2";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 616AE21D45909FA226CF0ABB;
+			minimizedProjectReferenceProxies = 0;
+			productRefGroup = 8B8B853F32D4665D2D7E582A /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				63557A8DE093ECA7DD9E3C80 /* NtkMacUiTestHost */,
+				C9409FC29F6039DFB23342D0 /* NtkMacUiTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		4CCA2A7D171EF9F192CA7EDD /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6DA88B0F73735854A40A2352 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		61331ECBC368CB96306B1BCB /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FEE7CB0DC08578C62048ECEF /* SpikeUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7D514EB7C33DD2EDE4465D98 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8809752245EC32D61AC3E45E /* NtkMacUiTestHostApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		17EC6273043BE75C3E570953 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = NtkMacUiTestHost;
+			target = 63557A8DE093ECA7DD9E3C80 /* NtkMacUiTestHost */;
+			targetProxy = 7AD0D313EBD999A71A901A97 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		0AC1C90982AAB50F7BCDB5E9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jonghyunkim.nativetoolkit.macuitests;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+				TEST_TARGET_NAME = NtkMacUiTestHost;
+			};
+			name = Debug;
+		};
+		154423E08CFBB01029BFA9FC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		308968A8C677E51C574743B7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		D1B295FCBD6C1EDB5693A767 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jonghyunkim.nativetoolkit.macuitests;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+				TEST_TARGET_NAME = NtkMacUiTestHost;
+			};
+			name = Release;
+		};
+		DCE4AADCC510BDD15FC0F948 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jonghyunkim.nativetoolkit.macuitesthost;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		EFDF6492C5C299D7C7F2EE93 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jonghyunkim.nativetoolkit.macuitesthost;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		0B948A85C5260F074838B900 /* Build configuration list for PBXNativeTarget "NtkMacUiTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D1B295FCBD6C1EDB5693A767 /* Release */,
+				0AC1C90982AAB50F7BCDB5E9 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		6F9401B78A7756A5A428CC78 /* Build configuration list for PBXProject "NtkMacUiTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				154423E08CFBB01029BFA9FC /* Debug */,
+				308968A8C677E51C574743B7 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		9A85252D55418A8C08E182FC /* Build configuration list for PBXNativeTarget "NtkMacUiTestHost" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DCE4AADCC510BDD15FC0F948 /* Release */,
+				EFDF6492C5C299D7C7F2EE93 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 779A18FB1FC04768FBC8A74B /* Project object */;
+}
