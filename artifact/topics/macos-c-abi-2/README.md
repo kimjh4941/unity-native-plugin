@@ -4,7 +4,7 @@
 - 分類: 横断課題（移行）。**機能追加ではない。** clipboard / dialog / notification / share の 4 機能と、macOS のビルドの処理にまたがる
 - 発見経緯: native-toolkit の段階 2c の依頼（native-toolkit-1e、2026-12-01）。macOS 2.0.0 で Unity 向けのブリッジ（`unity-mac-native-toolkit-*.xcframework`、`UnityMacPlugin`）を廃し、汎用の C ABI（`mac-native-toolkit-capi-2.0.0.xcframework`、`ntk_*` 104 関数）にする
 - 対応方針: 各 Manager の公開 API を保ち、下の層（ブリッジの 44 関数と JSON）だけを C ABI の P/Invoke に置き換える。進め方は [ios-c-abi-2](../ios-c-abi-2/README.md) に倣う。4 機能を一度に切り替える（1.x と 2.0.0 の `MacLibrary.framework` は同じ名前で、同じアプリに入れられない）
-- 進捗: **計画書 v2 でレビューを止めた（2026-12-01）**。2 回のレビュー（サブエージェントと Codex）でどちらも A1 が 0。段 0（移す前の基準）は済み。利用者の判断（計画書 6.1）も決まった。次は段 1（スパイク）
+- 進捗: **計画書 v2 でレビューを止めた（2026-12-01）**。2 回のレビュー（サブエージェントと Codex）でどちらも A1 が 0。段 0（移す前の基準）は済み。利用者の判断（計画書 6.1）も決まった。**段 1（スパイク）は済み**（[結果](results/2026-12-01-macos-c-abi-stage1-spike-result-v1.md)。形 2 の install でコールドスタートが通り、VM の 15 と 26 で Unity のアプリが起動した）。IL2CPP は C ABI のリンクまで確かめ、起動は 3-S（1.x のブリッジの宣言が IL2CPP のリンクを止めるため）。宣言を固める作業は、native-toolkit がヘッダーを直した dist（12/2 の昼ごろの見込み）を待つ
 - ブランチ: `feature/UNT-15`（利用者の判断。準備の `cbdf82c`・`3a337d8` と同じ。リリースは native-toolkit の 1.15.0 のタグの直後。iOS の 1.14.0 と同じ順）
 - 相手側: native-toolkit `artifact/topics/macos-c-abi/`（`feature/NTKIT-19`）。問い合わせと進み具合は native-toolkit のセッションへ
 - 前段: [macos-c-abi-handoff](../macos-c-abi-handoff/README.md)
