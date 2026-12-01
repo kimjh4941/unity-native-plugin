@@ -67,7 +67,6 @@ final class DriverUITests: XCTestCase {
         let appName = env["NTK_APP_NAME"].flatMap { $0.isEmpty ? nil : $0 } ?? "NtkMacTest"
         let limit = TimeInterval(env["NTK_LIMIT"] ?? "") ?? 1800
         let deadline = Date().addingTimeInterval(limit)
-        SystemUI.installInterruptionGuard(on: self, player: XCUIApplication(bundleIdentifier: bundle))
         announce("ready \(port)")
 
         var generation = 0
@@ -77,6 +76,9 @@ final class DriverUITests: XCTestCase {
         var connections = 0
         var dropNext = false
         var banner: Banner?
+        // XCUIApplication(bundleIdentifier:) throws "could not be found" for an app LaunchServices does not know yet:
+        // the guard goes in once the player has said HELLO (the first VM run, 2026-12-02).
+        var guarded = false
 
         while Date() < deadline {
             if let pending = banner {
@@ -135,6 +137,10 @@ final class DriverUITests: XCTestCase {
                 log("detail: \(SystemUI.lastDetail ?? "")")
                 XCTFail("copy \(Self.word(copy))")
                 return
+            }
+            if !guarded {
+                SystemUI.installInterruptionGuard(on: self, player: XCUIApplication(bundleIdentifier: bundle))
+                guarded = true
             }
             if gen > generation { log("gen \(gen) pid \(pid)") }
             generation = gen
