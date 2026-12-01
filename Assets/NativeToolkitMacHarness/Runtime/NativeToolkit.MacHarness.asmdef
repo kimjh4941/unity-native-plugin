@@ -1,0 +1,10 @@
+{
+  "name": "NativeToolkit.MacHarness",
+  "rootNamespace": "JonghyunKim.NativeToolkit.MacHarness",
+  "references": ["NativeToolkit.Runtime"],
+  "includePlatforms": ["Editor", "macOSStandalone"],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "autoReferenced": false,
+  "defineConstraints": ["UNITY_EDITOR || NTK_MAC_HARNESS"]
+}
