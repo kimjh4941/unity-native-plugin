@@ -103,7 +103,46 @@ fixture: ホストが VM の中に `/private/tmp/ntk-uitest-<run>` を作り、`
 
 ## 6. 1.x の記録
 
-（段 3-R の VM の回で埋める）
+2026-12-02、1.x（`unity-mac-native-toolkit-1.3.0`、Unity 6000.4.2f1、Mono）。15.8.3: `20261201T184431Z-vm`（全項目）と `D15b`（MD-15・16・18・23・27・30・9 の流し直し。最初の回は MD-15 の押し方の失敗で開いたままのパネルが後の項目を止めた。手伝い役を直した `c3640cf`）。26.6.2: `D26`（全項目、MD-23 は別の回）。予想と違ったものは **太字**。
+
+| ID | 15 | 26 | 予想との照らし |
+|---|---|---|---|
+| MD-1 | `title=OK index=0 success=1` 1 回 | 同じ | 予想どおり |
+| MD-2 | `title=Cancel index=1` 1 回 | 同じ | 予想どおり |
+| MD-3 | `title=C index=2` | 同じ | 予想どおり |
+| MD-4 | `title=Esc index=1` | 同じ | 予想どおり |
+| MD-4b | `escape-closed=0`、`Cancel` で 1 回 | 同じ | 予想どおり（Escape で閉じない） |
+| MD-4c | `return-closed=0`、`No` で 1 回 | 同じ | 予想どおり（Return で閉じない） |
+| MD-5 | `suppression=1` | 同じ | 予想どおり |
+| MD-5b | `suppression=0` で 1 回（欄なしで表示） | 同じ | 予想どおり |
+| MD-6 | 3 回: ヘルプ 2 回（`title=<null> index=-1 help=1 success=1`）と `OK` | 同じ | 予想どおり（ヘルプで閉じない） |
+| MD-7 | `title=OK index=0` | 同じ | 予想どおり |
+| MD-8 | `b-while-a=absent`、`OK-a`・`OK-b` 各 1 回 | 同じ | 予想どおり（順に出る） |
+| MD-8b | 同じ | 同じ | 予想どおり |
+| MD-9 | `alert=shown`、`front` の後に押して 1 回 | 同じ | 予想どおり（1.x は背景でもアラートを出す） |
+| MD-9b | `alert` → `status` の順 | 同じ | 予想どおり（D-2） |
+| MD-10 | `count=-1 paths=<null> dir=<null> cancelled=1 success=1` | 同じ | 予想どおり |
+| MD-11 | `count=1 paths=a.txt dir=.` | 同じ | 予想どおり |
+| MD-12 | `count=1 paths=a.txt` | 同じ | 予想どおり |
+| MD-13 | `pic.png` は `disabled`、取り消し | 同じ | 予想どおり |
+| MD-14 | `count=2 paths=a.txt,b.txt dir=.` | 同じ | 予想どおり |
+| MD-15 | `count=1 paths=dirA` **`dir=dirA`** | 同じ | `dir` は選んだフォルダー |
+| MD-16 | `count=2 paths=dirA,dirB dir=.` | 同じ | 予想どおり |
+| MD-17 | `count=-1 cancelled=1` | 同じ | 予想どおり |
+| MD-18 | `count=1 paths=out.txt dir=.` | 同じ | 予想どおり |
+| MD-19 | `count=-1 paths=<null> dir=<null> cancelled=1 success=1` | 同じ | 予想どおり |
+| MD-26・26s | `count=-1 cancelled=1`（空の場所でもパネルが出る） | 同じ | 予想どおり |
+| MD-20 | 6 つとも同じ呼び出しの中で 1 回ずつ `Title cannot be null or empty.` | 同じ | 予想どおり |
+| MD-21 | `No buttons provided for the dialog.` 1 回 | 同じ | 予想どおり |
+| MD-21b | `NullReferenceException` が呼び出し側に出て、イベントなし | 同じ | 予想どおり |
+| MD-22 | `Multiple default buttons provided for the dialog.` 1 回 | 同じ | 予想どおり |
+| MD-23 | 2 回: `No options provided for the dialog.`、続いて既定の設定のアラートで `title=OK` | 同じ | 予想どおり |
+| MD-24 | 2 回: C# の `IconConfiguration of type SystemSymbol requires a non-empty value.` と、後から `Invalid dialog configuration: …`。アラートなし | 同じ | 予想どおり |
+| MD-25 | 3 つとも `Internal error: Value cannot be null.`（改行）`Parameter name: allowedContentTypes[1] is null.` | 同じ | 予想どおり（文の残りを確定） |
+| MD-27 | `title=C index=1`（題の null のボタンは捨てられる） | 同じ | 予想どおり |
+| MD-30 | **0 回**（K-1。GC で結果が失われた） | **1 回届いた** | K-1 は GC の時機に依る。15 では失われ、26 では届いた。どちらでも起こりうる不具合として扱う |
+
+最初の 15 の回で、MD-15 の押し方が失敗してパネルが開いたまま残り、後の MD-16・23・27・30・9 の画面が出なかった。これは手伝い役の不具合で、1.x の振る舞いではない（流し直しで MD-23 などは予想どおり）。
 
 ## 7. レビュー v1 で直さなかったもの
 

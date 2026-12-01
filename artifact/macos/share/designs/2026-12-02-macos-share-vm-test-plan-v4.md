@@ -91,7 +91,31 @@
 
 ## 5. 1.x の記録
 
-（段 3-R の VM の回で埋める）
+2026-12-02、1.x（`unity-mac-native-toolkit-1.3.0`、Unity 6000.4.2f1、Mono）。15.8.3（`S15`）と 26.6.2（`S26`）で**全項目が同じ結果**（MS-14 は 26 だけ）。`event` と `call` は、書いていなければどちらも 1 回で、イベントが先。予想と違ったものは **太字**。
+
+| ID | 15・26 | 予想との照らし |
+|---|---|---|
+| MS-1〜5 | `success=1 completed=0 service=<null>` | 予想どおり |
+| MS-6・7 | `success=0 error=Invalid URL: not a url.`、ピッカーなし | 予想どおり |
+| MS-8 | `error=Failed to load image at path: <data>/missing.png.` | 予想どおり |
+| MS-9 | `error=File not found at path: <data>/missing.txt.` | 予想どおり |
+| MS-10 | ピッカーが出て、閉じれば `success=1 completed=0`（未知の type は捨てられる） | 予想どおり |
+| MS-11 | 閉じる前に `event` → `call2` の順で `A share operation is already in progress.`、閉じた結果は `event` だけ（`call1` 0 回） | 予想どおり |
+| MS-11b | `call-service` が `already in progress`、閉じた結果は `call-share` と `event` に | 予想どおり（保存先が別） |
+| MS-11c | `call2` が `No shareable items were provided.`、閉じた結果は `event` だけ | 予想どおり（後勝ち） |
+| MS-11d | `call2` が `Invalid URL: not a url.`（変換が先。D-3） | 予想どおり |
+| MS-11e | **アラートはピッカーを出したまま出て、出たときにピッカーは閉じる**: `dialog` の結果（`title=OK`）→ `share` の結果（`success=1 completed=0`）の順。手伝い役の `picker-escape` は閉じた後で見つからず（記録の手順の不足。結果は取れた） | 順は予想どおり（D-4）。ピッカーがアラートで閉じることは予想していなかった |
+| MS-12 | `success=0 error=No key window available to anchor the sharing picker.`、ピッカーなし | 予想の 2 つの候補のうち、基点が無い方 |
+| MS-13 | `error=Sharing service unavailable: com.example.unknown.` | 予想どおり |
+| MS-14（26） | `success=1 completed=1 service=Copy` | 予想どおり |
+| MS-15 | MS-1 と同じ | 予想どおり |
+| MS-16 | 背景でも `Sharing service unavailable: com.example.unknown.` | 予想どおり（前面を見ない） |
+| MS-16b | 背景でも `Invalid URL: not a url.` | 予想どおり（D-2） |
+| MS-17 | ピッカーが出て、閉じれば `completed=0`（除く一覧はまるごと捨てられる） | 予想どおり |
+| MS-18 | `Sharing service unavailable: com.example.unknown.` | 予想どおり |
+| MS-19 | ピッカーが出て、閉じれば `completed=0`（有効な文字列だけ残る） | 予想どおり |
+| MS-20・21・23・24・25 | `No shareable items were provided.` | 予想どおり（MS-23〜25 の記録も同じ文） |
+| MS-22・26 | `Sharing service name must not be empty.` | 予想どおり |
 
 ## 6. レビュー v1 で直さなかったもの
 
