@@ -187,7 +187,14 @@ final class DriverUITests: XCTestCase {
                     answers[key] = answer
                     handled += 1
                     log("\(key) \(words[1]) -> \(answer)")
-                    if answer.hasPrefix("fail") { log("detail: \(SystemUI.lastDetail ?? "")") }
+                    if answer.hasPrefix("fail") {
+                        log("detail: \(SystemUI.lastDetail ?? "")")
+                        // A panel a failed command leaves open would hold the next item (the first stage 3-R run:
+                        // MD-15's panel stayed at dirA and MD-16 failed after it). Cancel it; the answer stays the failure.
+                        if words[1].hasPrefix("panel-") {
+                            _ = SystemUI.panelCancel(app: player, timeout: 2)
+                        }
+                    }
                     drop = dropNext
                     dropNext = false
                 }

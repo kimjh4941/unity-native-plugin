@@ -477,7 +477,7 @@ enum SystemUI {
             try waitSettled(element, name: "fixture item")
             try guardedClick(element, .panel, player: player, name: "fixture item")
             // confirm (CApiApp.swift:694-701). Rule R7 again before the default button.
-            try requireFixture(query, fixture, before: "confirming")
+            try requireFixtureOrChosen(query, fixture, chosen: [item])
             let again = try exactlyOne(query, "panel")
             let ok = try exactlyOne(again.buttons.matching(identifier: Labels.okButton), Labels.okButton)
             try waitUntil("OKButton being enabled", timeout: systemUITimeout) { ok.isEnabled }
@@ -598,6 +598,19 @@ enum SystemUI {
         let panel = try exactlyOne(query, "panel")
         let popup = try exactlyOne(panel.popUpButtons.matching(identifier: Labels.wherePopup), Labels.wherePopup)
         return (popup.value as? String) == fixture.name
+    }
+
+    /// Before confirming a choice: the location shows the fixture, or, when folders were chosen, one of those
+    /// folders (a folder panel moves its location into the selected folder; the first VM run, 2026-12-02: MD-15/16
+    /// failed with wrong-folder). The chosen folders are the fixture's own items, so Rule R7 still holds.
+    private static func requireFixtureOrChosen(_ query: XCUIElementQuery, _ fixture: PanelFixture, chosen: [String]) throws {
+        let folders = Set(chosen.filter { $0.hasPrefix("dir") && PanelFixture.items.contains($0) })
+        try waitUntil("the panel showing the fixture or a chosen folder before confirming", timeout: elementTimeout, reason: .wrongFolder) {
+            let panel = try exactlyOne(query, "panel")
+            let popup = try exactlyOne(panel.popUpButtons.matching(identifier: Labels.wherePopup), Labels.wherePopup)
+            guard let name = popup.value as? String else { return false }
+            return name == fixture.name || folders.contains(name)
+        }
     }
 
     private static func requireFixture(_ query: XCUIElementQuery, _ fixture: PanelFixture, before what: String) throws {
