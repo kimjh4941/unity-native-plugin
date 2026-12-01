@@ -1,0 +1,118 @@
+# macOS Notification の VM のテストの項目の表 v2
+
+## 基本情報
+
+| 項目 | 内容 |
+|---|---|
+| 対象 | `MacNotificationManager`（`Runtime/macOS/Notification/MacNotificationManager.cs`）の 19 の公開メソッドと 3 つのイベント（`NotificationOperationCompleted`・`NotificationActionReceived`・`NotificationTextInputActionReceived`） |
+| 目的 | macOS の C ABI `2.0.0` への移行（[artifact/topics/macos-c-abi-2](../../../topics/macos-c-abi-2/README.md)）の段 3-R。**1.x のまま 15 と 26 の VM で流して記録**し、段 3 で Notification を移した後に同じ項目を流す |
+| 実行 | `scripts/verify_unity_mac.sh --where vm|vm26 --steps … [--then …]`。許可の前・後・拒否は同じ `.app`（`--then`。HM-7）。バナーは VM の中の手伝い役が押す |
+| 1.x の出どころ | C#（`Runtime/macOS/Notification/`。公開の API は JSON の文字列、`MacNotificationJsonBuilder` が作る）と、出荷物 `unity-mac-native-toolkit-1.3.0`（native-toolkit `8f06a8a1`）の `UnityMacPlugin/Notification/`（ブリッジ、`UnityMacNotificationJsonParser.swift`）・`MacLibrary/Notification/`（`NotificationDispatchUseCases.swift`・`NotificationScheduleUseCases.swift`・`NotificationCategoryUseCases.swift`・`NotificationRepositoryImpl.swift`） |
+| `2.0.0` との差 | native-toolkit 第 2 部の 6.3・11.2・16 章・17.5・17.6、`dist/1.15.0/mac/include/NativeToolkitC/Notification.h`。第 1 部の 1.4・10 章（install と起動のきっかけ）。段 1 の結果（install の形 2、コールドスタート、許可の求めの間の状態） |
+| 手本 | iOS の Notification の表 [v4](../../../ios/notification/designs/2026-11-14-ios-notification-ui-test-plan-v4.md) と 1.x の記録 |
+| 1.x の既知の不具合との関係 | Notification は静的な delegate（`MacNotificationManager.cs` 149〜178 行）。Dialog の K-1 は無い。呼び出しごとのコールバックは操作ごとの静的な欄（後勝ち） |
+| レビュー | v1: [サブエージェント](../reviews/2026-12-02-macos-notification-vm-test-plan-review-v1-subagent.md)（A1 4）、[Codex](../reviews/2026-12-02-macos-notification-vm-test-plan-review-v1-codex.md)（A1 0、A2 4） |
+
+**v1 からの変更（レビュー v1）:** A1 の 4 つを項目にした: `Update` の `identifier` の扱い（MN-17b・17c。R-11、C-9・10）、show と update の trigger の検査（MN-12b・12c・15b。R-12、C-13）、category の集まりがプロセスごとに置き換わること（MN-35。R-13）、文字入力でない action の placeholder（MN-36。R-14）。1.x の予想を直した: MN-13 は 1.x を落とすので `2.0.0` だけ（R-1、C-1）、MN-19 の空の題は 1301（R-2、C-2）、MN-42 の badge -1 は 1.x で検査されない（R-3、C-5）、MN-16・17 は将来の trigger を渡す（R-4、C-3）、MN-2・4・14・32 の 1.x をコードから書いた（R-5〜8、C-4）。手伝い役の `banner-click` は前面の Player に使えないので `banner-click-live` を足す（R-10）。生の JSON で入れる項目を分けた（MN-33・34。R-24、C-6）。各項目の前に一覧を空にする（R-9）。直さなかった指摘は 9 章。
+
+結果の書き方: Player の項目の `detail` に、受けたものを順に `[<from> success=<0|1> code=<n> json=<要約>]` で並べる（`<from>` は `call`・`event`・`action`・`text`）。一覧の JSON は鍵の集合と、id と題の集合と件数だけ書く（日時の形は 1 回だけ全文で記録する。R-16）。**各項目の前に `CancelAllScheduledNotifications`・`RemoveAllDeliveredNotifications` を呼んで一覧を空にする**（前の項目の残りで件数が狂わないように。R-9）。
+
+## 0. 移行の差分の一覧（項目にしないもの）
+
+| # | 中身 | 扱い |
+|---|---|---|
+| D-1 | `2.0.0` は入口で断ると完了を呼ばない。1.x の公開の `Show`・`Schedule`・`Update` は `void` で、結果はコールバックとイベントだけ。C# が入口の拒否を 1 回の失敗の結果に写すと、「入口で断った」と「受け付けた後に失敗した」が記録で同じに見える | 写し方の設計で、ネイティブの戻り値をログに書くなどの見分け方を決める（C-7） |
+| D-2 | 権限の事前の確かめ（MP2-13）は `show`・`schedule`・`update` の 3 つと、未決定・拒否の両方に掛かる。1.x はどれも確かめずに `add` へ進む | MN-4 で show を、MN-4b で schedule と update を記録する（C-14） |
+
+## 1. 許可
+
+| ID | Player の呼び出し | 手伝い役 | 1.x の予想 | `2.0.0` の期待 | 流す |
+|---|---|---|---|---|---|
+| MN-1 | 許可の前（ホストがリセット）: `GetAuthorizationStatus` → `RequestPermission` → 状態 | `permission-answer allow` | 始め `{"status":"notDetermined"}`、要求の完了 `success=1`、終わり `authorized`（段 2 の実測） | 同じ（`granted` 1） | 15・26 |
+| MN-1b | MN-1 で、求めが出ている間に `GetAuthorizationStatus` | 求めが出たのを見てから、Player に答えずに 2 秒待ち、`permission-answer allow` | 記録する（段 1 で、答える前は denied（1）が返った。1a-9 の M-n） | 記録して比べる（第 1 部の「求めた後、答えるまでの間は denied が返りうる」。R-18） | 15・26 |
+| MN-2 | 同じで Deny | `permission-answer deny` | 終わり `denied`、要求の完了 `success=0 code=1002`（`permissionDenied`。R-5） | **既知の差分**: 拒否は `NONE` で `granted` 0（SW-26）。C# が失敗か成功のどちらに写すかは写し方の設計で | 15・26 |
+| MN-2b | 拒否の後（`--then`）にもう一度 `RequestPermission` | 求めが出ないこと（**命令を足す**: `permission-absent <ms>`） | 画面なしで `success=0 code=1002` の見込み（R-17） | `NONE` で `granted` 0 | 15・26 |
+| MN-3 | 許可の後（`--then`）: `HasPermission`、`GetAuthorizationStatus`、もう一度 `RequestPermission` | `permission-absent 3000` | `true`、`authorized`、要求は画面なしで `success=1` | 同じ | 15・26 |
+| MN-4 | 拒否の後（MN-2 の続き、`--then`）: `ShowNotification`（即時） | なし | `success=1`（1.x は権限を見ずに `add`。拒否でも `add` は成功する。TM-1。R-7） | **既知の差分**: `add` を呼ばずに完了で `PERMISSION_DENIED`（10。MP2-13） | 15・26 |
+| MN-4b | 拒否の後: `ScheduleNotification`（60 秒）と `UpdateNotification`（予約済みの id を 60 秒で） | なし | どちらも `success=1` の見込み | **既知の差分**: どちらも `PERMISSION_DENIED`。`update` の失敗で元の予約が残ること（予約の一覧で確かめる。C-14） | 15・26 |
+
+## 2. 表示・予約・一覧
+
+| ID | Player の呼び出し | 手伝い役 | 1.x の予想 | `2.0.0` の期待 | 流す |
+|---|---|---|---|---|---|
+| MN-10 | 前面の Player が `ShowNotification`（id `mn10`、題 `NTK MN-10`、subtitle `NtkMacTest`、本文 `b`、trigger なし） | バナーを押す（**命令を足す**: `banner-click-live <題> <subtitle> <本文>`。前面で動いている Player に。今の `banner-click` はコールドスタート専用。R-10） | 完了 `success=1`、押すと `NotificationActionReceived`（id `mn10`、action は既定の識別子）1 回 | 同じ（受け手のイベント、`_is_launch` 0、`_action_id` `com.apple.UNNotificationDefaultActionIdentifier`） | 15・26 |
+| MN-11 | `ScheduleNotification`（id `mn11`、5 秒）→ `GetScheduledNotifications` → 8 秒後 `GetDeliveredNotifications` → `RemoveDeliveredNotification("mn11")` → `GetDeliveredNotifications` | なし | 予約の一覧に `mn11`、配信済みに `mn11`（日時あり。鍵の集合と日時の形を 1 回全文で記録）、消した後は 0 件 | 同じ（予約の `_date_millis_at` は 0。17.6） | 15・26 |
+| MN-12 | `ScheduleNotification` を trigger の秒数 0 で | なし | `success=0 code=1102`（1 秒未満。`NotificationScheduleUseCases.swift` 35〜47 行） | 入口で `INVALID_PARAMETER`、完了なし（D-1） | 15・26 |
+| MN-12b | `ShowNotification` を秒数 0.5 で | なし | `success=0 code=1102`（show も 1 秒未満を断る。`NotificationDispatchUseCases.swift` 35〜40 行） | 入口で `INVALID_PARAMETER` | 15・26 |
+| MN-12c | 予約済みの id を `UpdateNotification` で秒数 0.5 に | なし | **`success=1`**（update は trigger を検査しない。79〜91 行。R-12） | **既知の差分**: 入口で `INVALID_PARAMETER` | 15・26 |
+| MN-13 | `ScheduleNotification` を繰り返しで 30 秒 | なし | **流さない**: 1.x は 1 秒未満だけを見て、繰り返しで 60 秒未満は system の例外でプロセスが終わる（第 2 部 850 行の TM-1。R-1、C-1） | 入口で `INVALID_PARAMETER` | `2.0.0` だけ |
+| MN-14 | `ScheduleNotification` を trigger の JSON `null` で | なし | `success=0 code=1102`（ブリッジは null を `{}` にし、即時として schedule が断る。R-8、C-4） | `schedule` の `IMMEDIATE` は入口で `INVALID_PARAMETER` | 15・26 |
+| MN-14b | `ScheduleNotification` を trigger の JSON `""` で | なし | `success=0 code=1301`（JSON の読み取りで失敗） | 写し方の設計で決める（C# が JSON を読んで写す） | 15・26 |
+| MN-15 | calendar の trigger で、欄をすべて null（`CalendarTriggerPayload` の既定）で `ScheduleNotification` | なし | `success=1` の見込み（Swift は `calendar_fields` 0 を通す）。予約に載るかを記録 | **既知の差分**: `calendar_fields` 0 は入口で `INVALID_PARAMETER`（6.3 の表） | 15・26 |
+| MN-15b | calendar の trigger で月 13 | なし | `success=1` の見込み（値の範囲を見ない。C-13、R-12） | **既知の差分**: 入口で `INVALID_PARAMETER` | 15・26 |
+| MN-16 | 予約（id `mn16`、題 `A`、60 秒）→ `UpdateNotification("mn16", 題 `B` の content（id `mn16`）, 60 秒)` → 予約の一覧 | なし | 題が `B` の 1 件（将来の trigger を渡す。R-4、C-3） | 同じ | 15・26 |
+| MN-17 | 予約（id `mn17a`、60 秒）→ `UpdateNotification("mn17a", content の id `mn17b`, 60 秒)` → 予約の一覧 | なし | `mn17a` と `mn17b` の 2 件（1.x は `identifier` をログに書くだけで、content の id で足す。`UnityMacNotificationManager.swift` 123〜146 行） | **既知の差分**: `identifier` の通知を置き換え、`mn17a` の 1 件（17.6） | 15・26 |
+| MN-17b | `UpdateNotification("", content の id `mn17c`, 60 秒)` | なし | **`success=1`**（`identifier` を使わない。R-11、C-9） | **既知の差分**: 入口で `INVALID_PARAMETER`（`Notification.h` 222〜225 行） | 15・26 |
+| MN-17c | `UpdateNotification("a/b", content の id `mn17d`, 60 秒)` と、`UpdateNotification("mn17e", content の id `a/b`, 60 秒)` | なし | 1 つ目は `success=1`、2 つ目は `success=0 code=1101`（1.x は content の id を検査する。C-10） | **既知の差分**: 1 つ目は入口で `INVALID_PARAMETER`、2 つ目は content の id を使わず `mn17e` を足して成功 | 15・26 |
+| MN-18 | `CancelScheduledNotification("mn16")`、`CancelScheduledNotification("")` | なし | 1 つ目で 0 件。空は何もしない見込み（記録） | 空は何も消さずに `NONE`（17.6） | 15・26 |
+| MN-19 | content の検査: 題が空 | なし | `success=0 code=1301`（JSON の読み取りで断る。R-2、C-2） | `_create` の入口で `INVALID_PARAMETER` | 15・26 |
+| MN-19b | 題 129 文字、id に `/`、本文 1025 文字 | なし | 各 `success=0 code=1101`（`invalidContent`。完了で） | 完了で `INVALID_PARAMETER`（16 章の表） | 15・26 |
+| MN-20 | 同じフレームで `ShowNotification` を 2 回（id `mn20a`・`mn20b`）、`call1`・`call2` | なし | 記録する（操作ごとの静的な欄が後勝ちなら `call1` は 0 回の見込み） | 呼び出しごとに 1 回（C# が呼び出しごとにコールバックを持てば） | 15・26 |
+| MN-21 | `RemoveAllDeliveredNotifications`、`CancelAllScheduledNotifications`、`CancelNotification(id)`、`CancelAllNotifications` の後の一覧 | なし | どれも 0 件（R-20） | 同じ | 15・26 |
+
+## 3. category と action
+
+MN-33・34 の入力は、`MacNotificationJsonBuilder` を使わずに**生の JSON の文字列**で渡す（ビルダーは空の category を落とし、userInfo の欄を持たない。R-24、C-6）。
+
+| ID | Player の呼び出し | 手伝い役 | 1.x の予想 | `2.0.0` の期待 | 流す |
+|---|---|---|---|---|---|
+| MN-30 | `RegisterCategory`（id `mncat`、action `ACT`（前面）と文字入力 `REPLY`）→ `ShowNotification`（category `mncat`） | バナーの Options から `ACT`（**命令を足す**: `banner-action <題> <subtitle> <本文> <action の題>`。native-toolkit の Options の押し方を写す） | `NotificationActionReceived`（action `ACT`）1 回 | 同じ（`_action_id` `ACT`） | 15・26 |
+| MN-31 | 同じで `REPLY` に `ntk42` を打って送る（**命令を足す**: `banner-reply <題> <subtitle> <本文> <文>`） | 上 | `NotificationTextInputActionReceived`（文 `ntk42`）1 回 | 同じ（`_user_text`） | 15・26 |
+| MN-32 | `RemoveCategory("")`、`RemoveCategory`（65 文字） | なし | 空は `success=0 code=1103`、65 文字は `success=1`（1.x は長さを見ない。R-6） | **既知の差分**: 空は `NONE`（何も消さない）、65 文字は入口で `INVALID_PARAMETER`（17.6、16 章） | 15・26 |
+| MN-33 | 生の JSON で content の category を `""` にして `ShowNotification`、また category を 65 文字で | なし | 空は記録する、65 文字は `success=1` の見込み（長さを見ない。C-11） | 空は category を外して表示（17.6）、65 文字は setter で `INVALID_PARAMETER` | 15・26 |
+| MN-34 | 生の JSON で userInfo `{"k":"v"}` 付きで表示 → バナーを押す。また予約のキー（`com.jonghyunkim.nativetoolkit`）を入れて表示 | `banner-click-live` | action の UserInfo に `k=v`。予約のキーは記録する（1.x は文字列の辞書をそのまま渡す。C-12） | `k=v` は同じ（`_user_info_json`）。予約のキーはビルダーで `INVALID_PARAMETER` | 15・26 |
+| MN-35 | 世代 1 で `RegisterCategory("mncat1")` → 終わる（`--then`、同じ `.app`）→ 世代 2 で `RegisterCategory("mncat2")` → `mncat1` の category で表示し、Options に `ACT1` があるかを見る | `banner-action-absent`（**命令を足す**。Options に `ACT1` が無いことを見る）か `banner-action … ACT1` | 記録する: 1.x はプロセスごとに category の集まりを持ち、`setNotificationCategories` が全体を置き換えるので、世代 2 の登録で `mncat1` が消える見込み（`NotificationCategoryUseCases.swift` 13・38〜40 行、`NotificationRepositoryImpl.swift` 136〜140 行。R-13） | **既知の差分**: ほかの category は残る（`Notification.h` 245〜251 行） | 15・26 |
+| MN-36 | `RegisterCategory`（文字入力でない action に placeholder `p`。`MacNotificationJsonBuilder` は `isTextInput` が偽でも placeholder を書く。110〜111 行） | なし | `success=1`（1.x は無視する。R-14） | **既知の差分**: `INVALID_PARAMETER`（`Notification.h` 161〜163 行）。C# が捨てるかを写し方の設計で | 15・26 |
+
+## 4. バッジ
+
+| ID | Player の呼び出し | 1.x の予想 | `2.0.0` の期待 | 流す |
+|---|---|---|---|---|
+| MN-40 | `SetBadgeCount(3)`、`SetBadgeCount(0)` | 各 `success=1` | 同じ | 15・26 |
+| MN-41 | `SetBadgeCount(-1)` | 記録する（iOS の 1.x は失敗した） | 入口で `INVALID_PARAMETER`（`set_badge_count_async` の負） | 15・26 |
+| MN-42 | content の badge `-1` で `ShowNotification` | `success=1` の見込み（1.x は badge を検査せず、`NSNumber(-1)` を system に渡す。R-3、C-5）。表示後のバッジの値は記録しない（読む口が無い） | **既知の差分**: -1 は「設定しない」（17.6）。バッジの違いは観測できないので、写し方の設計の単体の試しで確かめる | 15・26 |
+
+## 5. 起動のきっかけ（コールドスタート）
+
+| ID | 流れ | 1.x の予想 | `2.0.0` の期待 | 流す |
+|---|---|---|---|---|
+| MN-50 | 世代 1 が予約して終わる → 手伝い役がバナーを押す → 世代 2 が起きて、`MacNotificationManager.Instance` を作り、`NotificationActionReceived` を 5 秒待つ（段 2 の `cold-arm`・`cold-landed` に足す） | 記録する（1.x は `Main.cpp` で install しないので、起動の応答が C# に届くかは `Initialize` が delegate を入れる時機に依る。届かない見込み） | **既知の差分**: install が `Main.cpp`（形 2）なので、起動の応答が `_is_launch` 1 で届く（段 1 の実測）。受け手のイベントと `get_launch_response_async` の両方にあり、C# への写しで**ちょうど 1 回**（R-19、C-8） | 15・26 |
+| MN-51 | 前面で動いている Player のバナーを押す（MN-10） | 起動のきっかけでない | `_is_launch` 0 | 15・26 |
+
+## 6. 確かめないもの
+
+| もの | 理由 |
+|---|---|
+| `OpenSettings` | VM でシステム設定が開き、閉じる押し方が無い。写し方の設計で、完了の値だけを確かめるかを決める |
+| bundle の無いプロセスの `NOT_SUPPORTED` | テスト用の Player は bundle がある |
+| main 以外からの install の `WRONG_THREAD` | install は `Main.cpp` から |
+| 位置の trigger | macOS に無い |
+| show・update の繰り返し 30 秒（MN-13 と同じく 1.x を落とす） | `2.0.0` だけで MN-13 と一緒に流す |
+
+## 7. 実装の作業
+
+- 手伝い役に `banner-click-live`、`banner-action`、`banner-action-absent`、`banner-reply`、`permission-absent` を足す（native-toolkit `CApiNotificationCenter.swift` の押し方を写す。SystemUI の R11〜R15 の確かめを通す）
+- Player の手順に MN-1〜51 を足す。許可の前・後・拒否は `--then` で同じ `.app`。MN-13 は `2.0.0` だけ
+- 1.x の記録は、15 と 26 で 1 回ずつ流した `detail` を 8 章に写す
+
+## 8. 1.x の記録
+
+（段 3-R の VM の回で埋める）
+
+## 9. レビュー v1 で直さなかったもの
+
+| 指摘 | 区分 | 理由 | どこで扱うか |
+|---|---|---|---|
+| R-15（生の JSON で 1.x のパーサーの振る舞いを広く記録する） | B | MN-14b・19・33・34 で要る分は生の JSON にした。パーサーの全体は JSON を写す C# の設計で、iOS の `IosNotificationRequests` と同じ規則を決めるときに | Notification の写し方の設計 |
+| R-21（Dialog の表の MD-9b の `2.0.0` の側） | B | MD-9b は Notification を移す段で流すと Dialog の表に書いた。この表の項目ではなく、Notification の段の作業として流す | Notification の段（段 3） |
+| R-25〜29（C） | C | 記録の時に直す | 8 章 |
