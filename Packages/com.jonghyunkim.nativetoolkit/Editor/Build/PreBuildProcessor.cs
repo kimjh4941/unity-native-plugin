@@ -260,6 +260,16 @@ public class PreBuildProcessor : IPreprocessBuildWithReport
         }
         else if (report.summary.platform == BuildTarget.StandaloneOSX)
         {
+#if UNITY_EDITOR_OSX
+            // MacXcodeProjectRequirement (callbackOrder -100) has already failed this build, but Unity 6000.4 still
+            // calls the later preprocessors after a BuildFailedException; copy nothing for a build that cannot
+            // succeed (artifact/topics/macos-c-abi-2, stage 3-S, V-5).
+            if (!UnityEditor.OSXStandalone.UserBuildSettings.createXcodeProject)
+            {
+                UnityEngine.Debug.Log("[Build][macOS] \"Create Xcode Project\" is off; nothing copied.");
+                return;
+            }
+#endif
 #if UNITY_2021_3_OR_NEWER
             PlayerSettings.usePlayerLog = false;
             UnityEngine.Debug.Log("[Build] Set PlayerSettings.usePlayerLog = false for macOS");

@@ -50,9 +50,24 @@ namespace JonghyunKim.NativeToolkit.Tests
 
             Assert.That(calls, Is.EqualTo(1));
             Assert.That(MacXcodeProjectPlan.CountCApiLinkerFlags(text), Is.EqualTo(1));
+            // Single-quoted inside the value: il2cpp splits it at whitespace (an export path with a space; 3-S, V-2).
             Assert.That(text, Does.Contain(
-                "--compile-cpp --linker-flags=\\\"$PROJECT_DIR/unity-native-plugin/Frameworks/" + Capi +
-                "/macos-arm64_x86_64/MacLibraryCApi.framework/MacLibraryCApi\\\" --platform"));
+                "--compile-cpp --linker-flags=\\\"'$PROJECT_DIR/unity-native-plugin/Frameworks/" + Capi +
+                "/macos-arm64_x86_64/MacLibraryCApi.framework/MacLibraryCApi'\\\" --platform"));
+        }
+
+        // An export made before the path was quoted, appended to: the old flag is replaced, not kept beside the new one.
+        [Test]
+        public void AddCApiLinkerFlags_OldUnquotedFlag_IsReplaced()
+        {
+            string old = Il2Cpp6000_4.Replace("--compile-cpp", "--compile-cpp --linker-flags=\\\"$PROJECT_DIR/unity-native-plugin/Frameworks/" + Capi +
+                "/macos-arm64_x86_64/MacLibraryCApi.framework/MacLibraryCApi\\\"");
+
+            (string text, _) = MacXcodeProjectPlan.AddCApiLinkerFlags(old, Capi);
+
+            Assert.That(MacXcodeProjectPlan.CountCApiLinkerFlags(text), Is.EqualTo(1));
+            Assert.That(text, Does.Contain("--linker-flags=\\\"'$PROJECT_DIR"));
+            Assert.That(text, Is.EqualTo(MacXcodeProjectPlan.AddCApiLinkerFlags(Il2Cpp6000_4, Capi).Text));
         }
 
         [Test]

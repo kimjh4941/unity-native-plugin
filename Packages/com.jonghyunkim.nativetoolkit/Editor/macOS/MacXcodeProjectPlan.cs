@@ -18,8 +18,10 @@ namespace JonghyunKim.NativeToolkit.Editor.macOS
         /// <summary>The project an IL2CPP export adds beside the app's (it builds GameAssembly.dylib).</summary>
         internal const string GameAssemblyProject = "GameAssembly.xcodeproj";
 
-        /// <summary>The start of the flag the hook adds to il2cpp: also the marker that it is there.</summary>
-        internal const string LinkerFlagMarker = "--linker-flags=\"$PROJECT_DIR/" + FrameworksDir + "/";
+        // The flag the hook adds to il2cpp, as the pbxproj keeps it ('"' written \"), in its current form and in the
+        // form before the path was quoted (removed and added again, so an export appended to ends with one).
+        private static readonly Regex OurFlag =
+            new(@" --linker-flags=\\""'?\$PROJECT_DIR/" + Regex.Escape(FrameworksDir) + @"/[^\\]*?\\""");
 
         /// <summary>Where the hook copies the frameworks in the export (MacXcodeProjectFrameworks).</summary>
         internal const string FrameworksDir = "unity-native-plugin/Frameworks";
@@ -63,7 +65,7 @@ namespace JonghyunKim.NativeToolkit.Editor.macOS
             $"$PROJECT_DIR/{FrameworksDir}/{capiXcframework}/macos-arm64_x86_64/MacLibraryCApi.framework/MacLibraryCApi";
 
         /// <summary>
-        /// Adds <c>--linker-flags="&lt;C ABI binary&gt;"</c> right after each <c>--compile-cpp</c> of
+        /// Adds <c>--linker-flags="'&lt;C ABI binary&gt;'"</c> right after each <c>--compile-cpp</c> of
         /// GameAssembly's build script, once (MU-3). Returns the new text and the number of il2cpp calls.
         /// </summary>
         /// <remarks>
@@ -71,14 +73,15 @@ namespace JonghyunKim.NativeToolkit.Editor.macOS
         /// one quoted string in the pbxproj, where '"' is written <c>\"</c>. Unity 6000.0 writes
         /// <c>"$IL2CPP" --compile-cpp …</c> once per architecture; 6000.4 builds <c>ARGS=( --compile-cpp … )</c>
         /// and calls <c>"$IL2CPP" "${ARGS[@]}"</c>; adding the flag right after each <c>--compile-cpp</c>
-        /// covers both (stage 1). Throws when the script has no <c>--compile-cpp</c>, rather than building a
+        /// covers both (stage 1). il2cpp splits the value of <c>--linker-flags</c> at whitespace and honors single
+        /// quotes, so the path is single-quoted: an export folder with a space in its path linked a broken path
+        /// otherwise (3-S, V-2). Throws when the script has no <c>--compile-cpp</c>, rather than building a
         /// GameAssembly that cannot find the C ABI.
         /// </remarks>
         internal static (string Text, int Calls) AddCApiLinkerFlags(string pbxprojText, string capiXcframework)
         {
-            string marker = LinkerFlagMarker.Replace("\"", "\\\"");
-            string flag = (" --linker-flags=\"" + CApiBinary(capiXcframework) + "\"").Replace("\"", "\\\"");
-            bool present = pbxprojText.Contains(marker);
+            string flag = (" --linker-flags=\"'" + CApiBinary(capiXcframework) + "'\"").Replace("\"", "\\\"");
+            pbxprojText = OurFlag.Replace(pbxprojText, "");
 
             var text = new StringBuilder(pbxprojText.Length + flag.Length * 2);
             int calls = 0;
@@ -93,7 +96,7 @@ namespace JonghyunKim.NativeToolkit.Editor.macOS
                 }
                 int end = i + CompileCpp.Length;
                 text.Append(pbxprojText, at, end - at);
-                if (!present) text.Append(flag);
+                text.Append(flag);
                 calls++;
                 at = end;
             }
@@ -106,8 +109,7 @@ namespace JonghyunKim.NativeToolkit.Editor.macOS
         }
 
         /// <summary>How many times the C ABI flag is in GameAssembly's build script.</summary>
-        internal static int CountCApiLinkerFlags(string pbxprojText) =>
-            Count(pbxprojText, LinkerFlagMarker.Replace("\"", "\\\""));
+        internal static int CountCApiLinkerFlags(string pbxprojText) => OurFlag.Matches(pbxprojText).Count;
 
         /// <summary>
         /// The error for an app project that still references the 1.x XCFramework (a project exported with 1.x
