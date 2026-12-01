@@ -33,15 +33,17 @@
 | 5 | **1.x の不具合（native-toolkit の UnityMacPlugin）**: `ShowFileDialog` を message の null で呼ぶと、アプリが `NSInvalidArgumentException: +[NSString stringWithUTF8String:]: NULL cString`（`showFileDialog + 204`）で落ちる。原因はブリッジの `UnityMacDialogManagerBridge.m` が message の NULL を確かめないこと（showDialog と 5 つのパネル、native-toolkit `498e22bd` の 40・96・159・218・269・332 行）。C# の公開 API は message の既定が null | テストの手順は message を渡す。native-toolkit に知らせた: 1.x は直さない（2.0.0 で UnityMacPlugin ごと消える）。2.0.0 の C ABI は NULL を「message なし」として扱う（`DialogMapping.swift` 89・195・201 行）。段 3-R の 1.x の既知の不具合に書く |
 | 3〜8 | **1.x の不具合（このリポジトリの C#）**: `MacDialogManager` のアラートとパネルの結果が届かない（`AlertDialogResult callback error: Object reference not set …`、`FileDialogResult` も同じ）。1.x はネイティブに渡すコールバックを、参照を持たないクロージャーの delegate にしている（Share と Notification は静的な delegate と `MonoPInvokeCallback`）。同じアラートを、開いている間 Unity の GC を止めて流すと通り（`dialog-alert-nogc` pass）、止めないと毎回失敗した（回 8）。ダイアログを開いている間に GC が走ると、delegate が回収されて結果が失われる | ハーネスのダイアログの手順は、段 3 で Dialog を C ABI（静的な `MonoPInvokeCallback`）に移すまで GC を止めて流す（`WithoutGc`。移したら外す）。`dialog-alert`（GC を止めない）は 1.x の振る舞いの記録として残す。**今の 1.x の利用者に影響がある**ので、利用者に報告した |
 
-## まだ確かめていないもの
+## 段 2 の残りの確かめ（`778a8ac`、2026-12-02 01:37〜02:00）
 
-| # | 中身 | 予定 |
-|---|---|---|
-| V-5 | 許可の前と後を同じ道のコピーで流す（Codex C-2）、Deny、Deny の後のリセット | 1 回の呼び出しの中で同じ `.app` のまま 2 つの run を流す形を作ってから |
-| V-8 | この Mac でテスト用の Player を起動しても手順を始めないこと | EditMode の判定のテスト（`MacHarnessProtocolTests` の Guard の 3 件）で足りるとみて、起動はしない（設計 3 章の但し書き）。必要なら利用者の許可を得てから |
-| V-9 | ゲートが古い結果・途中の結果・手伝い役の失敗を通さないこと | 回 3〜8 で、手伝い役の失敗（exit 65）・`done` なし・項目の欠けがすべて FAILED になったことは見た。古い全部 pass の結果を残す形は、ホストが run の初めに container の結果を消すので、わざと残す試しを足す |
-| V-10 | 同じ bundle id と印で別の道のコピーを起動すると断ること | 別の道の写しを置いて起動する試しを足す |
-| V-11 | 手伝い役が run の上限まで待てること | 長い待ちの手順を足して確かめる |
-| V-12 | 手伝い役の Swift の守りを UI でない XCTest で確かめる | 守りの純粋な関数（`SystemUI.isVM(hvVmmPresent:hwModel:)`、`isSameCopy`）の単体の試しを足す |
-| R-8 | VM の中の命令の上限 | 時間は分かった（手伝い役の組み立て 1 分ほど）。上限を付ける |
-| IL2CPP | Player を IL2CPP で流す | 段 3-S（1.x のブリッジの宣言が消えてから） |
+| # | 呼び方 | 15.8.3 | 26.6.2 |
+|---|---|---|---|
+| V-5（許可の後） | 既定の手順（許可の前の Allow を含む）→ `--then 1:permission-after`（同じ `.app`、同じ道、リセットなし。始めが authorized） | 通った（`20261201T163742Z-vm`） | 通った（`20261201T164020Z-vm26`） |
+| V-5（Deny とその後のリセット） | `--steps 1:permission-before-deny --then 1:permission-before-allow`（Deny で denied → リセット → notDetermined から Allow で authorized） | 通った（`20261201T164318Z-vm`） | 通った（`20261201T164529Z-vm26`） |
+| V-10 | `--wrong-copy`（同じ bundle id と印の写しを別の道に置いて起動）→ 手伝い役が READY の前に `copy wrong-app` で断り、Player の項目は 1 つも pass しない | 通った（`20261201T164803Z-vm`） | 通った（`20261201T165006Z-vm26`） |
+| V-11 | `--steps 1:idle-300,1:ping`（手伝い役の 1 つのメソッドが 5 分の静かな間を越えて答える。`-test-timeouts-enabled NO`） | 通った（`test_drive` 306 秒、`20261201T165227Z-vm`） | （OS に依らないので 15 だけ） |
+| V-12 | `GuardTests`（`isVM` の純粋な関数と実の値、`isSameCopy`、run id と要求の鍵）を毎回の run の初めに VM の中で | 4 件成功（毎回） | 4 件成功（毎回） |
+| V-9 | `scripts/test_mac_vm_harness.py`（ゲート: 別の run の古い結果、途中で止まった結果、skip・fail、世代違い、重複、手伝い役の失敗、BYE なし。資格: この Mac、別の VM、共有フォルダー、クリップボード、アカウント） | 15 件成功（この Mac で。VM は要らない） | - |
+| V-8 | この Mac でテスト用の Player を起動しても手順を始めないこと | EditMode の判定のテスト（`MacHarnessProtocolTests` の Guard 3 件）と、Main.cpp の守りの位置を層 0 で確かめた。起動はしない（設計 3 章の但し書き） | - |
+| R-8 | VM の中の命令の上限 | 手伝い役の組み立て 900 秒、守りの試し 300 秒（`limited`、perl の alarm）。1 回の run は 3 分ほど | 同じ |
+
+**段 2 はこれで終わり**。手伝い役・ホストのスクリプト・Player の手順の口は段 3 の各機能の確かめに使える。IL2CPP は段 3-S の後に流す。

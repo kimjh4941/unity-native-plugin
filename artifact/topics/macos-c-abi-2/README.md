@@ -11,9 +11,9 @@
 
 ## 次にすること（再開の手がかり。区切りごとに書き直す）
 
-最終更新: 2026-12-02 01:15
+最終更新: 2026-12-02 02:05
 
-1. **段 2 の既定の手順が 15 と 26 の VM で通った**（[結果](results/2026-12-02-macos-vm-harness-stage2-result-v1.md)、`ac94125`）: V-3（alert・パネル・ピッカー・許可の求め）、V-7（切断と覚えた答え）、V-4（通知からのコールドスタートで世代 2）、同じコピーの照らし、ゲート。流し方は `scripts/verify_unity_mac.sh --where vm|vm26`（1 回 3 分ほど）。**次は段 2 の残り**: V-5（許可の前と後を同じ道のコピーで 1 回の呼び出しの中に。Codex C-2）、V-9（古い結果を残す試し）、V-10（別の道のコピー）、V-11、V-12（Swift の守りの単体の試し）、R-8（VM の中の命令の上限）。その後、段 3-0・3-R
+1. **段 2 は終わった**（[結果](results/2026-12-02-macos-vm-harness-stage2-result-v1.md)、`778a8ac`）: 15 と 26 の VM で V-3・V-4・V-5・V-7・V-10・V-12、15 で V-11、この Mac で V-9（`scripts/test_mac_vm_harness.py`）。流し方は `scripts/verify_unity_mac.sh --where vm|vm26 [--steps …] [--then …] [--wrong-copy]`（1 回 3 分ほど）。**次は段 3-0 と 3-R**（計画書 v2 の段 3 の前の作業: 各機能の項目の表、1.x の振る舞いの記録を VM で取る）。段 3-S（`dist/1.15.0/mac` `b9eabeb2` の宣言を `Mac*CApi` に）はその後
 2. **1.x の既知の不具合 2 つ**（段 3-R に書く。結果のファイルの表）: (a) このリポジトリの `MacDialogManager` が参照を持たないクロージャーの delegate をネイティブに渡し、ダイアログを開いている間に GC が走ると結果が失われる（利用者に報告済み。1.x を直すかは利用者の判断）。ハーネスのダイアログの手順は段 3 で Dialog を移すまで GC を止めて流す（`WithoutGc`、移したら外す）。(b) native-toolkit の UnityMacPlugin の `showFileDialog` などが message の NULL で落ちる（native-toolkit は 1.x を直さない。2.0.0 は NULL を「message なし」）
 3. VM は共有の排他（`~/.tart/ntk-vm.lock`）をスクリプトが持つ。native-toolkit が持っている間は待つ（`python3 scripts/ntk_vm_lock.py status`）。使う前と後の知らせも続ける
 4. **組み直した dist が届いた**: native-toolkit `dist/1.15.0/mac` は `b9eabeb2`（`feature/NTKIT-19`）。ヘッダーの値・型・名前と振る舞いの差分の表は native-toolkit-1e の 2026-12-02 01:00 ごろの知らせと、第 2 部の 16 章・17.5・17.6・付録 A。段 3-S で `Mac*CApi` の宣言と照合のテスト（MU-12）に入れる
