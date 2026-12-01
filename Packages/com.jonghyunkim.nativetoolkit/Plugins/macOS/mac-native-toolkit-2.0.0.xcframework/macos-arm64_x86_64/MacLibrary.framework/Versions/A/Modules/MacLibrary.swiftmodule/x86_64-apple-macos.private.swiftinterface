@@ -1,0 +1,1062 @@
+// swift-interface-format-version: 1.0
+// swift-compiler-version: Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)
+// swift-module-flags: -target x86_64-apple-macos15.0 -enable-objc-interop -enable-library-evolution -swift-version 6 -O -enable-experimental-feature DebugDescriptionMacro -module-name MacLibrary
+// swift-module-flags-ignorable: -no-verify-emitted-module-interface -formal-cxx-interoperability-mode=off -interface-compiler-version 6.3.3
+import AppKit
+import DataDetection
+import Foundation
+@_exported import MacLibrary
+import Swift
+import SwiftUI
+import Synchronization
+import UniformTypeIdentifiers
+import UserNotifications
+import _Concurrency
+import _StringProcessing
+import _SwiftConcurrencyShims
+import os
+@_Concurrency.MainActor public protocol ClipboardPromiseRegistry {
+  @_Concurrency.MainActor func registerLazyProvider(types: [Swift.String], provide: @escaping @Sendable (Swift.String) -> Foundation.Data?) -> MacLibrary.PasteboardPromiseHandle
+  @_Concurrency.MainActor func releaseLazyProvider(_ handle: MacLibrary.PasteboardPromiseHandle)
+}
+@_Concurrency.MainActor public protocol ClipboardRepository {
+  @_Concurrency.MainActor func createPasteboard(_ request: MacLibrary.PasteboardCreationRequest) throws -> MacLibrary.PasteboardScope
+  @_Concurrency.MainActor func removePasteboard(_ scope: MacLibrary.PasteboardScope) throws
+  @_Concurrency.MainActor func write(_ content: MacLibrary.ClipboardContent, options: MacLibrary.ClipboardCopyOptions, scope: MacLibrary.PasteboardScope) throws -> MacLibrary.PasteboardOwnership
+  @_Concurrency.MainActor func writePromised(handle: MacLibrary.PasteboardPromiseHandle, types: [Swift.String], options: MacLibrary.ClipboardCopyOptions, scope: MacLibrary.PasteboardScope) throws -> MacLibrary.PasteboardOwnership
+  @_Concurrency.MainActor func append(_ content: MacLibrary.ClipboardContent, ownership: MacLibrary.PasteboardOwnership) throws -> MacLibrary.PasteboardOwnership
+  @_Concurrency.MainActor func read(scope: MacLibrary.PasteboardScope) throws -> MacLibrary.ClipboardReadResult
+  @_Concurrency.MainActor func readData(utType: Swift.String, scope: MacLibrary.PasteboardScope) throws -> Foundation.Data?
+  @_Concurrency.MainActor func snapshot(matchingTypes: [Swift.String]?, scope: MacLibrary.PasteboardScope) throws -> MacLibrary.ClipboardSnapshot
+  @_Concurrency.MainActor func clear(scope: MacLibrary.PasteboardScope) throws -> Swift.Int
+  @_Concurrency.MainActor func changeCount(scope: MacLibrary.PasteboardScope) throws -> Swift.Int
+  @_Concurrency.MainActor func detectPatterns(_ patterns: Swift.Set<MacLibrary.ClipboardDetectionPattern>, scope: MacLibrary.PasteboardScope) async throws -> Swift.Set<MacLibrary.ClipboardDetectionPattern>
+  @_Concurrency.MainActor func detectValues(_ patterns: Swift.Set<MacLibrary.ClipboardDetectionPattern>, scope: MacLibrary.PasteboardScope) async throws -> MacLibrary.ClipboardDetectedValues
+  @_Concurrency.MainActor func detectMetadata(scope: MacLibrary.PasteboardScope) async throws -> MacLibrary.ClipboardDetectedMetadata
+  @_Concurrency.MainActor func accessBehavior(scope: MacLibrary.PasteboardScope) throws -> MacLibrary.ClipboardAccessBehavior
+}
+@_Concurrency.MainActor public protocol ClipboardTypeIdentifierValidating {
+  @_Concurrency.MainActor func isValid(_ identifier: Swift.String) -> Swift.Bool
+}
+@_Concurrency.MainActor public struct AppendContentUseCase {
+  @_Concurrency.MainActor public init(repository: any MacLibrary.ClipboardRepository, validator: MacLibrary.ClipboardContentValidator)
+  @_Concurrency.MainActor public func callAsFunction(_ content: MacLibrary.ClipboardContent, ownership: MacLibrary.PasteboardOwnership) throws -> MacLibrary.PasteboardOwnership
+}
+@_Concurrency.MainActor public struct CheckForegroundChangeUseCase {
+  @_Concurrency.MainActor public init(repository: any MacLibrary.ClipboardRepository, tracker: MacLibrary.ClipboardChangeTracker)
+  @_Concurrency.MainActor public func callAsFunction(scope: MacLibrary.PasteboardScope) throws -> Swift.Bool
+}
+@_Concurrency.MainActor public struct ClearClipboardUseCase {
+  @_Concurrency.MainActor public init(repository: any MacLibrary.ClipboardRepository)
+  @_Concurrency.MainActor public func callAsFunction(scope: MacLibrary.PasteboardScope) throws -> Swift.Int
+}
+@_Concurrency.MainActor final public class ClipboardChangeTracker {
+  @_Concurrency.MainActor public init()
+  @discardableResult
+  @_Concurrency.MainActor final public func hasChanged(scope: MacLibrary.PasteboardScope, changeCount: Swift.Int) -> Swift.Bool
+  @_Concurrency.MainActor final public func reset(scope: MacLibrary.PasteboardScope)
+  @_Concurrency.MainActor final public func resetAll()
+  @objc deinit
+}
+@_Concurrency.MainActor public struct ClipboardContentValidator {
+  @_Concurrency.MainActor public init(limits: MacLibrary.ClipboardLimits, typeValidator: any MacLibrary.ClipboardTypeIdentifierValidating)
+  @_Concurrency.MainActor public func shouldUseLazyProvision(_ content: MacLibrary.ClipboardContent) -> Swift.Bool
+  @_Concurrency.MainActor public func validate(_ content: MacLibrary.ClipboardContent) throws
+}
+@_Concurrency.MainActor public struct ClipboardUseCases {
+  @_Concurrency.MainActor public let copy: MacLibrary.CopyContentUseCase
+  @_Concurrency.MainActor public let append: MacLibrary.AppendContentUseCase
+  @_Concurrency.MainActor public let read: MacLibrary.ReadContentUseCase
+  @_Concurrency.MainActor public let readData: MacLibrary.ReadDataUseCase
+  @_Concurrency.MainActor public let snapshot: MacLibrary.GetSnapshotUseCase
+  @_Concurrency.MainActor public let clear: MacLibrary.ClearClipboardUseCase
+  @_Concurrency.MainActor public let createPasteboard: MacLibrary.CreatePasteboardUseCase
+  @_Concurrency.MainActor public let removePasteboard: MacLibrary.RemovePasteboardUseCase
+  @_Concurrency.MainActor public let detectPatterns: MacLibrary.DetectPatternsUseCase
+  @_Concurrency.MainActor public let detectValues: MacLibrary.DetectValuesUseCase
+  @_Concurrency.MainActor public let detectMetadata: MacLibrary.DetectMetadataUseCase
+  @_Concurrency.MainActor public let accessBehavior: MacLibrary.GetAccessBehaviorUseCase
+  @_Concurrency.MainActor public let checkForegroundChange: MacLibrary.CheckForegroundChangeUseCase
+  @_Concurrency.MainActor public let changeCount: MacLibrary.GetChangeCountUseCase
+  @_Concurrency.MainActor public let changeTracker: MacLibrary.ClipboardChangeTracker
+  @_Concurrency.MainActor public init(repository: any MacLibrary.ClipboardRepository, registry: any MacLibrary.ClipboardPromiseRegistry, typeValidator: any MacLibrary.ClipboardTypeIdentifierValidating, limits: MacLibrary.ClipboardLimits = .default)
+}
+@_Concurrency.MainActor public struct CopyContentUseCase {
+  @_Concurrency.MainActor public init(repository: any MacLibrary.ClipboardRepository, registry: any MacLibrary.ClipboardPromiseRegistry, validator: MacLibrary.ClipboardContentValidator)
+  @_Concurrency.MainActor public func callAsFunction(_ content: MacLibrary.ClipboardContent, options: MacLibrary.ClipboardCopyOptions, scope: MacLibrary.PasteboardScope) throws -> MacLibrary.PasteboardOwnership
+}
+@_Concurrency.MainActor public struct CreatePasteboardUseCase {
+  @_Concurrency.MainActor public init(repository: any MacLibrary.ClipboardRepository)
+  @_Concurrency.MainActor public func callAsFunction(_ request: MacLibrary.PasteboardCreationRequest) throws -> MacLibrary.PasteboardScope
+}
+@_Concurrency.MainActor public struct DetectMetadataUseCase {
+  @_Concurrency.MainActor public init(repository: any MacLibrary.ClipboardRepository)
+  @_Concurrency.MainActor public func callAsFunction(scope: MacLibrary.PasteboardScope) async throws -> MacLibrary.ClipboardDetectedMetadata
+}
+@_Concurrency.MainActor public struct DetectPatternsUseCase {
+  @_Concurrency.MainActor public init(repository: any MacLibrary.ClipboardRepository)
+  @_Concurrency.MainActor public func callAsFunction(_ patterns: Swift.Set<MacLibrary.ClipboardDetectionPattern>, scope: MacLibrary.PasteboardScope) async throws -> Swift.Set<MacLibrary.ClipboardDetectionPattern>
+}
+@_Concurrency.MainActor public struct DetectValuesUseCase {
+  @_Concurrency.MainActor public init(repository: any MacLibrary.ClipboardRepository)
+  @_Concurrency.MainActor public func callAsFunction(_ patterns: Swift.Set<MacLibrary.ClipboardDetectionPattern>, scope: MacLibrary.PasteboardScope) async throws -> MacLibrary.ClipboardDetectedValues
+}
+@_Concurrency.MainActor public struct GetAccessBehaviorUseCase {
+  @_Concurrency.MainActor public init(repository: any MacLibrary.ClipboardRepository)
+  @_Concurrency.MainActor public func callAsFunction(scope: MacLibrary.PasteboardScope) throws -> MacLibrary.ClipboardAccessBehavior
+}
+@_Concurrency.MainActor public struct GetChangeCountUseCase {
+  @_Concurrency.MainActor public init(repository: any MacLibrary.ClipboardRepository)
+  @_Concurrency.MainActor public func callAsFunction(scope: MacLibrary.PasteboardScope) throws -> Swift.Int
+}
+@_Concurrency.MainActor public struct GetSnapshotUseCase {
+  @_Concurrency.MainActor public init(repository: any MacLibrary.ClipboardRepository)
+  @_Concurrency.MainActor public func callAsFunction(matchingTypes: [Swift.String]?, scope: MacLibrary.PasteboardScope) throws -> MacLibrary.ClipboardSnapshot
+}
+@_Concurrency.MainActor public struct ReadContentUseCase {
+  @_Concurrency.MainActor public init(repository: any MacLibrary.ClipboardRepository)
+  @_Concurrency.MainActor public func callAsFunction(scope: MacLibrary.PasteboardScope) throws -> MacLibrary.ClipboardReadResult
+}
+@_Concurrency.MainActor public struct ReadDataUseCase {
+  @_Concurrency.MainActor public init(repository: any MacLibrary.ClipboardRepository)
+  @_Concurrency.MainActor public func callAsFunction(utType: Swift.String, scope: MacLibrary.PasteboardScope) throws -> Foundation.Data?
+}
+@_Concurrency.MainActor public struct RemovePasteboardUseCase {
+  @_Concurrency.MainActor public init(repository: any MacLibrary.ClipboardRepository)
+  @_Concurrency.MainActor public func callAsFunction(_ scope: MacLibrary.PasteboardScope) throws
+}
+public enum ClipboardError : Swift.Error, Swift.Equatable {
+  case emptyContent
+  case emptyRepresentations(itemIndex: Swift.Int)
+  case emptyDetectionPatterns
+  case invalidTypeIdentifier(Swift.String)
+  case invalidPasteboardName(Swift.String)
+  case contentTooLarge(bytes: Swift.Int, limit: Swift.Int)
+  case pasteboardUnavailable(name: Swift.String)
+  case cannotReleaseStandardPasteboard(name: Swift.String)
+  case writeRejected
+  case appendRejected
+  case ownershipLost(expected: Swift.Int, actual: Swift.Int)
+  case emptyTypeFilter
+  case detectionUnavailable(minimumOS: Swift.String)
+  case detectionDenied
+  case detectionFailed(Swift.String)
+  case pasteLoadFailed(Swift.String)
+  case pasteLoadTimedOut(seconds: Swift.Int)
+  case invalidConfiguration(Swift.String)
+  case cancelled
+  case unknown(Swift.String)
+  public var errorCode: Swift.Int {
+    get
+  }
+  public var errorMessage: Swift.String {
+    get
+  }
+  public static func == (a: MacLibrary.ClipboardError, b: MacLibrary.ClipboardError) -> Swift.Bool
+}
+extension MacLibrary.ClipboardError : Foundation.LocalizedError {
+  public var errorDescription: Swift.String? {
+    get
+  }
+}
+public struct ClipboardItemData : Swift.Sendable, Swift.Equatable {
+  public let representations: [Swift.String : Foundation.Data]
+  public init(representations: [Swift.String : Foundation.Data])
+  public var totalBytes: Swift.Int {
+    get
+  }
+  public static func == (a: MacLibrary.ClipboardItemData, b: MacLibrary.ClipboardItemData) -> Swift.Bool
+}
+public struct ClipboardContent : Swift.Sendable, Swift.Equatable {
+  public let items: [MacLibrary.ClipboardItemData]
+  public init(items: [MacLibrary.ClipboardItemData])
+  public var totalBytes: Swift.Int {
+    get
+  }
+  public static func == (a: MacLibrary.ClipboardContent, b: MacLibrary.ClipboardContent) -> Swift.Bool
+}
+public struct ClipboardCopyOptions : Swift.Sendable, Swift.Equatable {
+  public let localOnly: Swift.Bool
+  public init(localOnly: Swift.Bool)
+  public static let `default`: MacLibrary.ClipboardCopyOptions
+  public static func == (a: MacLibrary.ClipboardCopyOptions, b: MacLibrary.ClipboardCopyOptions) -> Swift.Bool
+}
+public struct ClipboardReadResult : Swift.Sendable, Swift.Equatable {
+  public let items: [MacLibrary.ClipboardItemData]
+  public let changeCount: Swift.Int
+  public init(items: [MacLibrary.ClipboardItemData], changeCount: Swift.Int)
+  public static func == (a: MacLibrary.ClipboardReadResult, b: MacLibrary.ClipboardReadResult) -> Swift.Bool
+}
+public struct ClipboardSnapshot : Swift.Sendable, Swift.Equatable {
+  public let changeCount: Swift.Int
+  public let itemTypes: [[Swift.String]]
+  public let matchingItemIndexes: [Swift.Int]
+  public init(changeCount: Swift.Int, itemTypes: [[Swift.String]], matchingItemIndexes: [Swift.Int])
+  public static func == (a: MacLibrary.ClipboardSnapshot, b: MacLibrary.ClipboardSnapshot) -> Swift.Bool
+}
+public struct ClipboardChangeEvent : Swift.Sendable, Swift.Equatable {
+  public let scope: MacLibrary.PasteboardScope
+  public let changeCount: Swift.Int
+  public init(scope: MacLibrary.PasteboardScope, changeCount: Swift.Int)
+  public static func == (a: MacLibrary.ClipboardChangeEvent, b: MacLibrary.ClipboardChangeEvent) -> Swift.Bool
+}
+public enum ClipboardDetectionPattern : Swift.String, Swift.Sendable, Swift.CaseIterable, Swift.Equatable {
+  case probableWebURL
+  case probableWebSearch
+  case number
+  case links
+  case phoneNumbers
+  case emailAddresses
+  case postalAddresses
+  case calendarEvents
+  case shipmentTrackingNumbers
+  case flightNumbers
+  case moneyAmounts
+  public init?(rawValue: Swift.String)
+  public typealias AllCases = [MacLibrary.ClipboardDetectionPattern]
+  public typealias RawValue = Swift.String
+  nonisolated public static var allCases: [MacLibrary.ClipboardDetectionPattern] {
+    get
+  }
+  public var rawValue: Swift.String {
+    get
+  }
+}
+public enum ClipboardMetadataType : Swift.String, Swift.Sendable, Swift.CaseIterable, Swift.Equatable {
+  case contentType
+  public init?(rawValue: Swift.String)
+  public typealias AllCases = [MacLibrary.ClipboardMetadataType]
+  public typealias RawValue = Swift.String
+  nonisolated public static var allCases: [MacLibrary.ClipboardMetadataType] {
+    get
+  }
+  public var rawValue: Swift.String {
+    get
+  }
+}
+public enum ClipboardAccessBehavior : Swift.String, Swift.Sendable, Swift.Equatable, Swift.CaseIterable {
+  case `default`
+  case ask
+  case alwaysAllow
+  case alwaysDeny
+  case unavailable
+  public init?(rawValue: Swift.String)
+  public typealias AllCases = [MacLibrary.ClipboardAccessBehavior]
+  public typealias RawValue = Swift.String
+  nonisolated public static var allCases: [MacLibrary.ClipboardAccessBehavior] {
+    get
+  }
+  public var rawValue: Swift.String {
+    get
+  }
+}
+public struct ClipboardDetectedLink : Swift.Sendable, Swift.Equatable {
+  public let matchedString: Swift.String
+  public let url: Swift.String
+  public init(matchedString: Swift.String, url: Swift.String)
+  public static func == (a: MacLibrary.ClipboardDetectedLink, b: MacLibrary.ClipboardDetectedLink) -> Swift.Bool
+}
+public struct ClipboardDetectedPhoneNumber : Swift.Sendable, Swift.Equatable {
+  public let matchedString: Swift.String
+  public let phoneNumber: Swift.String
+  public let label: Swift.String?
+  public init(matchedString: Swift.String, phoneNumber: Swift.String, label: Swift.String?)
+  public static func == (a: MacLibrary.ClipboardDetectedPhoneNumber, b: MacLibrary.ClipboardDetectedPhoneNumber) -> Swift.Bool
+}
+public struct ClipboardDetectedEmailAddress : Swift.Sendable, Swift.Equatable {
+  public let matchedString: Swift.String
+  public let emailAddress: Swift.String
+  public let label: Swift.String?
+  public init(matchedString: Swift.String, emailAddress: Swift.String, label: Swift.String?)
+  public static func == (a: MacLibrary.ClipboardDetectedEmailAddress, b: MacLibrary.ClipboardDetectedEmailAddress) -> Swift.Bool
+}
+public struct ClipboardDetectedPostalAddress : Swift.Sendable, Swift.Equatable {
+  public let matchedString: Swift.String
+  public let street: Swift.String?
+  public let city: Swift.String?
+  public let state: Swift.String?
+  public let postalCode: Swift.String?
+  public let country: Swift.String?
+  public init(matchedString: Swift.String, street: Swift.String?, city: Swift.String?, state: Swift.String?, postalCode: Swift.String?, country: Swift.String?)
+  public static func == (a: MacLibrary.ClipboardDetectedPostalAddress, b: MacLibrary.ClipboardDetectedPostalAddress) -> Swift.Bool
+}
+public struct ClipboardDetectedCalendarEvent : Swift.Sendable, Swift.Equatable {
+  public let matchedString: Swift.String
+  public let isAllDay: Swift.Bool
+  public let startDate: Foundation.Date?
+  public let startTimeZoneIdentifier: Swift.String?
+  public let endDate: Foundation.Date?
+  public let endTimeZoneIdentifier: Swift.String?
+  public init(matchedString: Swift.String, isAllDay: Swift.Bool, startDate: Foundation.Date?, startTimeZoneIdentifier: Swift.String?, endDate: Foundation.Date?, endTimeZoneIdentifier: Swift.String?)
+  public static func == (a: MacLibrary.ClipboardDetectedCalendarEvent, b: MacLibrary.ClipboardDetectedCalendarEvent) -> Swift.Bool
+}
+public struct ClipboardDetectedShipmentTracking : Swift.Sendable, Swift.Equatable {
+  public let matchedString: Swift.String
+  public let carrier: Swift.String
+  public let trackingNumber: Swift.String
+  public init(matchedString: Swift.String, carrier: Swift.String, trackingNumber: Swift.String)
+  public static func == (a: MacLibrary.ClipboardDetectedShipmentTracking, b: MacLibrary.ClipboardDetectedShipmentTracking) -> Swift.Bool
+}
+public struct ClipboardDetectedFlightNumber : Swift.Sendable, Swift.Equatable {
+  public let matchedString: Swift.String
+  public let airline: Swift.String
+  public let flightNumber: Swift.String
+  public init(matchedString: Swift.String, airline: Swift.String, flightNumber: Swift.String)
+  public static func == (a: MacLibrary.ClipboardDetectedFlightNumber, b: MacLibrary.ClipboardDetectedFlightNumber) -> Swift.Bool
+}
+public struct ClipboardDetectedMoneyAmount : Swift.Sendable, Swift.Equatable {
+  public let matchedString: Swift.String
+  public let currencyCode: Swift.String
+  public let amount: Swift.Double
+  public init(matchedString: Swift.String, currencyCode: Swift.String, amount: Swift.Double)
+  public static func == (a: MacLibrary.ClipboardDetectedMoneyAmount, b: MacLibrary.ClipboardDetectedMoneyAmount) -> Swift.Bool
+}
+public struct ClipboardDetectedValues : Swift.Sendable, Swift.Equatable {
+  public let patterns: Swift.Set<MacLibrary.ClipboardDetectionPattern>
+  public let probableWebURL: Swift.String?
+  public let probableWebSearch: Swift.String?
+  public let number: Swift.Double?
+  public let links: [MacLibrary.ClipboardDetectedLink]
+  public let phoneNumbers: [MacLibrary.ClipboardDetectedPhoneNumber]
+  public let emailAddresses: [MacLibrary.ClipboardDetectedEmailAddress]
+  public let postalAddresses: [MacLibrary.ClipboardDetectedPostalAddress]
+  public let calendarEvents: [MacLibrary.ClipboardDetectedCalendarEvent]
+  public let shipmentTrackingNumbers: [MacLibrary.ClipboardDetectedShipmentTracking]
+  public let flightNumbers: [MacLibrary.ClipboardDetectedFlightNumber]
+  public let moneyAmounts: [MacLibrary.ClipboardDetectedMoneyAmount]
+  public init(patterns: Swift.Set<MacLibrary.ClipboardDetectionPattern>, probableWebURL: Swift.String? = nil, probableWebSearch: Swift.String? = nil, number: Swift.Double? = nil, links: [MacLibrary.ClipboardDetectedLink] = [], phoneNumbers: [MacLibrary.ClipboardDetectedPhoneNumber] = [], emailAddresses: [MacLibrary.ClipboardDetectedEmailAddress] = [], postalAddresses: [MacLibrary.ClipboardDetectedPostalAddress] = [], calendarEvents: [MacLibrary.ClipboardDetectedCalendarEvent] = [], shipmentTrackingNumbers: [MacLibrary.ClipboardDetectedShipmentTracking] = [], flightNumbers: [MacLibrary.ClipboardDetectedFlightNumber] = [], moneyAmounts: [MacLibrary.ClipboardDetectedMoneyAmount] = [])
+  public static func == (a: MacLibrary.ClipboardDetectedValues, b: MacLibrary.ClipboardDetectedValues) -> Swift.Bool
+}
+public struct ClipboardDetectedMetadata : Swift.Sendable, Swift.Equatable {
+  public let metadataTypes: Swift.Set<MacLibrary.ClipboardMetadataType>
+  public let contentTypeIdentifier: Swift.String?
+  public init(metadataTypes: Swift.Set<MacLibrary.ClipboardMetadataType>, contentTypeIdentifier: Swift.String?)
+  public static func == (a: MacLibrary.ClipboardDetectedMetadata, b: MacLibrary.ClipboardDetectedMetadata) -> Swift.Bool
+}
+public struct PasteboardPromiseHandle : Swift.Sendable, Swift.Equatable, Swift.Hashable {
+  public let id: Foundation.UUID
+  public init(id: Foundation.UUID = UUID())
+  public static func == (a: MacLibrary.PasteboardPromiseHandle, b: MacLibrary.PasteboardPromiseHandle) -> Swift.Bool
+  public func hash(into hasher: inout Swift.Hasher)
+  public var hashValue: Swift.Int {
+    get
+  }
+}
+public struct ClipboardPasteHandle : Swift.Sendable, Swift.Equatable, Swift.Hashable {
+  public let id: Foundation.UUID
+  public init(id: Foundation.UUID = UUID())
+  public static func == (a: MacLibrary.ClipboardPasteHandle, b: MacLibrary.ClipboardPasteHandle) -> Swift.Bool
+  public func hash(into hasher: inout Swift.Hasher)
+  public var hashValue: Swift.Int {
+    get
+  }
+}
+public struct ClipboardLimits : Swift.Sendable, Swift.Equatable {
+  public let warnBytesPerRepresentation: Swift.Int
+  public let maxBytesPerRepresentation: Swift.Int
+  public let maxTotalBytes: Swift.Int
+  public init(warnBytesPerRepresentation: Swift.Int, maxBytesPerRepresentation: Swift.Int, maxTotalBytes: Swift.Int) throws
+  public static let `default`: MacLibrary.ClipboardLimits
+  public static func == (a: MacLibrary.ClipboardLimits, b: MacLibrary.ClipboardLimits) -> Swift.Bool
+}
+public struct ClipboardPasteItem : Swift.Sendable, Swift.Equatable {
+  public let providerIndex: Swift.Int
+  public let data: MacLibrary.ClipboardItemData
+  public init(providerIndex: Swift.Int, data: MacLibrary.ClipboardItemData)
+  public static func == (a: MacLibrary.ClipboardPasteItem, b: MacLibrary.ClipboardPasteItem) -> Swift.Bool
+}
+public struct ClipboardPasteFailure : Swift.Sendable, Swift.Equatable {
+  public let providerIndex: Swift.Int
+  public let error: MacLibrary.ClipboardError
+  public init(providerIndex: Swift.Int, error: MacLibrary.ClipboardError)
+  public static func == (a: MacLibrary.ClipboardPasteFailure, b: MacLibrary.ClipboardPasteFailure) -> Swift.Bool
+}
+public struct ClipboardPasteResult : Swift.Sendable, Swift.Equatable {
+  public let items: [MacLibrary.ClipboardPasteItem]
+  public let failures: [MacLibrary.ClipboardPasteFailure]
+  public init(items: [MacLibrary.ClipboardPasteItem], failures: [MacLibrary.ClipboardPasteFailure])
+  public var isPartial: Swift.Bool {
+    get
+  }
+  public var isCompleteFailure: Swift.Bool {
+    get
+  }
+  public var isEmpty: Swift.Bool {
+    get
+  }
+  public static func == (a: MacLibrary.ClipboardPasteResult, b: MacLibrary.ClipboardPasteResult) -> Swift.Bool
+}
+public enum PasteboardScope : Swift.Sendable, Swift.Equatable, Swift.Hashable {
+  case general
+  case named(Swift.String)
+  case unique(Swift.String)
+  public var name: Swift.String? {
+    get
+  }
+  public static func == (a: MacLibrary.PasteboardScope, b: MacLibrary.PasteboardScope) -> Swift.Bool
+  public func hash(into hasher: inout Swift.Hasher)
+  public var hashValue: Swift.Int {
+    get
+  }
+}
+public enum PasteboardCreationRequest : Swift.Sendable, Swift.Equatable {
+  case named(Swift.String)
+  case unique
+  public static func == (a: MacLibrary.PasteboardCreationRequest, b: MacLibrary.PasteboardCreationRequest) -> Swift.Bool
+}
+public struct PasteboardOwnership : Swift.Sendable, Swift.Equatable {
+  public let scope: MacLibrary.PasteboardScope
+  public let changeCount: Swift.Int
+  public init(scope: MacLibrary.PasteboardScope, changeCount: Swift.Int)
+  public static func == (a: MacLibrary.PasteboardOwnership, b: MacLibrary.PasteboardOwnership) -> Swift.Bool
+}
+public typealias ClipboardCallbackResult<T> = @_Concurrency.MainActor @Sendable (_ isSuccess: Swift.Bool, _ value: T?, _ errorCode: Swift.Int, _ errorMessage: Swift.String?) -> Swift.Void
+public typealias ClipboardVoidCallback = @_Concurrency.MainActor @Sendable (_ isSuccess: Swift.Bool, _ errorCode: Swift.Int, _ errorMessage: Swift.String?) -> Swift.Void
+@_hasMissingDesignatedInitializers @_Concurrency.MainActor final public class MacClipboardManager {
+  @_Concurrency.MainActor public static let shared: MacLibrary.MacClipboardManager
+  nonisolated public static let defaultObservationInterval: Swift.Double
+  @_Concurrency.MainActor convenience public init(limits: MacLibrary.ClipboardLimits = .default)
+  @_Concurrency.MainActor final public var changes: MacLibrary.ClipboardChangeHub {
+    get
+  }
+  @discardableResult
+  @_Concurrency.MainActor final public func copy(_ content: MacLibrary.ClipboardContent, options: MacLibrary.ClipboardCopyOptions = .default, scope: MacLibrary.PasteboardScope = .general) async throws -> MacLibrary.PasteboardOwnership
+  @_Concurrency.MainActor final public func copy(_ content: MacLibrary.ClipboardContent, options: MacLibrary.ClipboardCopyOptions = .default, scope: MacLibrary.PasteboardScope = .general, completion: MacLibrary.ClipboardCallbackResult<MacLibrary.PasteboardOwnership>?)
+  @discardableResult
+  @_Concurrency.MainActor final public func append(_ content: MacLibrary.ClipboardContent, ownership: MacLibrary.PasteboardOwnership) async throws -> MacLibrary.PasteboardOwnership
+  @_Concurrency.MainActor final public func append(_ content: MacLibrary.ClipboardContent, ownership: MacLibrary.PasteboardOwnership, completion: MacLibrary.ClipboardCallbackResult<MacLibrary.PasteboardOwnership>?)
+  @discardableResult
+  @_Concurrency.MainActor final public func read(scope: MacLibrary.PasteboardScope = .general) async throws -> MacLibrary.ClipboardReadResult
+  @_Concurrency.MainActor final public func read(scope: MacLibrary.PasteboardScope = .general, completion: MacLibrary.ClipboardCallbackResult<MacLibrary.ClipboardReadResult>?)
+  @discardableResult
+  @_Concurrency.MainActor final public func readData(utType: Swift.String, scope: MacLibrary.PasteboardScope = .general) async throws -> Foundation.Data?
+  @_Concurrency.MainActor final public func readData(utType: Swift.String, scope: MacLibrary.PasteboardScope = .general, completion: MacLibrary.ClipboardCallbackResult<Foundation.Data>?)
+  @discardableResult
+  @_Concurrency.MainActor final public func snapshot(matchingTypes: [Swift.String]? = nil, scope: MacLibrary.PasteboardScope = .general) async throws -> MacLibrary.ClipboardSnapshot
+  @_Concurrency.MainActor final public func snapshot(matchingTypes: [Swift.String]? = nil, scope: MacLibrary.PasteboardScope = .general, completion: MacLibrary.ClipboardCallbackResult<MacLibrary.ClipboardSnapshot>?)
+  @discardableResult
+  @_Concurrency.MainActor final public func clear(scope: MacLibrary.PasteboardScope = .general) async throws -> Swift.Int
+  @_Concurrency.MainActor final public func clear(scope: MacLibrary.PasteboardScope = .general, completion: MacLibrary.ClipboardCallbackResult<Swift.Int>?)
+  @discardableResult
+  @_Concurrency.MainActor final public func createPasteboard(_ request: MacLibrary.PasteboardCreationRequest) async throws -> MacLibrary.PasteboardScope
+  @_Concurrency.MainActor final public func createPasteboard(_ request: MacLibrary.PasteboardCreationRequest, completion: MacLibrary.ClipboardCallbackResult<MacLibrary.PasteboardScope>?)
+  @_Concurrency.MainActor final public func removePasteboard(_ scope: MacLibrary.PasteboardScope) async throws
+  @_Concurrency.MainActor final public func removePasteboard(_ scope: MacLibrary.PasteboardScope, completion: MacLibrary.ClipboardVoidCallback?)
+  @discardableResult
+  @_Concurrency.MainActor final public func detectPatterns(_ patterns: Swift.Set<MacLibrary.ClipboardDetectionPattern>, scope: MacLibrary.PasteboardScope = .general) async throws -> Swift.Set<MacLibrary.ClipboardDetectionPattern>
+  @_Concurrency.MainActor final public func detectPatterns(_ patterns: Swift.Set<MacLibrary.ClipboardDetectionPattern>, scope: MacLibrary.PasteboardScope = .general, completion: MacLibrary.ClipboardCallbackResult<Swift.Set<MacLibrary.ClipboardDetectionPattern>>?)
+  @discardableResult
+  @_Concurrency.MainActor final public func detectValues(_ patterns: Swift.Set<MacLibrary.ClipboardDetectionPattern>, scope: MacLibrary.PasteboardScope = .general) async throws -> MacLibrary.ClipboardDetectedValues
+  @_Concurrency.MainActor final public func detectValues(_ patterns: Swift.Set<MacLibrary.ClipboardDetectionPattern>, scope: MacLibrary.PasteboardScope = .general, completion: MacLibrary.ClipboardCallbackResult<MacLibrary.ClipboardDetectedValues>?)
+  @discardableResult
+  @_Concurrency.MainActor final public func detectMetadata(scope: MacLibrary.PasteboardScope = .general) async throws -> MacLibrary.ClipboardDetectedMetadata
+  @_Concurrency.MainActor final public func detectMetadata(scope: MacLibrary.PasteboardScope = .general, completion: MacLibrary.ClipboardCallbackResult<MacLibrary.ClipboardDetectedMetadata>?)
+  @_Concurrency.MainActor final public func detectPatterns(_ patterns: Swift.Set<MacLibrary.ClipboardDetectionPattern>, scope: MacLibrary.PasteboardScope = .general, requestBox: MacLibrary.RequestBox) async throws -> Swift.Set<MacLibrary.ClipboardDetectionPattern>
+  @_Concurrency.MainActor final public func detectPatterns(_ patterns: Swift.Set<MacLibrary.ClipboardDetectionPattern>, scope: MacLibrary.PasteboardScope = .general, requestBox: MacLibrary.RequestBox, completion: MacLibrary.ClipboardCallbackResult<Swift.Set<MacLibrary.ClipboardDetectionPattern>>?)
+  @_Concurrency.MainActor final public func detectValues(_ patterns: Swift.Set<MacLibrary.ClipboardDetectionPattern>, scope: MacLibrary.PasteboardScope = .general, requestBox: MacLibrary.RequestBox) async throws -> MacLibrary.ClipboardDetectedValues
+  @_Concurrency.MainActor final public func detectValues(_ patterns: Swift.Set<MacLibrary.ClipboardDetectionPattern>, scope: MacLibrary.PasteboardScope = .general, requestBox: MacLibrary.RequestBox, completion: MacLibrary.ClipboardCallbackResult<MacLibrary.ClipboardDetectedValues>?)
+  @_Concurrency.MainActor final public func detectMetadata(scope: MacLibrary.PasteboardScope = .general, requestBox: MacLibrary.RequestBox) async throws -> MacLibrary.ClipboardDetectedMetadata
+  @_Concurrency.MainActor final public func detectMetadata(scope: MacLibrary.PasteboardScope = .general, requestBox: MacLibrary.RequestBox, completion: MacLibrary.ClipboardCallbackResult<MacLibrary.ClipboardDetectedMetadata>?)
+  nonisolated final public func cancelLoad(_ requestBox: MacLibrary.RequestBox)
+  @_Concurrency.MainActor final public func accessBehavior(scope: MacLibrary.PasteboardScope = .general) throws -> MacLibrary.ClipboardAccessBehavior
+  @_Concurrency.MainActor final public func startObserving(scope: MacLibrary.PasteboardScope = .general, interval: Foundation.TimeInterval = MacClipboardManager.defaultObservationInterval, onEvent: @escaping @_Concurrency.MainActor @Sendable (MacLibrary.ClipboardChangeEvent) -> Swift.Void) throws
+  @_Concurrency.MainActor final public func stopObserving()
+  @_Concurrency.MainActor final public func checkForegroundChange(scope: MacLibrary.PasteboardScope = .general) throws -> Swift.Bool
+  @_Concurrency.MainActor final public func makePasteButton(acceptedTypes: [Swift.String], timeout: Foundation.TimeInterval = 15, onPaste: @escaping @_Concurrency.MainActor @Sendable (MacLibrary.ClipboardPasteResult) -> Swift.Void) throws -> AppKit.NSView
+  @objc deinit
+}
+public struct ClipboardObservation : Swift.Sendable, Swift.Hashable {
+  public static func == (a: MacLibrary.ClipboardObservation, b: MacLibrary.ClipboardObservation) -> Swift.Bool
+  public func hash(into hasher: inout Swift.Hasher)
+  public var hashValue: Swift.Int {
+    get
+  }
+}
+@_hasMissingDesignatedInitializers @_Concurrency.MainActor final public class ClipboardChangeHub {
+  @_Concurrency.MainActor final public func add(scope: MacLibrary.PasteboardScope = .general, interval: Foundation.TimeInterval = MacClipboardManager.defaultObservationInterval, handler: @escaping @_Concurrency.MainActor @Sendable (MacLibrary.ClipboardChangeEvent) -> Swift.Void) throws -> MacLibrary.ClipboardObservation
+  @_Concurrency.MainActor final public func remove(_ observation: MacLibrary.ClipboardObservation)
+  @objc deinit
+}
+public struct FailureDetail : Swift.Sendable, Swift.Equatable {
+  public let domain: Swift.String
+  public let code: Swift.Int
+  public init(domain: Swift.String, code: Swift.Int)
+  public init(systemError: any Swift.Error)
+  public static func == (a: MacLibrary.FailureDetail, b: MacLibrary.FailureDetail) -> Swift.Bool
+}
+public struct PresenterSelection : Swift.Sendable {
+  public static let applicationModal: MacLibrary.PresenterSelection
+  public static let keyOrMainWindow: MacLibrary.PresenterSelection
+  public static let foreground: MacLibrary.PresenterSelection
+}
+final public class RequestBox : Swift.Sendable {
+  public init()
+  final public var isClosed: Swift.Bool {
+    get
+  }
+  @objc deinit
+}
+extension MacLibrary.PresenterSelection {
+  public static func window(_ provider: @escaping @_Concurrency.MainActor @Sendable () -> AppKit.NSWindow?) -> MacLibrary.PresenterSelection
+}
+public enum DialogError : Swift.Error {
+  case invalidConfiguration(Swift.String)
+  case noButtons
+  case noPresenter
+  case notForeground
+  case cancelled
+  case cancelledBySystem
+  case invalidRequest
+  case executionFailed(MacLibrary.FailureDetail?)
+  public var errorCode: Swift.Int {
+    get
+  }
+  public var localizedDescription: Swift.String {
+    get
+  }
+}
+public struct DialogButton : Swift.Sendable {
+  public let title: Swift.String
+  public let isDefault: Swift.Bool
+  public let keyEquivalent: Swift.String?
+  public init(title: Swift.String, isDefault: Swift.Bool = false, keyEquivalent: Swift.String? = nil)
+}
+public struct DialogResult : Swift.Sendable {
+  public let buttonIndex: Swift.Int
+  public let buttonTitle: Swift.String
+  public let suppressionButtonState: Swift.Bool
+  @available(*, deprecated, message: "Always false. The help button is reported through DialogOptions.onHelp and does not complete the request.")
+  public let helpButtonPressed: Swift.Bool
+  public let isSuccess: Swift.Bool
+  public init(buttonIndex: Swift.Int, buttonTitle: Swift.String, suppressionButtonState: Swift.Bool, helpButtonPressed: Swift.Bool, isSuccess: Swift.Bool)
+}
+public struct OpenDialogOptions : Swift.Sendable {
+  public var canChooseFiles: Swift.Bool
+  public var canChooseDirectories: Swift.Bool
+  public var allowsMultipleSelection: Swift.Bool
+  public var showsHiddenFiles: Swift.Bool
+  public var canCreateDirectories: Swift.Bool
+  public var canSelectHiddenExtension: Swift.Bool
+  public var treatsFilePackagesAsDirectories: Swift.Bool
+  public var allowsOtherFileTypes: Swift.Bool
+  public var directoryURL: Foundation.URL?
+  public var nameFieldStringValue: Swift.String?
+  public var prompt: Swift.String
+  public var resolvesAliases: Swift.Bool
+  public var isExtensionHidden: Swift.Bool
+  public var allowedContentTypes: [Swift.String]?
+  public init(canChooseFiles: Swift.Bool = true, canChooseDirectories: Swift.Bool = false, allowsMultipleSelection: Swift.Bool = false, showsHiddenFiles: Swift.Bool = false, canCreateDirectories: Swift.Bool = false, canSelectHiddenExtension: Swift.Bool = false, treatsFilePackagesAsDirectories: Swift.Bool = false, allowsOtherFileTypes: Swift.Bool = false, directoryURL: Foundation.URL? = nil, nameFieldStringValue: Swift.String? = nil, prompt: Swift.String = "Choose", resolvesAliases: Swift.Bool = true, isExtensionHidden: Swift.Bool = false, allowedContentTypes: [Swift.String]? = nil)
+}
+public struct OpenDialogResult : Swift.Sendable {
+  public let filePaths: [Swift.String]
+  public let fileCount: Swift.Int
+  public let directoryURL: Swift.String
+  public let isCancelled: Swift.Bool
+  public let isSuccess: Swift.Bool
+  public init(filePaths: [Swift.String], fileCount: Swift.Int, directoryURL: Swift.String, isCancelled: Swift.Bool, isSuccess: Swift.Bool)
+}
+public struct SaveDialogResult : Swift.Sendable {
+  public let filePath: Swift.String
+  public let fileCount: Swift.Int
+  public let directoryURL: Swift.String
+  public let isCancelled: Swift.Bool
+  public let isSuccess: Swift.Bool
+  public init(filePath: Swift.String, fileCount: Swift.Int, directoryURL: Swift.String, isCancelled: Swift.Bool, isSuccess: Swift.Bool)
+}
+public enum DialogStyle : Swift.Sendable {
+  case informational
+  case warning
+  case critical
+  public static func == (a: MacLibrary.DialogStyle, b: MacLibrary.DialogStyle) -> Swift.Bool
+  public func hash(into hasher: inout Swift.Hasher)
+  public var hashValue: Swift.Int {
+    get
+  }
+}
+public struct DialogSuppression : Swift.Sendable {
+  public let title: Swift.String?
+  public init(title: Swift.String?)
+}
+public enum DialogRequest : Swift.Sendable {
+  case alert(title: Swift.String, message: Swift.String?, style: MacLibrary.DialogStyle, buttons: [MacLibrary.DialogButton], suppression: MacLibrary.DialogSuppression?, icon: MacLibrary.IconConfiguration?, onHelp: (@_Concurrency.MainActor @Sendable () -> Swift.Void)?)
+  case openPanel(title: Swift.String, message: Swift.String?, options: MacLibrary.OpenDialogOptions)
+  case savePanel(title: Swift.String, message: Swift.String?, nameFieldStringValue: Swift.String?, allowedContentTypes: [Swift.String]?, directoryURL: Foundation.URL?)
+}
+public enum DialogAnswer : Swift.Sendable, Swift.Equatable {
+  case button(index: Swift.Int, title: Swift.String, suppressionChecked: Swift.Bool)
+  case openPanel(paths: [Swift.String], directory: Swift.String)
+  case savePanel(path: Swift.String?)
+  public static func == (a: MacLibrary.DialogAnswer, b: MacLibrary.DialogAnswer) -> Swift.Bool
+}
+public struct IconConfiguration : Swift.Sendable {
+  public enum IconType : Swift.String, Swift.Sendable {
+    case systemSymbol
+    case filePath
+    case namedImage
+    case appIcon
+    case systemImage
+    public init?(rawValue: Swift.String)
+    public typealias RawValue = Swift.String
+    public var rawValue: Swift.String {
+      get
+    }
+  }
+  public enum RenderingMode : Swift.String, Swift.Sendable {
+    case monochrome
+    case hierarchical
+    case palette
+    case multicolor
+    public init?(rawValue: Swift.String)
+    public typealias RawValue = Swift.String
+    public var rawValue: Swift.String {
+      get
+    }
+  }
+  public enum Weight : Swift.String, Swift.Sendable {
+    case ultralight
+    case thin
+    case light
+    case regular
+    case medium
+    case semibold
+    case bold
+    case heavy
+    case black
+    public init?(rawValue: Swift.String)
+    public typealias RawValue = Swift.String
+    public var rawValue: Swift.String {
+      get
+    }
+  }
+  public enum Scale : Swift.String, Swift.Sendable {
+    case small
+    case medium
+    case large
+    public init?(rawValue: Swift.String)
+    public typealias RawValue = Swift.String
+    public var rawValue: Swift.String {
+      get
+    }
+  }
+  public var type: MacLibrary.IconConfiguration.IconType
+  public var value: Swift.String?
+  public var renderingMode: MacLibrary.IconConfiguration.RenderingMode?
+  public var colors: [Swift.String]
+  public var size: CoreFoundation.CGFloat?
+  public var weight: MacLibrary.IconConfiguration.Weight?
+  public var scale: MacLibrary.IconConfiguration.Scale?
+  public init(type: MacLibrary.IconConfiguration.IconType = .systemSymbol, value: Swift.String? = nil, renderingMode: MacLibrary.IconConfiguration.RenderingMode? = nil, colors: [Swift.String] = [], size: CoreFoundation.CGFloat? = nil, weight: MacLibrary.IconConfiguration.Weight? = nil, scale: MacLibrary.IconConfiguration.Scale? = nil)
+  public var description: Swift.String {
+    get
+  }
+}
+extension MacLibrary.IconConfiguration {
+  @available(*, deprecated, message: "Build the value with init(type:value:renderingMode:colors:size:weight:scale:).")
+  public static func from(json: [Swift.String : Any]) -> MacLibrary.IconConfiguration?
+  public func validateIconConfiguration() -> Swift.Result<Swift.Void, MacLibrary.DialogError>
+}
+public struct DialogOptions : Swift.Sendable {
+  public var alertStyle: AppKit.NSAlert.Style
+  public var buttons: [MacLibrary.DialogButton]
+  public var showsHelp: Swift.Bool
+  public var showsSuppressionButton: Swift.Bool
+  public var suppressionButtonTitle: Swift.String?
+  public var icon: MacLibrary.IconConfiguration?
+  public var accessoryView: AppKit.NSView?
+  public var onHelp: (@_Concurrency.MainActor @Sendable () -> Swift.Void)?
+  public init(alertStyle: AppKit.NSAlert.Style, buttons: [MacLibrary.DialogButton], showsHelp: Swift.Bool = false, showsSuppressionButton: Swift.Bool = false, suppressionButtonTitle: Swift.String? = nil, icon: MacLibrary.IconConfiguration? = nil, accessoryView: AppKit.NSView? = nil)
+}
+extension MacLibrary.IconConfiguration {
+  public func createImage() -> Swift.Result<AppKit.NSImage, MacLibrary.DialogError>
+}
+@objc @_inheritsConvenienceInitializers @_hasMissingDesignatedInitializers final public class MacDialogManager : ObjectiveC.NSObject, Swift.Sendable {
+  public static let shared: MacLibrary.MacDialogManager
+  final public func show(_ request: MacLibrary.DialogRequest, presenter: MacLibrary.PresenterSelection = .applicationModal, requestBox: MacLibrary.RequestBox = RequestBox(), completion: @escaping @_Concurrency.MainActor @Sendable (Swift.Result<MacLibrary.DialogAnswer, MacLibrary.DialogError>) -> Swift.Void)
+  final public func show(_ request: MacLibrary.DialogRequest, presenter: MacLibrary.PresenterSelection = .applicationModal, requestBox: MacLibrary.RequestBox = RequestBox()) async throws(MacLibrary.DialogError) -> MacLibrary.DialogAnswer
+  nonisolated final public func cancel(_ requestBox: MacLibrary.RequestBox)
+  final public func showDialog(title: Swift.String, message: Swift.String? = nil, options: MacLibrary.DialogOptions, completion: (@_Concurrency.MainActor @Sendable (Swift.Result<MacLibrary.DialogResult, MacLibrary.DialogError>) -> Swift.Void)? = nil)
+  final public func showOpenDialog(title: Swift.String, message: Swift.String? = nil, options: MacLibrary.OpenDialogOptions = OpenDialogOptions(), completion: (@_Concurrency.MainActor @Sendable (Swift.Result<MacLibrary.OpenDialogResult, MacLibrary.DialogError>) -> Swift.Void)? = nil)
+  final public func showFileDialog(title: Swift.String, message: Swift.String? = nil, allowedContentTypes: [Swift.String]? = nil, directoryURL: Foundation.URL? = nil, completion: (@_Concurrency.MainActor @Sendable (Swift.Result<MacLibrary.OpenDialogResult, MacLibrary.DialogError>) -> Swift.Void)? = nil)
+  final public func showMultiFileDialog(title: Swift.String, message: Swift.String? = nil, allowedContentTypes: [Swift.String]? = nil, directoryURL: Foundation.URL? = nil, completion: (@_Concurrency.MainActor @Sendable (Swift.Result<MacLibrary.OpenDialogResult, MacLibrary.DialogError>) -> Swift.Void)? = nil)
+  final public func showFolderDialog(title: Swift.String = "Select Folder", message: Swift.String? = nil, directoryURL: Foundation.URL? = nil, completion: (@_Concurrency.MainActor @Sendable (Swift.Result<MacLibrary.OpenDialogResult, MacLibrary.DialogError>) -> Swift.Void)? = nil)
+  final public func showMultiFolderDialog(title: Swift.String = "Select Folders", message: Swift.String? = nil, directoryURL: Foundation.URL? = nil, completion: (@_Concurrency.MainActor @Sendable (Swift.Result<MacLibrary.OpenDialogResult, MacLibrary.DialogError>) -> Swift.Void)? = nil)
+  final public func showSaveFileDialog(title: Swift.String = "Save File", message: Swift.String? = nil, nameFieldStringValue: Swift.String? = nil, allowedContentTypes: [Swift.String]? = nil, directoryURL: Foundation.URL? = nil, completion: (@_Concurrency.MainActor @Sendable (Swift.Result<MacLibrary.SaveDialogResult, MacLibrary.DialogError>) -> Swift.Void)? = nil)
+  @objc deinit
+}
+public protocol NotificationRepository : Swift.Sendable {
+  func requestAuthorization(options: UserNotifications.UNAuthorizationOptions, completion: @escaping @Sendable (Swift.Result<Swift.Bool, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  func getAuthorizationStatus(completion: @escaping @Sendable (Swift.Result<MacLibrary.NotificationAuthorizationStatus, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  func add(content: MacLibrary.NotificationContent, trigger: MacLibrary.NotificationTrigger, completion: @escaping @Sendable (Swift.Result<Swift.Void, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  func removePending(identifiers: [Swift.String])
+  func removeAllPending()
+  func removeDelivered(identifiers: [Swift.String])
+  func removeAllDelivered()
+  func getScheduled(completion: @escaping @Sendable (Swift.Result<[MacLibrary.ScheduledNotification], MacLibrary.NotificationDomainError>) -> Swift.Void)
+  func getDelivered(completion: @escaping @Sendable (Swift.Result<[MacLibrary.ActiveNotification], MacLibrary.NotificationDomainError>) -> Swift.Void)
+  func setCategories(_ categories: [MacLibrary.NotificationCategory])
+  func setBadgeCount(_ count: Swift.Int, completion: @escaping @Sendable (Swift.Result<Swift.Void, MacLibrary.NotificationDomainError>) -> Swift.Void)
+}
+@_hasMissingDesignatedInitializers final public class NotificationBadgeUseCases : Swift.Sendable {
+  @available(*, deprecated, message: "Use MacNotificationManager.")
+  convenience public init(repository: any MacLibrary.NotificationRepository)
+  final public func setBadgeCount(_ count: Swift.Int, completion: @escaping @Sendable (Swift.Result<Swift.Void, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  @objc deinit
+}
+@_hasMissingDesignatedInitializers final public class NotificationCategoryUseCases : Swift.Sendable {
+  @available(*, deprecated, message: "Use MacNotificationManager.")
+  convenience public init(repository: any MacLibrary.NotificationRepository)
+  final public func registerCategory(_ category: MacLibrary.NotificationCategory, completion: @escaping @Sendable (Swift.Result<Swift.Void, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func removeCategory(identifier: Swift.String, completion: @escaping @Sendable (Swift.Result<Swift.Void, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  @objc deinit
+}
+@_hasMissingDesignatedInitializers final public class NotificationDispatchUseCases : Swift.Sendable {
+  @available(*, deprecated, message: "Use MacNotificationManager.")
+  convenience public init(repository: any MacLibrary.NotificationRepository)
+  final public func show(content: MacLibrary.NotificationContent, trigger: MacLibrary.NotificationTrigger, completion: @escaping @Sendable (Swift.Result<Swift.Void, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func update(identifier: Swift.String, content: MacLibrary.NotificationContent, trigger: MacLibrary.NotificationTrigger, completion: @escaping @Sendable (Swift.Result<Swift.Void, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  @objc deinit
+}
+@_hasMissingDesignatedInitializers final public class NotificationQueryUseCases : Swift.Sendable {
+  @available(*, deprecated, message: "Use MacNotificationManager.")
+  convenience public init(repository: any MacLibrary.NotificationRepository)
+  final public func getDelivered(completion: @escaping @Sendable (Swift.Result<[MacLibrary.ActiveNotification], MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func removeDelivered(identifier: Swift.String)
+  final public func removeAllDelivered()
+  @objc deinit
+}
+@_hasMissingDesignatedInitializers final public class NotificationScheduleUseCases : Swift.Sendable {
+  @available(*, deprecated, message: "Use MacNotificationManager.")
+  convenience public init(repository: any MacLibrary.NotificationRepository)
+  final public func schedule(content: MacLibrary.NotificationContent, trigger: MacLibrary.NotificationTrigger, completion: @escaping @Sendable (Swift.Result<Swift.Void, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func cancelScheduled(identifier: Swift.String)
+  final public func cancelAllScheduled()
+  final public func getScheduled(completion: @escaping @Sendable (Swift.Result<[MacLibrary.ScheduledNotification], MacLibrary.NotificationDomainError>) -> Swift.Void)
+  @objc deinit
+}
+@_hasMissingDesignatedInitializers final public class NotificationRepositoryImpl : MacLibrary.NotificationRepository {
+  public init()
+  @available(*, deprecated, message: "The center is not used; call init().")
+  convenience public init(center: UserNotifications.UNUserNotificationCenter)
+  final public func requestAuthorization(options: UserNotifications.UNAuthorizationOptions, completion: @escaping @Sendable (Swift.Result<Swift.Bool, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func getAuthorizationStatus(completion: @escaping @Sendable (Swift.Result<MacLibrary.NotificationAuthorizationStatus, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func add(content: MacLibrary.NotificationContent, trigger: MacLibrary.NotificationTrigger, completion: @escaping @Sendable (Swift.Result<Swift.Void, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func removePending(identifiers: [Swift.String])
+  final public func removeAllPending()
+  final public func removeDelivered(identifiers: [Swift.String])
+  final public func removeAllDelivered()
+  final public func getScheduled(completion: @escaping @Sendable (Swift.Result<[MacLibrary.ScheduledNotification], MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func getDelivered(completion: @escaping @Sendable (Swift.Result<[MacLibrary.ActiveNotification], MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func setCategories(_ categories: [MacLibrary.NotificationCategory])
+  final public func setBadgeCount(_ count: Swift.Int, completion: @escaping @Sendable (Swift.Result<Swift.Void, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  @objc deinit
+}
+public enum NotificationDomainError : Swift.Error {
+  case unsupportedOS(minimum: Swift.String)
+  case permissionDenied
+  case permissionRequestFailed(underlying: MacLibrary.FailureDetail)
+  case delegateNotInstalled
+  case unavailableInProcess
+  case notForeground
+  case invalidContent(reason: Swift.String)
+  case invalidTrigger(reason: Swift.String)
+  case invalidCategory(reason: Swift.String)
+  case invalidUserInfo
+  case addFailed(underlying: MacLibrary.FailureDetail)
+  case setBadgeFailed(underlying: MacLibrary.FailureDetail)
+  case openSettingsFailed(underlying: MacLibrary.FailureDetail)
+  public var errorCode: Swift.Int {
+    get
+  }
+  public var isCategoryNotReadBack: Swift.Bool {
+    get
+  }
+  public var errorMessage: Swift.String {
+    get
+  }
+}
+public struct ActiveNotification : Swift.Sendable {
+  public let identifier: Swift.String
+  public let title: Swift.String
+  public let body: Swift.String?
+  public let date: Foundation.Date
+  public init(identifier: Swift.String, title: Swift.String, body: Swift.String?, date: Foundation.Date)
+}
+public enum NotificationAuthorizationStatus : Swift.Sendable {
+  case notDetermined
+  case denied
+  case authorized
+  case provisional
+  case unsupported
+  public static func == (a: MacLibrary.NotificationAuthorizationStatus, b: MacLibrary.NotificationAuthorizationStatus) -> Swift.Bool
+  public func hash(into hasher: inout Swift.Hasher)
+  public var hashValue: Swift.Int {
+    get
+  }
+}
+public struct NotificationAction : Swift.Sendable {
+  public let id: Swift.String
+  public let title: Swift.String
+  public let isForeground: Swift.Bool
+  public let isTextInput: Swift.Bool
+  public let textInputPlaceholder: Swift.String?
+  public init(id: Swift.String, title: Swift.String, isForeground: Swift.Bool = false, isTextInput: Swift.Bool = false, textInputPlaceholder: Swift.String? = nil)
+}
+public struct NotificationCategory : Swift.Sendable {
+  public let id: Swift.String
+  public let actions: [MacLibrary.NotificationAction]
+  public init(id: Swift.String, actions: [MacLibrary.NotificationAction])
+}
+public struct NotificationContent : Swift.Sendable {
+  public let id: Swift.String
+  public let title: Swift.String
+  public let body: Swift.String?
+  public let subtitle: Swift.String?
+  public let categoryIdentifier: Swift.String?
+  public let userInfo: [Swift.String : Swift.String]?
+  public let badge: Swift.Int?
+  public init(id: Swift.String, title: Swift.String, body: Swift.String? = nil, subtitle: Swift.String? = nil, categoryIdentifier: Swift.String? = nil, userInfo: [Swift.String : Swift.String]? = nil, badge: Swift.Int? = nil)
+}
+public enum NotificationEvent : Swift.Sendable {
+  case response(MacLibrary.NotificationResponseEvent)
+  case openSettings(notificationIdentifier: Swift.String?)
+}
+public struct NotificationResponseEvent : Swift.Sendable, Swift.Equatable {
+  public let notificationIdentifier: Swift.String
+  public let actionIdentifier: Swift.String
+  public let userText: Swift.String?
+  public let userInfo: [Swift.String : Swift.String]
+  public let isLaunchResponse: Swift.Bool
+  public static func == (a: MacLibrary.NotificationResponseEvent, b: MacLibrary.NotificationResponseEvent) -> Swift.Bool
+}
+public enum NotificationInstallResult : Swift.Sendable {
+  case installed
+  case alreadyInstalled
+  case reinstalled
+  case unavailable
+  public static func == (a: MacLibrary.NotificationInstallResult, b: MacLibrary.NotificationInstallResult) -> Swift.Bool
+  public func hash(into hasher: inout Swift.Hasher)
+  public var hashValue: Swift.Int {
+    get
+  }
+}
+public enum NotificationTrigger : Swift.Sendable {
+  case immediate
+  case timeInterval(seconds: Foundation.TimeInterval, repeats: Swift.Bool)
+  case calendar(dateComponents: Foundation.DateComponents, repeats: Swift.Bool)
+}
+extension MacLibrary.NotificationTrigger {
+  public var isValid: Swift.Bool {
+    get
+  }
+}
+public struct ScheduledNotification : Swift.Sendable {
+  public let identifier: Swift.String
+  public let title: Swift.String
+  public let body: Swift.String?
+  public let trigger: MacLibrary.NotificationTrigger?
+  public init(identifier: Swift.String, title: Swift.String, body: Swift.String?, trigger: MacLibrary.NotificationTrigger?)
+}
+public struct NotificationEventRegistration : Swift.Sendable, Swift.Hashable {
+  public static func == (a: MacLibrary.NotificationEventRegistration, b: MacLibrary.NotificationEventRegistration) -> Swift.Bool
+  public func hash(into hasher: inout Swift.Hasher)
+  public var hashValue: Swift.Int {
+    get
+  }
+}
+@_hasMissingDesignatedInitializers @_Concurrency.MainActor final public class NotificationEventHub {
+  @_Concurrency.MainActor final public func add(_ handler: @escaping @_Concurrency.MainActor @Sendable (MacLibrary.NotificationEvent) -> Swift.Void) throws(MacLibrary.NotificationDomainError) -> MacLibrary.NotificationEventRegistration
+  @_Concurrency.MainActor final public func remove(_ registration: MacLibrary.NotificationEventRegistration)
+  @objc deinit
+}
+@_hasMissingDesignatedInitializers @available(*, deprecated, message: "Use MacNotificationManager.")
+final public class NotificationPermissionHelper : Swift.Sendable {
+  public init(repository: any MacLibrary.NotificationRepository)
+  final public func requestPermission(options: UserNotifications.UNAuthorizationOptions = [.alert, .sound, .badge], completion: @escaping @_Concurrency.MainActor @Sendable (Swift.Result<Swift.Bool, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func getAuthorizationStatus(completion: @escaping @_Concurrency.MainActor @Sendable (Swift.Result<MacLibrary.NotificationAuthorizationStatus, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func openNotificationSettings(completion: @escaping @_Concurrency.MainActor @Sendable (Swift.Result<Swift.Void, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  @objc deinit
+}
+@objc @_inheritsConvenienceInitializers @_hasMissingDesignatedInitializers final public class MacNotificationManager : ObjectiveC.NSObject, Swift.Sendable {
+  public static let shared: MacLibrary.MacNotificationManager
+  @available(*, deprecated, message: "Use events.add(_:) (NotificationEvent.response).")
+  final public var onActionReceived: (@_Concurrency.MainActor @Sendable (Swift.String, Swift.String, Swift.String) -> Swift.Void)? {
+    get
+    set
+  }
+  @available(*, deprecated, message: "Use events.add(_:) (NotificationEvent.response with userText).")
+  final public var onTextInputActionReceived: (@_Concurrency.MainActor @Sendable (Swift.String, Swift.String, Swift.String, Swift.String) -> Swift.Void)? {
+    get
+    set
+  }
+  @available(*, deprecated, message: "Call installDelegate() on the main actor.")
+  final public func setup()
+  @_Concurrency.MainActor final public func installDelegate() -> MacLibrary.NotificationInstallResult
+  nonisolated public static var isDelegateInstalled: Swift.Bool {
+    get
+  }
+  @_Concurrency.MainActor final public var events: MacLibrary.NotificationEventHub {
+    get
+  }
+  @_Concurrency.MainActor final public func launchResponse() throws(MacLibrary.NotificationDomainError) -> MacLibrary.NotificationResponseEvent?
+  final public func requestPermission(options: UserNotifications.UNAuthorizationOptions = [.alert, .sound, .badge], completion: @escaping @_Concurrency.MainActor @Sendable (Swift.Result<Swift.Bool, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func requestPermission(options: UserNotifications.UNAuthorizationOptions, presenter: MacLibrary.PresenterSelection, completion: @escaping @_Concurrency.MainActor @Sendable (Swift.Result<Swift.Bool, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func requestPermission(options: UserNotifications.UNAuthorizationOptions, presenter: MacLibrary.PresenterSelection) async throws(MacLibrary.NotificationDomainError) -> Swift.Bool
+  final public func getAuthorizationStatus(completion: @escaping @_Concurrency.MainActor @Sendable (Swift.Result<MacLibrary.NotificationAuthorizationStatus, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func getAuthorizationStatus() async throws(MacLibrary.NotificationDomainError) -> MacLibrary.NotificationAuthorizationStatus
+  final public func hasPermission(completion: @escaping @_Concurrency.MainActor @Sendable (Swift.Result<Swift.Bool, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func hasPermission() async throws(MacLibrary.NotificationDomainError) -> Swift.Bool
+  final public func openNotificationSettings(completion: @escaping @_Concurrency.MainActor @Sendable (Swift.Result<Swift.Void, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func show(content: MacLibrary.NotificationContent, trigger: MacLibrary.NotificationTrigger = .immediate, completion: @escaping @_Concurrency.MainActor @Sendable (Swift.Result<Swift.Void, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func show(content: MacLibrary.NotificationContent, trigger: MacLibrary.NotificationTrigger = .immediate) async throws(MacLibrary.NotificationDomainError)
+  final public func update(identifier: Swift.String, content: MacLibrary.NotificationContent, trigger: MacLibrary.NotificationTrigger = .immediate, completion: @escaping @_Concurrency.MainActor @Sendable (Swift.Result<Swift.Void, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func update(identifier: Swift.String, content: MacLibrary.NotificationContent, trigger: MacLibrary.NotificationTrigger = .immediate) async throws(MacLibrary.NotificationDomainError)
+  final public func schedule(content: MacLibrary.NotificationContent, trigger: MacLibrary.NotificationTrigger, completion: @escaping @_Concurrency.MainActor @Sendable (Swift.Result<Swift.Void, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func schedule(content: MacLibrary.NotificationContent, trigger: MacLibrary.NotificationTrigger) async throws(MacLibrary.NotificationDomainError)
+  final public func cancelScheduled(identifier: Swift.String)
+  final public func cancelAllScheduled()
+  @_disfavoredOverload final public func cancelScheduled(identifier: Swift.String, completion: @escaping @_Concurrency.MainActor @Sendable (Swift.Result<Swift.Void, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  @_disfavoredOverload final public func cancelAllScheduled(completion: @escaping @_Concurrency.MainActor @Sendable (Swift.Result<Swift.Void, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func getScheduled(completion: @escaping @_Concurrency.MainActor @Sendable (Swift.Result<[MacLibrary.ScheduledNotification], MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func getScheduled() async throws(MacLibrary.NotificationDomainError) -> [MacLibrary.ScheduledNotification]
+  final public func getDelivered(completion: @escaping @_Concurrency.MainActor @Sendable (Swift.Result<[MacLibrary.ActiveNotification], MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func getDelivered() async throws(MacLibrary.NotificationDomainError) -> [MacLibrary.ActiveNotification]
+  final public func removeDelivered(identifier: Swift.String)
+  final public func removeAllDelivered()
+  @_disfavoredOverload final public func removeDelivered(identifier: Swift.String, completion: @escaping @_Concurrency.MainActor @Sendable (Swift.Result<Swift.Void, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  @_disfavoredOverload final public func removeAllDelivered(completion: @escaping @_Concurrency.MainActor @Sendable (Swift.Result<Swift.Void, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func registerCategory(_ category: MacLibrary.NotificationCategory, completion: @escaping @_Concurrency.MainActor @Sendable (Swift.Result<Swift.Void, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func registerCategory(_ category: MacLibrary.NotificationCategory) async throws(MacLibrary.NotificationDomainError)
+  final public func removeCategory(identifier: Swift.String, completion: @escaping @_Concurrency.MainActor @Sendable (Swift.Result<Swift.Void, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func removeCategory(identifier: Swift.String) async throws(MacLibrary.NotificationDomainError)
+  @available(*, deprecated, message: "Use events.add(_:) (NotificationEvent.response).")
+  final public func setActionReceivedHandler(_ handler: @escaping @_Concurrency.MainActor @Sendable (Swift.String, Swift.String, Swift.String) -> Swift.Void)
+  @available(*, deprecated, message: "Use events.add(_:) (NotificationEvent.response with userText).")
+  final public func setTextInputActionReceivedHandler(_ handler: @escaping @_Concurrency.MainActor @Sendable (Swift.String, Swift.String, Swift.String, Swift.String) -> Swift.Void)
+  final public func setBadgeCount(_ count: Swift.Int, completion: @escaping @_Concurrency.MainActor @Sendable (Swift.Result<Swift.Void, MacLibrary.NotificationDomainError>) -> Swift.Void)
+  final public func setBadgeCount(_ count: Swift.Int) async throws(MacLibrary.NotificationDomainError)
+  @objc deinit
+}
+public protocol ShareRepository : Swift.Sendable {
+  func presentPicker(content: MacLibrary.ShareContent) async throws -> MacLibrary.ShareResult
+  func performService(content: MacLibrary.ShareContent, serviceName: Swift.String) async throws -> MacLibrary.ShareResult
+  func canPerformService(content: MacLibrary.ShareContent, serviceName: Swift.String) async throws -> Swift.Bool
+}
+public struct SharePickerUseCase : Swift.Sendable {
+  public init(repository: any MacLibrary.ShareRepository)
+  public func execute(content: MacLibrary.ShareContent) async throws -> MacLibrary.ShareResult
+}
+public struct ShareServiceUseCase : Swift.Sendable {
+  public init(repository: any MacLibrary.ShareRepository)
+  public func execute(content: MacLibrary.ShareContent, serviceName: Swift.String) async throws -> MacLibrary.ShareResult
+}
+public struct ShareServiceQueryUseCase : Swift.Sendable {
+  public init(repository: any MacLibrary.ShareRepository)
+  public func canPerform(content: MacLibrary.ShareContent, serviceName: Swift.String) async throws -> Swift.Bool
+}
+public enum ShareError : Swift.Error {
+  case noValidItems
+  case invalidURL(Swift.String)
+  case imageLoadFailed(path: Swift.String)
+  case fileNotFound(path: Swift.String)
+  case noAnchorView
+  case serviceUnavailable(name: Swift.String)
+  case alreadyInProgress
+  case presentationFailed(MacLibrary.FailureDetail)
+  case invalidItem
+  case notForeground
+  case noPresenter
+  public var errorCode: Swift.Int {
+    get
+  }
+  public var errorMessage: Swift.String {
+    get
+  }
+}
+extension MacLibrary.ShareError : Foundation.LocalizedError {
+  public var errorDescription: Swift.String? {
+    get
+  }
+}
+public struct ShareContent : Swift.Sendable {
+  public let items: [MacLibrary.ShareItem]
+  public let recipients: [Swift.String]
+  public let subject: Swift.String?
+  public let excludedServiceTitles: [Swift.String]
+  public init(items: [MacLibrary.ShareItem], recipients: [Swift.String] = [], subject: Swift.String? = nil, excludedServiceTitles: [Swift.String] = [])
+}
+public enum ShareItem : Swift.Sendable {
+  case text(Swift.String)
+  case url(Swift.String)
+  case imageFile(path: Swift.String)
+  case file(path: Swift.String)
+}
+public struct ShareResult : Swift.Sendable {
+  public let completed: Swift.Bool
+  public let serviceName: Swift.String?
+  public init(completed: Swift.Bool, serviceName: Swift.String?)
+}
+public enum ShareAnchor : Swift.Sendable {
+  case presenter
+  case view(@_Concurrency.MainActor @Sendable () -> AppKit.NSView?, rect: CoreFoundation.CGRect?)
+}
+@objc @_inheritsConvenienceInitializers @_hasMissingDesignatedInitializers final public class MacShareManager : ObjectiveC.NSObject, Swift.Sendable {
+  public static let shared: MacLibrary.MacShareManager
+  final public func share(content: MacLibrary.ShareContent, presenter: MacLibrary.PresenterSelection = .keyOrMainWindow, anchor: MacLibrary.ShareAnchor = .presenter, completion: @escaping @_Concurrency.MainActor @Sendable (Swift.Result<MacLibrary.ShareResult, MacLibrary.ShareError>) -> Swift.Void)
+  final public func share(content: MacLibrary.ShareContent, presenter: MacLibrary.PresenterSelection = .keyOrMainWindow, anchor: MacLibrary.ShareAnchor = .presenter) async throws(MacLibrary.ShareError) -> MacLibrary.ShareResult
+  final public func shareViaService(content: MacLibrary.ShareContent, serviceName: Swift.String, presenter: MacLibrary.PresenterSelection, completion: @escaping @_Concurrency.MainActor @Sendable (Swift.Result<MacLibrary.ShareResult, MacLibrary.ShareError>) -> Swift.Void)
+  final public func shareViaService(content: MacLibrary.ShareContent, serviceName: Swift.String, presenter: MacLibrary.PresenterSelection) async throws(MacLibrary.ShareError) -> MacLibrary.ShareResult
+  final public func share(content: MacLibrary.ShareContent, completion: (@_Concurrency.MainActor @Sendable (Swift.Bool, Swift.Bool, Swift.String?, Swift.String?) -> Swift.Void)? = nil)
+  @available(*, deprecated, message: "Use shareViaService(content:serviceName:presenter:completion:).")
+  final public func share(content: MacLibrary.ShareContent, serviceName: Swift.String, completion: (@_Concurrency.MainActor @Sendable (Swift.Bool, Swift.Bool, Swift.String?, Swift.String?) -> Swift.Void)? = nil)
+  @discardableResult
+  final public func share(content: MacLibrary.ShareContent) async throws -> MacLibrary.ShareResult
+  @available(*, deprecated, message: "Use shareViaService(content:serviceName:presenter:) or its completion form.")
+  @discardableResult
+  final public func shareViaService(content: MacLibrary.ShareContent, serviceName: Swift.String) async throws -> MacLibrary.ShareResult
+  final public func canPerform(content: MacLibrary.ShareContent, serviceName: Swift.String) async throws -> Swift.Bool
+  @objc deinit
+}
+extension MacLibrary.AppendContentUseCase : Swift.Sendable {}
+extension MacLibrary.CheckForegroundChangeUseCase : Swift.Sendable {}
+extension MacLibrary.ClearClipboardUseCase : Swift.Sendable {}
+extension MacLibrary.ClipboardChangeTracker : Swift.Sendable {}
+extension MacLibrary.ClipboardContentValidator : Swift.Sendable {}
+extension MacLibrary.ClipboardUseCases : Swift.Sendable {}
+extension MacLibrary.CopyContentUseCase : Swift.Sendable {}
+extension MacLibrary.CreatePasteboardUseCase : Swift.Sendable {}
+extension MacLibrary.DetectMetadataUseCase : Swift.Sendable {}
+extension MacLibrary.DetectPatternsUseCase : Swift.Sendable {}
+extension MacLibrary.DetectValuesUseCase : Swift.Sendable {}
+extension MacLibrary.GetAccessBehaviorUseCase : Swift.Sendable {}
+extension MacLibrary.GetChangeCountUseCase : Swift.Sendable {}
+extension MacLibrary.GetSnapshotUseCase : Swift.Sendable {}
+extension MacLibrary.ReadContentUseCase : Swift.Sendable {}
+extension MacLibrary.ReadDataUseCase : Swift.Sendable {}
+extension MacLibrary.RemovePasteboardUseCase : Swift.Sendable {}
+extension MacLibrary.ClipboardDetectionPattern : Swift.Hashable {}
+extension MacLibrary.ClipboardDetectionPattern : Swift.RawRepresentable {}
+extension MacLibrary.ClipboardMetadataType : Swift.Hashable {}
+extension MacLibrary.ClipboardMetadataType : Swift.RawRepresentable {}
+extension MacLibrary.ClipboardAccessBehavior : Swift.Hashable {}
+extension MacLibrary.ClipboardAccessBehavior : Swift.RawRepresentable {}
+extension MacLibrary.MacClipboardManager : Swift.Sendable {}
+extension MacLibrary.ClipboardChangeHub : Swift.Sendable {}
+extension MacLibrary.DialogStyle : Swift.Equatable {}
+extension MacLibrary.DialogStyle : Swift.Hashable {}
+extension MacLibrary.IconConfiguration.IconType : Swift.Equatable {}
+extension MacLibrary.IconConfiguration.IconType : Swift.Hashable {}
+extension MacLibrary.IconConfiguration.IconType : Swift.RawRepresentable {}
+extension MacLibrary.IconConfiguration.RenderingMode : Swift.Equatable {}
+extension MacLibrary.IconConfiguration.RenderingMode : Swift.Hashable {}
+extension MacLibrary.IconConfiguration.RenderingMode : Swift.RawRepresentable {}
+extension MacLibrary.IconConfiguration.Weight : Swift.Equatable {}
+extension MacLibrary.IconConfiguration.Weight : Swift.Hashable {}
+extension MacLibrary.IconConfiguration.Weight : Swift.RawRepresentable {}
+extension MacLibrary.IconConfiguration.Scale : Swift.Equatable {}
+extension MacLibrary.IconConfiguration.Scale : Swift.Hashable {}
+extension MacLibrary.IconConfiguration.Scale : Swift.RawRepresentable {}
+extension MacLibrary.NotificationAuthorizationStatus : Swift.Equatable {}
+extension MacLibrary.NotificationAuthorizationStatus : Swift.Hashable {}
+extension MacLibrary.NotificationInstallResult : Swift.Equatable {}
+extension MacLibrary.NotificationInstallResult : Swift.Hashable {}
+extension MacLibrary.NotificationEventHub : Swift.Sendable {}

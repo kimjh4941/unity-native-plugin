@@ -7,13 +7,13 @@ using UnityEngine;
 using JonghyunKim.NativeToolkit.Editor.macOS;
 
 /// <summary>
-/// Utility to apply macOS XCFramework copy and Xcode project linking
-/// to an exported Xcode project, mirroring the post-build macOS steps.
+/// Utility to apply the macOS export setup to an exported Xcode project, mirroring the post-build step.
 /// </summary>
 /// <remarks>
-/// It runs the same step as <c>PostBuildProcessor</c> (<see cref="MacXcodeProjectFrameworks"/>): the
-/// XCFrameworks pinned by Plugins/macOS/VERSION.txt, in the form the last build left there, copied,
-/// linked and embedded.
+/// It runs everything <see cref="MacXcodeProjectSetup"/> does after a build (artifact/topics/macos-c-abi-2,
+/// 3-S design v3, 1.2, C-3): the XCFrameworks pinned by Plugins/macOS/VERSION.txt copied, linked and
+/// embedded, the notification installer in Main.cpp, and for IL2CPP the C ABI in GameAssembly. A project
+/// that still references native-toolkit 1.x is refused.
 /// </remarks>
 public static class MacFrameworkPatcher
 {
@@ -35,18 +35,17 @@ public static class MacFrameworkPatcher
 
         try
         {
-            Debug.Log("[NativeToolkit][macOS] Applying XCFramework & PBXProject edits...");
+            Debug.Log("[NativeToolkit][macOS] Applying the export setup...");
 
-            IReadOnlyList<string> names = MacXcodeProjectFrameworks.Apply(pathToBuiltProject);
+            MacXcodeProjectSetup.Apply(pathToBuiltProject);
 
-            Debug.Log($"[NativeToolkit][macOS] Added {string.Join(", ", names)} to Xcode project.");
-            Debug.Log("[NativeToolkit][macOS] XCFramework added successfully.");
-            EditorUtility.DisplayDialog("NativeToolkit (macOS)", "XCFramework was added successfully.", "OK");
+            Debug.Log("[NativeToolkit][macOS] The export setup was applied.");
+            EditorUtility.DisplayDialog("NativeToolkit (macOS)", "The Xcode project was set up for Native Toolkit.", "OK");
         }
         catch (Exception ex)
         {
-            Debug.LogError("[NativeToolkit][macOS] Failed to apply XCFramework & PBX edits:\n" + ex);
-            EditorUtility.DisplayDialog("NativeToolkit (macOS) - Error", "Failed to add XCFramework:\n" + ex.Message, "OK");
+            Debug.LogError("[NativeToolkit][macOS] Failed to set up the Xcode project:\n" + ex);
+            EditorUtility.DisplayDialog("NativeToolkit (macOS) - Error", "Failed to set up the Xcode project:\n" + ex.Message, "OK");
         }
     }
 }

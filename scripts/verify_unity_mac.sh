@@ -52,7 +52,11 @@ PROFILE_NAME="macOS Profile"
 BUNDLE="com.jonghyunkim.nativetoolkit.mactest"
 PRODUCT="NtkMacTest"
 APP_NAME="NtkMacTest"
-DEFAULT_STEPS="1:ping,1:dialog-alert-nogc,1:dialog-alert-drop,1:dialog-panel-cancel,1:share-picker-escape,1:permission-before-allow,1:cold-arm,2:cold-landed,2:dialog-alert-nogc"
+# Stage 3-S (3-S design v3, 1.7): the C ABI version and installer, each feature's "unavailable" results, and the
+# 3-R items that are C# checks only (MC-48 last: it destroys the Clipboard Manager for the rest of the process).
+# The stage 2 set (dialog-alert-*, share-picker-escape, permission-before-allow, the cold start) comes back as each
+# feature moves in stage 3.
+DEFAULT_STEPS="1:ping,1:cabi-version,1:cabi-install,1:dialog-unavailable,1:share-unavailable,1:clipboard-unavailable,1:notification-unavailable,1:md-20,1:md-21,1:md-21b,1:md-22,1:md-25,1:ms-20,1:ms-21,1:ms-22,1:ms-26,1:mc-13,1:mc-41,1:mc-46,1:mc-47,1:mc-48"
 NC_GROUP_PREFS="Library/Group Containers/group.com.apple.usernoted/Library/Preferences/group.com.apple.usernoted.plist"
 PLUGINS="Packages/com.jonghyunkim.nativetoolkit/Plugins/macOS"
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
@@ -459,11 +463,36 @@ i = t.find("native-toolkit: notification install (begin)")
 m = t.find("return PlayerMain(argc, argv);")
 sys.exit(0 if 0 <= g < m and (i < 0 or g < i) else 1)
 PY
-# The package's build steps embed the native toolkit (1.x: UnityMacPlugin.framework). An export right after another
-# build target's compile once skipped them silently (2026-12-02): every native call then failed in the VM.
-[ -d "$APP/Contents/Frameworks/UnityMacPlugin.framework" ] \
-  || fail "the .app has no UnityMacPlugin.framework (the package's build steps did not run; export again)"
-echo "  bundle id, build token, VM guard, UnityMacPlugin.framework: ok"
+# The export hook embeds native-toolkit 2.0.0 (3-S design v3, 1.7 and R-6). An export right after another build
+# target's compile once skipped the build steps silently (2026-12-02), so the .app is checked, not the log.
+for fw in MacLibrary MacLibraryCApi; do
+  f="$APP/Contents/Frameworks/$fw.framework"
+  [ -d "$f" ] || fail "the .app has no $fw.framework (the export hook did not run; export again)"
+  [ -L "$f/$fw" ] && [ -L "$f/Versions/Current" ] && [ -L "$f/Resources" ] \
+    || fail "$fw.framework in the .app lost its symbolic links"
+done
+[ ! -e "$APP/Contents/Frameworks/UnityMacPlugin.framework" ] || fail "the .app still has 1.x's UnityMacPlugin.framework"
+SKIP_INSTALL=0
+[[ "$PROFILE_NAME" == *SkipInstall* ]] && SKIP_INSTALL=1
+python3 -I - "$EXPORT/$PRODUCT/Main.cpp" "$SKIP_INSTALL" <<'PY' || fail "Main.cpp's install block is not as the profile asks"
+import sys
+t = open(sys.argv[1], encoding="utf-8").read()
+blocks = t.count("native-toolkit: notification install (begin)")
+calls = t.count("(void)ntk_notification_install();")
+want = 0 if sys.argv[2] == "1" else 1
+print(f"  Main.cpp install blocks: {blocks} (want {want})")
+sys.exit(0 if blocks == want and calls == want else 1)
+PY
+if [ "$BACKEND" = il2cpp ]; then
+  ga="$APP/Contents/Frameworks/GameAssembly.dylib"
+  [ -f "$ga" ] || fail "no GameAssembly.dylib"
+  rpaths="$(otool -l "$ga" | awk '/LC_RPATH/{f=1} f&&/ path /{print $2; f=0}' | tr '\n' ' ')"
+  echo "  GameAssembly.dylib: archs=$(lipo -archs "$ga") rpaths=$rpaths"
+  otool -L "$ga" | grep -q '@rpath/MacLibraryCApi.framework' || fail "GameAssembly.dylib does not link MacLibraryCApi"
+  # Recorded, not checked: native-toolkit's G-7 found GameAssembly resolves @rpath through the app's own run
+  # paths without an LC_RPATH of its own; the launch in the VM is what proves it (3-S design v3, R-6, R2-4/5).
+fi
+echo "  bundle id, build token, VM guard, MacLibrary and MacLibraryCApi (with their links), Main.cpp: ok"
 if [ "$BUILD_ONLY" = 1 ]; then
   echo "[out] Build/verify_unity_mac/$STAMP-$WHERE/ (--build-only: no VM was touched)"
   exit 0

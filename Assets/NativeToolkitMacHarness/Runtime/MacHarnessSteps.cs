@@ -82,6 +82,9 @@ namespace JonghyunKim.NativeToolkit.MacHarness
         static partial void AddClipboardRecordSteps(Dictionary<string, (Step Run, bool NeedsHelper)> steps);
         static partial void AddNotificationRecordSteps(Dictionary<string, (Step Run, bool NeedsHelper)> steps);
 
+        // Stage 3-S: the switch to native-toolkit 2.0.0 (MacHarnessSteps.CApi.cs, with NTK_MAC_CABI_SWITCHED).
+        static partial void AddCApiSteps(Dictionary<string, (Step Run, bool NeedsHelper)> steps);
+
         private static Dictionary<string, (Step Run, bool NeedsHelper)> BuildSteps()
         {
             var steps = BaseSteps();
@@ -89,6 +92,7 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             AddShareRecordSteps(steps);
             AddClipboardRecordSteps(steps);
             AddNotificationRecordSteps(steps);
+            AddCApiSteps(steps);
             return steps;
         }
 

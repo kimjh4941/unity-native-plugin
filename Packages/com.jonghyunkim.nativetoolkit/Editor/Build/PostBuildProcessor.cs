@@ -5,14 +5,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Diagnostics;
 using UnityEditor.Build;
-#if UNITY_EDITOR_OSX
-using JonghyunKim.NativeToolkit.Editor.macOS;
-#endif
 
 /// <summary>
 /// Post-build processor that handles platform-specific setup after Unity builds complete.
-/// For macOS builds, copies the XCFrameworks pinned by Plugins/macOS/VERSION.txt into the exported
-/// Xcode project and links and embeds them (Editor/macOS/MacXcodeProjectFrameworks.cs).
+/// macOS builds need none here: Editor/macOS/MacXcodeProjectSetup.cs copies, links and embeds the
+/// XCFrameworks pinned by Plugins/macOS/VERSION.txt and adds the notification installer in every macOS
+/// build, outside the NATIVETOOLKIT_ENABLE_BUILD_STEPS assembly (artifact/topics/macos-c-abi-2, stage 3-S).
 /// iOS builds need none: Unity links the XCFrameworks in Plugins/iOS and embeds them through
 /// AddToEmbeddedBinaries in their .meta, and Editor/iOS/IosXcodeProjectSetup.cs checks that and adds
 /// the notification installer (artifact/topics/ios-c-abi-2, stage 3-S).
@@ -37,27 +35,6 @@ public static class PostBuildProcessor
     [PostProcessBuild]
     public static void OnPostProcessBuild(BuildTarget target, string pathToBuiltProject)
     {
-#if UNITY_EDITOR_OSX
-        if (target == BuildTarget.StandaloneOSX)
-        {
-            UnityEngine.Debug.Log("[Build][macOS] Post-build steps started.");
-
-            // Checked before anything is copied: in a build that is not exported as an Xcode project,
-            // pathToBuiltProject is the .app itself.
-            if (MacXcodeProjectFrameworks.FindPbxprojPath(pathToBuiltProject) == null)
-            {
-                UnityEngine.Debug.LogError("[Build][macOS] No Xcode project (.xcodeproj) in " + pathToBuiltProject);
-                return;
-            }
-
-            // Throws BuildFailedException when Plugins/macOS/VERSION.txt does not resolve, rather than
-            // returning with nothing embedded.
-            IReadOnlyList<string> names = MacXcodeProjectFrameworks.Apply(pathToBuiltProject);
-
-            UnityEngine.Debug.Log($"[Build][macOS] Added {string.Join(", ", names)} to Xcode project.");
-            UnityEngine.Debug.Log("[Build][macOS] Post-build steps completed.");
-        }
-#endif
     }
 
     /// <summary>

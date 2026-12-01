@@ -4,21 +4,19 @@
 namespace JonghyunKim.NativeToolkit.Runtime.macOS.Share
 {
     using System;
-    using System.Runtime.InteropServices;
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-    using AOT;
-#endif
     using JonghyunKim.NativeToolkit.Runtime.Common;
     using UnityEngine;
 
     /// <summary>
     /// Singleton manager for macOS native sharing service operations.
-    /// Wraps <c>UnityMacShareManager</c> (Swift) via P/Invoke through the C ABI bridge.
     /// The class itself compiles for <c>UNITY_STANDALONE_OSX || UNITY_EDITOR</c> so it can be
-    /// referenced and tested from the Editor regardless of build target; the native P/Invoke
-    /// declarations and callbacks are restricted to <c>UNITY_STANDALONE_OSX &amp;&amp; !UNITY_EDITOR</c>
-    /// (macOS Standalone builds only).
+    /// referenced and tested from the Editor regardless of build target.
     /// </summary>
+    /// <remarks>
+    /// Unavailable until stage 3 of the C ABI migration moves it to native-toolkit 2.0.0
+    /// (artifact/topics/macos-c-abi-2, 3-S design v3, 1.6): the 1.x bridge it called is gone, so every
+    /// call that passes the checks below fails the way the Editor always did.
+    /// </remarks>
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, sourceNamespace: "JonghyunKim.NativeToolkit.Runtime.Share")]
     public class MacShareManager : MonoBehaviour
     {
@@ -56,20 +54,6 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Share
         /// </summary>
         public event Action<MacShareResult>? ShareCompleted;
 
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void ShareCallback(bool isSuccess, bool completed, string? serviceName, string? errorMessage);
-
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void shareContent(string contentJson, ShareCallback callback);
-
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void shareViaService(string serviceName, string contentJson, ShareCallback callback);
-
-        // Persistent delegates: stored permanently to prevent GC collection of the native function pointers.
-        private static readonly ShareCallback s_shareDelegate = OnShareResult;
-        private static readonly ShareCallback s_shareViaServiceDelegate = OnShareViaServiceResult;
-#endif
 
         // Per-call user callbacks (stored between native call and result callback).
         // Note: last-registered callback wins when the same operation is called concurrently.
@@ -129,26 +113,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Share
                 return;
             }
 
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-            if (Application.platform != RuntimePlatform.OSXPlayer)
-            {
-                FireShareResult(MacShareResult.Failure(OperationShare, "macOS share is only available on a macOS Standalone player."));
-                return;
-            }
-
-            string json = MacShareJsonBuilder.BuildShareContentJson(payload);
-            try
-            {
-                shareContent(json, s_shareDelegate);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"[{LogTag}][{nameof(Share)}] {ex.Message}");
-                FireShareResult(MacShareResult.Failure(OperationShare, $"Internal error: {ex.Message}"));
-            }
-#else
             FireShareResult(MacShareResult.Failure(OperationShare, "macOS share is only available on a macOS Standalone player."));
-#endif
         }
 
         /// <summary>
@@ -179,47 +144,8 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Share
                 return;
             }
 
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-            if (Application.platform != RuntimePlatform.OSXPlayer)
-            {
-                FireShareViaServiceResult(MacShareResult.Failure(OperationShareViaService, "macOS share is only available on a macOS Standalone player."));
-                return;
-            }
-
-            string json = MacShareJsonBuilder.BuildShareContentJson(payload);
-            try
-            {
-                shareViaService(serviceName, json, s_shareViaServiceDelegate);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"[{LogTag}][{nameof(ShareViaService)}] {ex.Message}");
-                FireShareViaServiceResult(MacShareResult.Failure(OperationShareViaService, $"Internal error: {ex.Message}"));
-            }
-#else
             FireShareViaServiceResult(MacShareResult.Failure(OperationShareViaService, "macOS share is only available on a macOS Standalone player."));
-#endif
         }
-
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-        [MonoPInvokeCallback(typeof(ShareCallback))]
-        private static void OnShareResult(bool isSuccess, bool completed, string? serviceName, string? errorMessage)
-        {
-            var result = isSuccess
-                ? MacShareResult.Success(OperationShare, completed, serviceName)
-                : MacShareResult.Failure(OperationShare, errorMessage);
-            FireShareResult(result);
-        }
-
-        [MonoPInvokeCallback(typeof(ShareCallback))]
-        private static void OnShareViaServiceResult(bool isSuccess, bool completed, string? serviceName, string? errorMessage)
-        {
-            var result = isSuccess
-                ? MacShareResult.Success(OperationShareViaService, completed, serviceName)
-                : MacShareResult.Failure(OperationShareViaService, errorMessage);
-            FireShareViaServiceResult(result);
-        }
-#endif
 
         private static void FireShareResult(MacShareResult result)
         {

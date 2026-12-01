@@ -17,7 +17,7 @@ namespace JonghyunKim.NativeToolkit.Editor.macOS
     /// project, and links and embeds them in the main target.
     /// </summary>
     /// <remarks>
-    /// Shared by <c>PostBuildProcessor</c> (after a build, with NATIVETOOLKIT_ENABLE_BUILD_STEPS) and
+    /// Shared by <c>MacXcodeProjectSetup</c> (after every macOS build) and
     /// <c>MacFrameworkPatcher</c> (the Tools menu, on a project exported earlier). They used to pick the
     /// XCFramework each in their own way - the highest-sorting folder starting with
     /// <c>unity-mac-native-toolkit-</c>; the build step looked only for the <c>-debug</c> one in a

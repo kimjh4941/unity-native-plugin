@@ -7,9 +7,6 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
     using System.Collections.Generic;
     using System.Runtime.InteropServices;
     using System.Threading;
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-    using AOT;
-#endif
     using JonghyunKim.NativeToolkit.Runtime.Common;
     using UnityEngine;
 
@@ -42,9 +39,14 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
     /// </para>
     /// <para>
     /// The class compiles for <c>UNITY_STANDALONE_OSX || UNITY_EDITOR</c> so it can be referenced
-    /// and tested from the Editor regardless of build target; the native P/Invoke declarations and
-    /// callbacks are restricted to <c>UNITY_STANDALONE_OSX &amp;&amp; !UNITY_EDITOR</c> (macOS
-    /// Standalone player builds only).
+    /// and tested from the Editor regardless of build target.
+    /// </para>
+    /// <para>
+    /// Unavailable on a player until stage 3 of the C ABI migration moves it to native-toolkit 2.0.0
+    /// (artifact/topics/macos-c-abi-2, 3-S design v3, 1.6): the 1.x bridge declarations are gone, and a
+    /// call that passes the argument checks is rejected with
+    /// <see cref="MacClipboardErrorCodes.BridgeUnavailable"/>, as in the Editor. The guard chain and
+    /// the result plumbing below stay for the Editor tests and for stage 3.
     /// </para>
     /// <para>
     /// Intentional deviation from the "log every parameter" rule in csharp.md: clipboard content
@@ -217,9 +219,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
 
         // The C header declares isSuccess as Objective-C BOOL (1 byte: _Bool on arm64, signed char
         // on x86_64). C# marshals a bare bool as a 4-byte Win32 BOOL by default, so the width is
-        // pinned explicitly. The delegate type itself is declared outside the narrow guard so the
-        // Editor can compile the class; only the persistent instances and the [MonoPInvokeCallback]
-        // bodies are player-only.
+        // pinned explicitly. (The 1.x bridge's callback shapes; nothing calls them until stage 3.)
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate void ClipboardJsonCallback(
             [MarshalAs(UnmanagedType.I1)] bool isSuccess,
@@ -239,83 +239,6 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate void ClipboardChangeCallback(string? eventJson);
 
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void clipboardCopy(
-            string contentJson, string? optionsJson, string scopeJson, ClipboardJsonCallback callback);
-
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void clipboardAppend(
-            string contentJson, string ownershipJson, ClipboardJsonCallback callback);
-
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void clipboardRead(string scopeJson, ClipboardJsonCallback callback);
-
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void clipboardReadData(
-            string utType, string scopeJson, ClipboardJsonCallback callback);
-
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void clipboardClear(string scopeJson, ClipboardJsonCallback callback);
-
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void clipboardSnapshot(
-            string? matchingTypesJson, string scopeJson, ClipboardJsonCallback callback);
-
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void clipboardCreatePasteboard(
-            string requestJson, ClipboardJsonCallback callback);
-
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void clipboardRemovePasteboard(string scopeJson, ClipboardCallback callback);
-
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void clipboardDetectPatterns(
-            string patternsJson, string scopeJson, ClipboardJsonCallback callback);
-
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void clipboardDetectValues(
-            string patternsJson, string scopeJson, ClipboardJsonCallback callback);
-
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void clipboardDetectMetadata(string scopeJson, ClipboardJsonCallback callback);
-
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void clipboardAccessBehavior(string scopeJson, ClipboardJsonCallback callback);
-
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void clipboardCheckForegroundChange(
-            string scopeJson, ClipboardJsonCallback callback);
-
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void clipboardStartObserving(
-            string scopeJson, double intervalSeconds, ClipboardCallback callback,
-            ClipboardChangeCallback onChange);
-
-        // Nullable: teardown issues this with no completion callback of its own.
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void clipboardStopObserving(ClipboardCallback? callback);
-
-        // Held in static readonly fields so the GC cannot collect the delegates while the native
-        // side still holds their function pointers.
-        private static readonly ClipboardJsonCallback s_copyDelegate = OnCopyResult;
-        private static readonly ClipboardJsonCallback s_appendDelegate = OnAppendResult;
-        private static readonly ClipboardJsonCallback s_readDelegate = OnReadResult;
-        private static readonly ClipboardJsonCallback s_readDataDelegate = OnReadDataResult;
-        private static readonly ClipboardJsonCallback s_clearDelegate = OnClearResult;
-        private static readonly ClipboardJsonCallback s_snapshotDelegate = OnSnapshotResult;
-        private static readonly ClipboardJsonCallback s_createPasteboardDelegate = OnCreatePasteboardResult;
-        private static readonly ClipboardCallback s_removePasteboardDelegate = OnRemovePasteboardResult;
-        private static readonly ClipboardJsonCallback s_detectPatternsDelegate = OnDetectPatternsResult;
-        private static readonly ClipboardJsonCallback s_detectValuesDelegate = OnDetectValuesResult;
-        private static readonly ClipboardJsonCallback s_detectMetadataDelegate = OnDetectMetadataResult;
-        private static readonly ClipboardJsonCallback s_accessBehaviorDelegate = OnAccessBehaviorResult;
-        private static readonly ClipboardJsonCallback s_checkForegroundChangeDelegate =
-            OnCheckForegroundChangeResult;
-        private static readonly ClipboardCallback s_startObservingDelegate = OnStartObservingResult;
-        private static readonly ClipboardCallback s_stopObservingDelegate = OnStopObservingResult;
-        private static readonly ClipboardChangeCallback s_changeDelegate = OnClipboardChanged;
-#endif
 
         // ── Per-call callback slots ─────────────────────────────────────────────
         // One slot per operation. Single-flight caps the pending calls per operation at one, so a
@@ -411,12 +334,6 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             // The P/Invoke below compiles to nothing in the Editor, so the call itself is what
             // tests observe. Counts every issuance, teardown's own included (see the seam docs).
             TeardownStopIssueCountForTests++;
-#endif
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-            if (Application.platform == RuntimePlatform.OSXPlayer)
-            {
-                clipboardStopObserving(null);
-            }
 #endif
         }
 
@@ -559,11 +476,15 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
         internal static long? MaxRequestBytesOverrideForTests { get; set; }
 #endif
 
+        /// <summary>
+        /// Whether an operation may go on to the native layer. Never on a player until stage 3 of the C ABI
+        /// migration moves Clipboard to native-toolkit 2.0.0 (artifact/topics/macos-c-abi-2, 3-S design v3,
+        /// 1.6): the 1.x bridge is gone, so a player rejects every call that passes the argument checks with
+        /// <see cref="MacClipboardErrorCodes.BridgeUnavailable"/>, as the Editor always did.
+        /// </summary>
         private static bool IsBridgeAvailable()
         {
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-            return Application.platform == RuntimePlatform.OSXPlayer;
-#elif UNITY_EDITOR
+#if UNITY_EDITOR
             return BridgeAvailableOverrideForTests;
 #else
             return false;
@@ -1060,12 +981,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             InvokeNative(
                 op,
                 op,
-                nativeCall: () =>
-                {
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-                    clipboardCopy(contentJson, optionsJson, scopeJson, s_copyDelegate);
-#endif
-                },
+                nativeCall: () => { },
                 // Copy does not return MacClipboardOperationResult, so the default fallback would
                 // send the wrong result type to the wrong event and leak s_onCopy.
                 onNativeFailureResult: message => FireOwnershipResult(
@@ -1150,12 +1066,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             InvokeNative(
                 op,
                 op,
-                nativeCall: () =>
-                {
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-                    clipboardAppend(contentJson, ownershipJson, s_appendDelegate);
-#endif
-                },
+                nativeCall: () => { },
                 onNativeFailureResult: message => FireOwnershipResult(
                     MacClipboardOwnershipResult.Failure(op, MacClipboardErrorCodes.BridgeUnavailable, message),
                     op));
@@ -1224,12 +1135,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             InvokeNative(
                 op,
                 op,
-                nativeCall: () =>
-                {
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-                    clipboardRead(scopeJson, s_readDelegate);
-#endif
-                },
+                nativeCall: () => { },
                 onNativeFailureResult: message => FireReadResult(
                     MacClipboardReadResult.Failure(MacClipboardErrorCodes.BridgeUnavailable, message)));
         }
@@ -1300,12 +1206,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             InvokeNative(
                 op,
                 op,
-                nativeCall: () =>
-                {
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-                    clipboardReadData(utType, scopeJson, s_readDataDelegate);
-#endif
-                },
+                nativeCall: () => { },
                 onNativeFailureResult: message => FireReadDataResult(
                     MacClipboardReadDataResult.Failure(MacClipboardErrorCodes.BridgeUnavailable, message)));
         }
@@ -1360,12 +1261,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             InvokeNative(
                 op,
                 op,
-                nativeCall: () =>
-                {
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-                    clipboardClear(scopeJson, s_clearDelegate);
-#endif
-                },
+                nativeCall: () => { },
                 onNativeFailureResult: message => FireClearResult(
                     MacClipboardChangeCountResult.Failure(MacClipboardErrorCodes.BridgeUnavailable, message)));
         }
@@ -1439,12 +1335,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             InvokeNative(
                 op,
                 op,
-                nativeCall: () =>
-                {
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-                    clipboardSnapshot(matchingTypesJson, scopeJson, s_snapshotDelegate);
-#endif
-                },
+                nativeCall: () => { },
                 onNativeFailureResult: message => FireSnapshotResult(
                     MacClipboardSnapshotResult.Failure(MacClipboardErrorCodes.BridgeUnavailable, message)));
         }
@@ -1510,12 +1401,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             InvokeNative(
                 op,
                 op,
-                nativeCall: () =>
-                {
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-                    clipboardCreatePasteboard(requestJson, s_createPasteboardDelegate);
-#endif
-                },
+                nativeCall: () => { },
                 onNativeFailureResult: message => FireCreatePasteboardResult(
                     MacPasteboardScopeResult.Failure(MacClipboardErrorCodes.BridgeUnavailable, message)));
         }
@@ -1587,9 +1473,6 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
                 op,
                 nativeCall: () =>
                 {
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-                    clipboardRemovePasteboard(scopeJson, s_removePasteboardDelegate);
-#endif
                 });
         }
 
@@ -1659,12 +1542,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             InvokeNative(
                 op,
                 op,
-                nativeCall: () =>
-                {
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-                    clipboardDetectPatterns(patternsJson, scopeJson, s_detectPatternsDelegate);
-#endif
-                },
+                nativeCall: () => { },
                 onNativeFailureResult: message => FireDetectPatternsResult(
                     MacClipboardDetectedPatternsResult.Failure(
                         MacClipboardErrorCodes.BridgeUnavailable, message)));
@@ -1734,12 +1612,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             InvokeNative(
                 op,
                 op,
-                nativeCall: () =>
-                {
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-                    clipboardDetectValues(patternsJson, scopeJson, s_detectValuesDelegate);
-#endif
-                },
+                nativeCall: () => { },
                 onNativeFailureResult: message => FireDetectValuesResult(
                     MacClipboardDetectedValuesResult.Failure(
                         MacClipboardErrorCodes.BridgeUnavailable, message)));
@@ -1804,12 +1677,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             InvokeNative(
                 op,
                 op,
-                nativeCall: () =>
-                {
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-                    clipboardDetectMetadata(scopeJson, s_detectMetadataDelegate);
-#endif
-                },
+                nativeCall: () => { },
                 onNativeFailureResult: message => FireDetectMetadataResult(
                     MacClipboardDetectedMetadataResult.Failure(
                         MacClipboardErrorCodes.BridgeUnavailable, message)));
@@ -1872,12 +1740,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             InvokeNative(
                 op,
                 op,
-                nativeCall: () =>
-                {
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-                    clipboardAccessBehavior(scopeJson, s_accessBehaviorDelegate);
-#endif
-                },
+                nativeCall: () => { },
                 onNativeFailureResult: message => FireAccessBehaviorResult(
                     MacClipboardAccessBehaviorResult.Failure(
                         MacClipboardErrorCodes.BridgeUnavailable, message)));
@@ -1941,12 +1804,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             InvokeNative(
                 op,
                 op,
-                nativeCall: () =>
-                {
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-                    clipboardCheckForegroundChange(scopeJson, s_checkForegroundChangeDelegate);
-#endif
-                },
+                nativeCall: () => { },
                 onNativeFailureResult: message => FireForegroundChangeResult(
                     MacClipboardForegroundChangeResult.Failure(
                         MacClipboardErrorCodes.BridgeUnavailable, message)));
@@ -2047,13 +1905,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             InvokeNative(
                 op,
                 key,
-                nativeCall: () =>
-                {
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-                    clipboardStartObserving(
-                        scopeJson, intervalSeconds, s_startObservingDelegate, s_changeDelegate);
-#endif
-                },
+                nativeCall: () => { },
                 // The native layer never saw this call, so the pending registration is abandoned
                 // and the active one is left exactly as it was.
                 onNativeFailure: () => s_pendingOnChanged = null);
@@ -2108,9 +1960,6 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
                 key,
                 nativeCall: () =>
                 {
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-                    clipboardStopObserving(s_stopObservingDelegate);
-#endif
                 });
         }
 
@@ -2268,127 +2117,6 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             return true;
         }
 
-#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-        [MonoPInvokeCallback(typeof(ClipboardJsonCallback))]
-        private static void OnCopyResult(bool isSuccess, string? json, long errorCode, string? errorMessage)
-        {
-            RecordCallbackThread();
-                HandleOwnershipCallback(MacClipboardOperations.Copy, isSuccess, json, errorCode, errorMessage);
-        }
-
-        [MonoPInvokeCallback(typeof(ClipboardJsonCallback))]
-        private static void OnAppendResult(bool isSuccess, string? json, long errorCode, string? errorMessage)
-        {
-            RecordCallbackThread();
-                HandleOwnershipCallback(MacClipboardOperations.Append, isSuccess, json, errorCode, errorMessage);
-        }
-
-        [MonoPInvokeCallback(typeof(ClipboardJsonCallback))]
-        private static void OnReadResult(bool isSuccess, string? json, long errorCode, string? errorMessage)
-        {
-            RecordCallbackThread();
-                HandleReadCallback(isSuccess, json, errorCode, errorMessage);
-        }
-
-        [MonoPInvokeCallback(typeof(ClipboardJsonCallback))]
-        private static void OnReadDataResult(bool isSuccess, string? json, long errorCode, string? errorMessage)
-        {
-            RecordCallbackThread();
-                HandleReadDataCallback(isSuccess, json, errorCode, errorMessage);
-        }
-
-        [MonoPInvokeCallback(typeof(ClipboardJsonCallback))]
-        private static void OnClearResult(bool isSuccess, string? json, long errorCode, string? errorMessage)
-        {
-            RecordCallbackThread();
-                HandleClearCallback(isSuccess, json, errorCode, errorMessage);
-        }
-
-        [MonoPInvokeCallback(typeof(ClipboardJsonCallback))]
-        private static void OnSnapshotResult(bool isSuccess, string? json, long errorCode, string? errorMessage)
-        {
-            RecordCallbackThread();
-                HandleSnapshotCallback(isSuccess, json, errorCode, errorMessage);
-        }
-
-        [MonoPInvokeCallback(typeof(ClipboardJsonCallback))]
-        private static void OnCreatePasteboardResult(
-            bool isSuccess, string? json, long errorCode, string? errorMessage)
-        {
-            RecordCallbackThread();
-                HandleCreatePasteboardCallback(isSuccess, json, errorCode, errorMessage);
-        }
-
-        [MonoPInvokeCallback(typeof(ClipboardCallback))]
-        private static void OnRemovePasteboardResult(bool isSuccess, long errorCode, string? errorMessage)
-        {
-            RecordCallbackThread();
-                HandleRemovePasteboardCallback(isSuccess, errorCode, errorMessage);
-        }
-
-        [MonoPInvokeCallback(typeof(ClipboardJsonCallback))]
-        private static void OnDetectPatternsResult(
-            bool isSuccess, string? json, long errorCode, string? errorMessage)
-        {
-            RecordCallbackThread();
-                HandleDetectPatternsCallback(isSuccess, json, errorCode, errorMessage);
-        }
-
-        [MonoPInvokeCallback(typeof(ClipboardJsonCallback))]
-        private static void OnDetectValuesResult(
-            bool isSuccess, string? json, long errorCode, string? errorMessage)
-        {
-            RecordCallbackThread();
-                HandleDetectValuesCallback(isSuccess, json, errorCode, errorMessage);
-        }
-
-        [MonoPInvokeCallback(typeof(ClipboardJsonCallback))]
-        private static void OnDetectMetadataResult(
-            bool isSuccess, string? json, long errorCode, string? errorMessage)
-        {
-            RecordCallbackThread();
-                HandleDetectMetadataCallback(isSuccess, json, errorCode, errorMessage);
-        }
-
-        [MonoPInvokeCallback(typeof(ClipboardJsonCallback))]
-        private static void OnAccessBehaviorResult(
-            bool isSuccess, string? json, long errorCode, string? errorMessage)
-        {
-            RecordCallbackThread();
-                HandleAccessBehaviorCallback(isSuccess, json, errorCode, errorMessage);
-        }
-
-        [MonoPInvokeCallback(typeof(ClipboardJsonCallback))]
-        private static void OnCheckForegroundChangeResult(
-            bool isSuccess, string? json, long errorCode, string? errorMessage)
-        {
-            RecordCallbackThread();
-                HandleForegroundChangeCallback(isSuccess, json, errorCode, errorMessage);
-        }
-
-        [MonoPInvokeCallback(typeof(ClipboardCallback))]
-        private static void OnStartObservingResult(bool isSuccess, long errorCode, string? errorMessage)
-        {
-            RecordCallbackThread();
-                HandleObservationControlCallback(
-                    MacClipboardOperations.StartObserving, isSuccess, errorCode, errorMessage);
-        }
-
-        [MonoPInvokeCallback(typeof(ClipboardCallback))]
-        private static void OnStopObservingResult(bool isSuccess, long errorCode, string? errorMessage)
-        {
-            RecordCallbackThread();
-                HandleObservationControlCallback(
-                    MacClipboardOperations.StopObserving, isSuccess, errorCode, errorMessage);
-        }
-
-        [MonoPInvokeCallback(typeof(ClipboardChangeCallback))]
-        private static void OnClipboardChanged(string? eventJson)
-        {
-            RecordCallbackThread();
-            HandleChangeEvent(eventJson);
-        }
-#endif
 
         // The callback bodies live outside the narrow guard so the Editor completion seams can
         // drive exactly the same code a native callback would.

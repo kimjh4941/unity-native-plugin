@@ -6,9 +6,6 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
     using UnityEngine;
     using System.Runtime.InteropServices;
     using System;
-    using Newtonsoft.Json;
-    using Newtonsoft.Json.Converters;
-    using Newtonsoft.Json.Serialization;
     using JonghyunKim.NativeToolkit.Runtime.Common;
 
     using JonghyunKim.NativeToolkit.Runtime.Dialog;
@@ -16,8 +13,15 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
     /// Singleton manager for macOS native dialog operations using Unity's native plugin interface.
     /// Provides a Unity-friendly API for showing various types of macOS native dialogs including
     /// alert dialogs, file selection dialogs, folder selection dialogs, and save dialogs.
-    /// Uses P/Invoke to communicate with Objective-C native code and event-driven callbacks for results.
+    /// Results come through events.
     /// </summary>
+    /// <remarks>
+    /// Unavailable until stage 3 of the C ABI migration moves it to native-toolkit 2.0.0
+    /// (artifact/topics/macos-c-abi-2, 3-S design v3, 1.6): the 1.x bridge it called is gone. Each
+    /// <c>Show*</c> still runs its C# checks; a call that passes them raises its event once, within the call,
+    /// with <c>isSuccess=false</c> and <see cref="UnavailableMessage"/>. A call that fails a check raises
+    /// only that failure.
+    /// </remarks>
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, sourceNamespace: "JonghyunKim.NativeToolkit.Runtime.Dialog")]
     public class MacDialogManager : MonoBehaviour
     {
@@ -100,22 +104,8 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
         /// </remarks>
         public event Action<string?, int, string?, bool, bool, string?>? SaveFileDialogResult;
 
-        /// <summary>
-        /// JSON serialization settings for dialog configurations.
-        /// </summary>
-        private static readonly JsonSerializerSettings JsonSettings = new JsonSerializerSettings
-        {
-            Converters = { new StringEnumConverter(new LowercaseNamingStrategy(), false) }
-        };
-
-        /// <summary>
-        /// Custom naming strategy to convert enum names to lowercase during JSON serialization.
-        /// </summary>
-        private sealed class LowercaseNamingStrategy : NamingStrategy
-        {
-            protected override string ResolvePropertyName(string name)
-                => name?.ToLowerInvariant() ?? string.Empty;
-        }
+        /// <summary>The error every <c>Show*</c> reports until the feature moves to the C ABI (stage 3).</summary>
+        internal const string UnavailableMessage = "Dialog is not available yet on this build.";
 
         /// <summary>
         /// Awake lifecycle method to enforce singleton pattern.
@@ -222,7 +212,8 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
             return true;
         }
 
-        // Native Objective-C callback delegate type definitions
+        // The 1.x bridge's callback types. Public, so they stay until the C ABI move decides their fate (stage 3);
+        // nothing calls them now.
         /// <summary>
         /// Callback signature for alert dialogs.
         /// </summary>
@@ -271,48 +262,6 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         public delegate void SaveFileDialogCallback(string filePath, int fileCount, string directoryURL, bool isCancelled, bool isSuccess, string errorMessage);
 
-        // P/Invoke declarations bridging to Objective-C implementation inside the native macOS plugin.
-        /// <summary>
-        /// Displays a native macOS alert dialog.
-        /// </summary>
-        /// <param name="title">Window title of the alert.</param>
-        /// <param name="message">Primary informative text.</param>
-        /// <param name="buttonsJson">JSON describing button layout (<see cref="DialogButtonsWrapper"/>).</param>
-        /// <param name="optionsJson">JSON describing alert options (<see cref="DialogOptions"/>).</param>
-        /// <param name="callback">Callback fired when the alert completes.</param>
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void showDialog(string title, string? message, string buttonsJson, string optionsJson, DialogCallback callback);
-
-        /// <summary>
-        /// Displays a native open file panel (single file selection).
-        /// </summary>
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void showFileDialog(string title, string? message, IntPtr allowedContentTypes, int contentTypesCount, string? directoryPath, FileDialogCallback callback);
-
-        /// <summary>
-        /// Displays a native open file panel (multiple file selection).
-        /// </summary>
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void showMultiFileDialog(string title, string? message, IntPtr allowedContentTypes, int contentTypesCount, string? directoryPath, MultiFileDialogCallback callback);
-
-        /// <summary>
-        /// Displays a native folder selection panel (single folder).
-        /// </summary>
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void showFolderDialog(string title, string? message, string? directoryPath, FolderDialogCallback callback);
-
-        /// <summary>
-        /// Displays a native folder selection panel (multiple folders).
-        /// </summary>
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void showMultiFolderDialog(string title, string? message, string? directoryPath, MultiFolderDialogCallback callback);
-
-        /// <summary>
-        /// Displays a native save file panel.
-        /// </summary>
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void showSaveFileDialog(string title, string? message, string? defaultFileName, IntPtr allowedContentTypes, int contentTypesCount, string? directoryPath, SaveFileDialogCallback callback);
-
         /// <summary>
         /// Shows a native alert dialog using macOS NSAlert with custom buttons and options.
         /// </summary>
@@ -320,14 +269,10 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
         /// <param name="message">Informative message displayed in the body of the alert.</param>
         /// <param name="buttons">Array of buttons to display in order (must not be null or empty).</param>
         /// <param name="options">Additional configuration such as alert style and suppression button.</param>
-        /// <remarks>
-        /// Execution: The native dialog is requested on the main thread via <see cref="UnityMainThreadDispatcher"/>.
-        /// Result: Completion is surfaced through <see cref="AlertDialogResult"/>. Errors pre-empt invocation with <c>isSuccess=false</c>.
-        /// </remarks>
+        /// <remarks>Result: <see cref="AlertDialogResult"/>, once (see the class remarks).</remarks>
         public void ShowDialog(string title, string? message, DialogButton[] buttons, DialogOptions options)
         {
             Debug.Log($"ShowDialog called with title: {title}, message: {message} buttons: {buttons.Length}, options: {options}");
-            // Ensure title is provided
             if (string.IsNullOrEmpty(title))
             {
                 Debug.LogError("Title cannot be null or empty.");
@@ -335,7 +280,6 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
                 return;
             }
 
-            // Ensure buttons are provided
             if (buttons == null || buttons.Length == 0)
             {
                 Debug.LogError("No buttons provided for the dialog.");
@@ -343,7 +287,6 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
                 return;
             }
 
-            // Ensure only one default button is specified
             int defaultButtonCount = 0;
             foreach (var button in buttons)
             {
@@ -359,32 +302,10 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
                 return;
             }
 
-            ValidateDialogOptions(options);
+            // 1.x went on after a failed check and showed the alert anyway (MD-23); now the failure is the only result.
+            if (!ValidateDialogOptions(options)) return;
 
-            // Convert buttons and options to JSON for native consumption
-            DialogButtonsWrapper wrapper = new DialogButtonsWrapper { buttons = buttons };
-            string buttonsJson = JsonConvert.SerializeObject(wrapper, JsonSettings);
-            string optionsJson = JsonConvert.SerializeObject(options, JsonSettings);
-            Debug.Log($"ShowDialog title: {title}, message: {message}, buttonsJson: {buttonsJson}, optionsJson: {optionsJson}");
-
-            UnityMainThreadDispatcher.Instance.Enqueue(() =>
-            {
-                DialogCallback dialogCallback = (buttonTitle, buttonIndex, suppressionButtonState, helpButtonPressed, isSuccess, errorMessage) =>
-                {
-                    UnityMainThreadDispatcher.Instance.Enqueue(() =>
-                    {
-                        try
-                        {
-                            AlertDialogResult?.Invoke(buttonTitle, buttonIndex, suppressionButtonState, helpButtonPressed, isSuccess, errorMessage);
-                        }
-                        catch (Exception ex)
-                        {
-                            Debug.LogError($"AlertDialogResult callback error: {ex.Message}");
-                        }
-                    });
-                };
-                showDialog(title, message, buttonsJson, optionsJson, dialogCallback);
-            });
+            AlertDialogResult?.Invoke(null, -1, false, false, false, UnavailableMessage);
         }
 
         /// <summary>
@@ -392,425 +313,86 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
         /// </summary>
         /// <param name="title">Panel title (required).</param>
         /// <param name="message">Optional message displayed under the title.</param>
-        /// <param name="allowedContentTypes">Optional UTI / content type filters (UTF-8 marshalled to native). Pass null for no filtering.</param>
+        /// <param name="allowedContentTypes">Optional UTI / content type filters. Pass null for no filtering; no element may be null.</param>
         /// <param name="directoryPath">Optional initial directory path.</param>
-        /// <remarks>
-        /// Memory: Each content type string is marshalled manually to unmanaged UTF-8 and freed after the callback returns.
-        /// Result event: <see cref="FileDialogResult"/>.
-        /// </remarks>
+        /// <remarks>Result: <see cref="FileDialogResult"/>, once (see the class remarks).</remarks>
         public void ShowFileDialog(string title, string? message = null, string[]? allowedContentTypes = null, string? directoryPath = null)
         {
             var allowedContentTypesList = allowedContentTypes != null ? string.Join(", ", allowedContentTypes) : "null";
             Debug.Log($"ShowFileDialog called with title: {title}, message: {message}, allowedContentTypes: {allowedContentTypesList}, directoryPath: {directoryPath}");
-            if (string.IsNullOrEmpty(title))
-            {
-                Debug.LogError("Title cannot be null or empty.");
-                FileDialogResult?.Invoke(null, -1, null, false, false, "Title cannot be null or empty.");
-                return;
-            }
-
-            IntPtr contentTypesPtr = IntPtr.Zero;
-            IntPtr[]? stringPointers = null;
-            int contentTypesCount = allowedContentTypes?.Length ?? 0;
-
-            try
-            {
-                if (contentTypesCount > 0)
-                {
-                    stringPointers = new IntPtr[contentTypesCount];
-                    for (int i = 0; i < contentTypesCount; i++)
-                    {
-                        if (allowedContentTypes == null || allowedContentTypes[i] == null)
-                        {
-                            throw new ArgumentNullException($"allowedContentTypes[{i}] is null.");
-                        }
-                        byte[] utf8Bytes = System.Text.Encoding.UTF8.GetBytes(allowedContentTypes[i]);
-                        stringPointers[i] = Marshal.AllocHGlobal(utf8Bytes.Length + 1);
-                        Marshal.Copy(utf8Bytes, 0, stringPointers[i], utf8Bytes.Length);
-                        Marshal.WriteByte(stringPointers[i], utf8Bytes.Length, 0); // Null terminator
-                    }
-                    contentTypesPtr = Marshal.AllocHGlobal(IntPtr.Size * contentTypesCount);
-                    Marshal.Copy(stringPointers, 0, contentTypesPtr, contentTypesCount);
-                }
-
-                FileDialogCallback fileDialogCallback = (filePathsPtr, fileCount, directoryURL, isCancelled, isSuccess, errorMessage) =>
-                {
-                    // Convert unmanaged pointer array to managed string[] immediately
-                    string[]? filePaths = null;
-                    if (fileCount > 0)
-                    {
-                        filePaths = new string[fileCount];
-                    }
-                    if (filePathsPtr != IntPtr.Zero && filePaths != null && fileCount > 0)
-                    {
-                        IntPtr[] ptrArray = new IntPtr[fileCount];
-                        Marshal.Copy(filePathsPtr, ptrArray, 0, fileCount);
-                        for (int i = 0; i < fileCount; i++)
-                        {
-                            filePaths[i] = Marshal.PtrToStringUTF8(ptrArray[i]);
-                        }
-                    }
-
-                    // Queue managed array for invocation on Unity main thread
-                    UnityMainThreadDispatcher.Instance.Enqueue(() =>
-                    {
-                        try
-                        {
-                            FileDialogResult?.Invoke(filePaths, fileCount, directoryURL, isCancelled, isSuccess, errorMessage);
-                        }
-                        catch (Exception ex)
-                        {
-                            Debug.LogError($"FileDialogResult callback error: {ex.Message}");
-                        }
-                        finally
-                        {
-                            // IMPORTANT: Free unmanaged memory allocated for arguments here
-                            if (contentTypesPtr != IntPtr.Zero) Marshal.FreeHGlobal(contentTypesPtr);
-                            if (stringPointers != null)
-                            {
-                                foreach (var ptr in stringPointers)
-                                {
-                                    if (ptr != IntPtr.Zero) Marshal.FreeHGlobal(ptr);
-                                }
-                            }
-                            Debug.Log("Memory for allowedContentTypes freed in FileDialog callback.");
-                        }
-                    });
-                };
-
-                showFileDialog(title, message, contentTypesPtr, contentTypesCount, directoryPath, fileDialogCallback);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"ShowFileDialog error: {ex.Message}");
-                // Ensure allocated unmanaged memory is freed even when an error occurs
-                if (contentTypesPtr != IntPtr.Zero) Marshal.FreeHGlobal(contentTypesPtr);
-                if (stringPointers != null)
-                {
-                    foreach (var ptr in stringPointers)
-                    {
-                        if (ptr != IntPtr.Zero) Marshal.FreeHGlobal(ptr);
-                    }
-                }
-                FileDialogResult?.Invoke(null, -1, null, false, false, $"Internal error: {ex.Message}");
-            }
+            FileDialogResult?.Invoke(null, -1, null, false, false, PanelError(nameof(ShowFileDialog), title, allowedContentTypes) ?? UnavailableMessage);
         }
 
         /// <summary>
         /// Shows a native open file panel allowing multiple file selections.
         /// </summary>
-        /// <inheritdoc cref="ShowFileDialog"/>
-        /// <remarks>Result event: <see cref="MultiFileDialogResult"/>.</remarks>
+        /// <remarks>Result: <see cref="MultiFileDialogResult"/>, once (see the class remarks).</remarks>
         public void ShowMultiFileDialog(string title, string? message = null, string[]? allowedContentTypes = null, string? directoryPath = null)
         {
             var allowedContentTypesList = allowedContentTypes != null ? string.Join(", ", allowedContentTypes) : "null";
             Debug.Log($"ShowMultiFileDialog called with title: {title}, message: {message}, allowedContentTypes: {allowedContentTypesList}, directoryPath: {directoryPath}");
-            if (string.IsNullOrEmpty(title))
-            {
-                Debug.LogError("Title cannot be null or empty.");
-                MultiFileDialogResult?.Invoke(null, -1, null, false, false, "Title cannot be null or empty.");
-                return;
-            }
-
-            IntPtr contentTypesPtr = IntPtr.Zero;
-            IntPtr[]? stringPointers = null;
-            int contentTypesCount = allowedContentTypes?.Length ?? 0;
-
-            try
-            {
-                if (contentTypesCount > 0)
-                {
-                    stringPointers = new IntPtr[contentTypesCount];
-                    for (int i = 0; i < contentTypesCount; i++)
-                    {
-                        if (allowedContentTypes == null || allowedContentTypes[i] == null)
-                        {
-                            throw new ArgumentNullException($"allowedContentTypes[{i}] is null.");
-                        }
-                        byte[] utf8Bytes = System.Text.Encoding.UTF8.GetBytes(allowedContentTypes[i]);
-                        stringPointers[i] = Marshal.AllocHGlobal(utf8Bytes.Length + 1);
-                        Marshal.Copy(utf8Bytes, 0, stringPointers[i], utf8Bytes.Length);
-                        Marshal.WriteByte(stringPointers[i], utf8Bytes.Length, 0); // Null terminator
-                    }
-                    contentTypesPtr = Marshal.AllocHGlobal(IntPtr.Size * contentTypesCount);
-                    Marshal.Copy(stringPointers, 0, contentTypesPtr, contentTypesCount);
-                }
-
-                MultiFileDialogCallback multiFileDialogCallback = (filePathsPtr, fileCount, directoryURL, isCancelled, isSuccess, errorMessage) =>
-                {
-                    // Convert unmanaged pointer array to managed string[] immediately
-                    string[]? filePaths = null;
-                    if (fileCount > 0)
-                    {
-                        filePaths = new string[fileCount];
-                    }
-                    if (filePathsPtr != IntPtr.Zero && filePaths != null && fileCount > 0)
-                    {
-                        IntPtr[] ptrArray = new IntPtr[fileCount];
-                        Marshal.Copy(filePathsPtr, ptrArray, 0, fileCount);
-                        for (int i = 0; i < fileCount; i++)
-                        {
-                            filePaths[i] = Marshal.PtrToStringUTF8(ptrArray[i]);
-                        }
-                    }
-
-                    // Queue managed array for invocation on Unity main thread
-                    UnityMainThreadDispatcher.Instance.Enqueue(() =>
-                    {
-                        try
-                        {
-                            MultiFileDialogResult?.Invoke(filePaths, fileCount, directoryURL, isCancelled, isSuccess, errorMessage);
-                        }
-                        catch (Exception ex)
-                        {
-                            Debug.LogError($"MultiFileDialogResult callback error: {ex.Message}");
-                        }
-                        finally
-                        {
-                            // IMPORTANT: Free unmanaged memory allocated for arguments here
-                            if (contentTypesPtr != IntPtr.Zero) Marshal.FreeHGlobal(contentTypesPtr);
-                            if (stringPointers != null)
-                            {
-                                foreach (var ptr in stringPointers)
-                                {
-                                    if (ptr != IntPtr.Zero) Marshal.FreeHGlobal(ptr);
-                                }
-                            }
-                            Debug.Log("Memory for allowedContentTypes freed in MultiFileDialog callback.");
-                        }
-                    });
-                };
-
-                showMultiFileDialog(title, message, contentTypesPtr, contentTypesCount, directoryPath, multiFileDialogCallback);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"ShowMultiFileDialog error: {ex.Message}");
-                // Ensure allocated unmanaged memory is freed even when an error occurs
-                if (contentTypesPtr != IntPtr.Zero) Marshal.FreeHGlobal(contentTypesPtr);
-                if (stringPointers != null)
-                {
-                    foreach (var ptr in stringPointers)
-                    {
-                        if (ptr != IntPtr.Zero) Marshal.FreeHGlobal(ptr);
-                    }
-                }
-                MultiFileDialogResult?.Invoke(null, -1, null, false, false, $"Internal error: {ex.Message}");
-            }
+            MultiFileDialogResult?.Invoke(null, -1, null, false, false, PanelError(nameof(ShowMultiFileDialog), title, allowedContentTypes) ?? UnavailableMessage);
         }
 
         /// <summary>
-        /// Shows a native folder selection panel allowing the user to pick a single folder.
+        /// Shows a native folder selection panel (single folder).
         /// </summary>
-        /// <param name="title">Panel title (required).</param>
-        /// <param name="message">Optional informative message.</param>
-        /// <param name="directoryPath">Optional initial directory path.</param>
-        /// <remarks>Result event: <see cref="FolderDialogResult"/>.</remarks>
+        /// <remarks>Result: <see cref="FolderDialogResult"/>, once (see the class remarks).</remarks>
         public void ShowFolderDialog(string title, string? message = null, string? directoryPath = null)
         {
             Debug.Log($"ShowFolderDialog called with title: {title}, message: {message}, directoryPath: {directoryPath}");
-            if (string.IsNullOrEmpty(title))
-            {
-                Debug.LogError("Title cannot be null or empty.");
-                FolderDialogResult?.Invoke(null, -1, null, false, false, "Title cannot be null or empty.");
-                return;
-            }
-
-            try
-            {
-                FolderDialogCallback folderDialogCallback = (folderPathsPtr, folderCount, directoryURL, isCancelled, isSuccess, errorMessage) =>
-                {
-                    // Convert unmanaged pointer array to managed string[] immediately
-                    string[]? folderPaths = null;
-                    if (folderCount > 0)
-                    {
-                        folderPaths = new string[folderCount];
-                    }
-                    if (folderPathsPtr != IntPtr.Zero && folderPaths != null && folderCount > 0)
-                    {
-                        IntPtr[] ptrArray = new IntPtr[folderCount];
-                        Marshal.Copy(folderPathsPtr, ptrArray, 0, folderCount);
-
-                        for (int i = 0; i < folderCount; i++)
-                        {
-                            folderPaths[i] = Marshal.PtrToStringUTF8(ptrArray[i]);
-                        }
-                    }
-
-                    // Queue managed array for invocation on Unity main thread
-                    UnityMainThreadDispatcher.Instance.Enqueue(() =>
-                    {
-                        try
-                        {
-                            FolderDialogResult?.Invoke(folderPaths, folderCount, directoryURL, isCancelled, isSuccess, errorMessage);
-                        }
-                        catch (Exception ex)
-                        {
-                            Debug.LogError($"FolderDialogResult callback error: {ex.Message}");
-                        }
-                    });
-                };
-
-                showFolderDialog(title, message, directoryPath, folderDialogCallback);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"ShowFolderDialog error: {ex.Message}");
-                FolderDialogResult?.Invoke(null, -1, null, false, false, $"Internal error: {ex.Message}");
-            }
+            FolderDialogResult?.Invoke(null, -1, null, false, false, PanelError(nameof(ShowFolderDialog), title, null) ?? UnavailableMessage);
         }
 
         /// <summary>
-        /// Shows a native folder selection panel allowing the user to pick multiple folders.
+        /// Shows a native folder selection panel (multiple folders).
         /// </summary>
-        /// <inheritdoc cref="ShowFolderDialog"/>
-        /// <remarks>Result event: <see cref="MultiFolderDialogResult"/>.</remarks>
+        /// <remarks>Result: <see cref="MultiFolderDialogResult"/>, once (see the class remarks).</remarks>
         public void ShowMultiFolderDialog(string title, string? message = null, string? directoryPath = null)
         {
             Debug.Log($"ShowMultiFolderDialog called with title: {title}, message: {message}, directoryPath: {directoryPath}");
-            if (string.IsNullOrEmpty(title))
-            {
-                Debug.LogError("Title cannot be null or empty.");
-                MultiFolderDialogResult?.Invoke(null, -1, null, false, false, "Title cannot be null or empty.");
-                return;
-            }
-
-            try
-            {
-                MultiFolderDialogCallback multiFolderDialogCallback = (folderPathsPtr, folderCount, directoryURL, isCancelled, isSuccess, errorMessage) =>
-                {
-                    // Convert unmanaged pointer array to managed string[] immediately
-                    string[]? folderPaths = null;
-                    if (folderCount > 0)
-                    {
-                        folderPaths = new string[folderCount];
-                    }
-                    if (folderPathsPtr != IntPtr.Zero && folderPaths != null && folderCount > 0)
-                    {
-                        IntPtr[] ptrArray = new IntPtr[folderCount];
-                        Marshal.Copy(folderPathsPtr, ptrArray, 0, folderCount);
-
-                        for (int i = 0; i < folderCount; i++)
-                        {
-                            folderPaths[i] = Marshal.PtrToStringUTF8(ptrArray[i]);
-                        }
-                    }
-
-                    // Queue managed array for invocation on Unity main thread
-                    UnityMainThreadDispatcher.Instance.Enqueue(() =>
-                    {
-                        try
-                        {
-                            MultiFolderDialogResult?.Invoke(folderPaths, folderCount, directoryURL, isCancelled, isSuccess, errorMessage);
-                        }
-                        catch (Exception ex)
-                        {
-                            Debug.LogError($"MultiFolderDialogResult callback error: {ex.Message}");
-                        }
-                    });
-                };
-
-                showMultiFolderDialog(title, message, directoryPath, multiFolderDialogCallback);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"ShowMultiFolderDialog error: {ex.Message}");
-                MultiFolderDialogResult?.Invoke(null, -1, null, false, false, $"Internal error: {ex.Message}");
-            }
+            MultiFolderDialogResult?.Invoke(null, -1, null, false, false, PanelError(nameof(ShowMultiFolderDialog), title, null) ?? UnavailableMessage);
         }
 
         /// <summary>
-        /// Shows a native save file panel allowing the user to pick a location and optionally a file name.
+        /// Shows a native save file panel.
         /// </summary>
         /// <param name="title">Panel title (required).</param>
-        /// <param name="message">Optional informative message.</param>
-        /// <param name="defaultFileName">Optional default file name pre-filled in the panel.</param>
-        /// <param name="allowedContentTypes">Optional content type (UTI) filters; marshalled manually to unmanaged memory.</param>
+        /// <param name="message">Optional message.</param>
+        /// <param name="defaultFileName">Optional pre-filled file name.</param>
+        /// <param name="allowedContentTypes">Optional content type (UTI) filters; no element may be null.</param>
         /// <param name="directoryPath">Optional initial directory path.</param>
-        /// <remarks>
-        /// Memory: Unmanaged buffers for content type filters are always released in the completion callback or error handler.
-        /// Result event: <see cref="SaveFileDialogResult"/>.
-        /// </remarks>
+        /// <remarks>Result: <see cref="SaveFileDialogResult"/>, once (see the class remarks).</remarks>
         public void ShowSaveFileDialog(string title, string? message = null, string? defaultFileName = null, string[]? allowedContentTypes = null, string? directoryPath = null)
         {
             var allowedContentTypesList = allowedContentTypes != null ? string.Join(", ", allowedContentTypes) : "null";
             Debug.Log($"ShowSaveFileDialog called with title: {title}, message: {message}, defaultFileName: {defaultFileName}, allowedContentTypes: {allowedContentTypesList}, directoryPath: {directoryPath}");
+            SaveFileDialogResult?.Invoke(null, -1, null, false, false, PanelError(nameof(ShowSaveFileDialog), title, allowedContentTypes) ?? UnavailableMessage);
+        }
+
+        /// <summary>
+        /// The C# checks of a panel, or null when it passes them: the title, and no null content type. The
+        /// null element gives the message 1.x gave (an <see cref="ArgumentNullException"/> caught as an internal
+        /// error while marshalling; MD-25), so the recorded behavior stays the same.
+        /// </summary>
+        private static string? PanelError(string method, string title, string[]? allowedContentTypes)
+        {
             if (string.IsNullOrEmpty(title))
             {
                 Debug.LogError("Title cannot be null or empty.");
-                SaveFileDialogResult?.Invoke(null, -1, null, false, false, "Title cannot be null or empty.");
-                return;
+                return "Title cannot be null or empty.";
             }
-
-            IntPtr contentTypesPtr = IntPtr.Zero;
-            IntPtr[]? stringPointers = null;
-            int contentTypesCount = allowedContentTypes?.Length ?? 0;
-
-            try
+            if (allowedContentTypes != null)
             {
-                if (contentTypesCount > 0)
+                for (int i = 0; i < allowedContentTypes.Length; i++)
                 {
-                    stringPointers = new IntPtr[contentTypesCount];
-                    for (int i = 0; i < contentTypesCount; i++)
-                    {
-                        if (allowedContentTypes == null || allowedContentTypes[i] == null)
-                        {
-                            throw new ArgumentNullException($"allowedContentTypes[{i}] is null.");
-                        }
-                        byte[] utf8Bytes = System.Text.Encoding.UTF8.GetBytes(allowedContentTypes[i]);
-                        stringPointers[i] = Marshal.AllocHGlobal(utf8Bytes.Length + 1);
-                        Marshal.Copy(utf8Bytes, 0, stringPointers[i], utf8Bytes.Length);
-                        Marshal.WriteByte(stringPointers[i], utf8Bytes.Length, 0); // Null terminator
-                    }
-                    contentTypesPtr = Marshal.AllocHGlobal(IntPtr.Size * contentTypesCount);
-                    Marshal.Copy(stringPointers, 0, contentTypesPtr, contentTypesCount);
+                    if (allowedContentTypes[i] != null) continue;
+                    var ex = new ArgumentNullException($"allowedContentTypes[{i}] is null.");
+                    Debug.LogError($"{method} error: {ex.Message}");
+                    return $"Internal error: {ex.Message}";
                 }
-
-                SaveFileDialogCallback saveFileDialogCallback = (filePath, fileCount, directoryURL, isCancelled, isSuccess, errorMessage) =>
-                {
-                    // The native callback may arrive on a non-Unity thread; dispatch to the Unity main thread for event invocation & memory cleanup.
-                    UnityMainThreadDispatcher.Instance.Enqueue(() =>
-                    {
-                        try
-                        {
-                            SaveFileDialogResult?.Invoke(filePath, fileCount, directoryURL, isCancelled, isSuccess, errorMessage);
-                        }
-                        catch (Exception ex)
-                        {
-                            Debug.LogError($"SaveFileDialogResult callback error: {ex.Message}");
-                        }
-                        finally
-                        {
-                            // IMPORTANT: Free unmanaged memory allocated for arguments here
-                            if (contentTypesPtr != IntPtr.Zero) Marshal.FreeHGlobal(contentTypesPtr);
-                            if (stringPointers != null)
-                            {
-                                foreach (var ptr in stringPointers)
-                                {
-                                    if (ptr != IntPtr.Zero) Marshal.FreeHGlobal(ptr);
-                                }
-                            }
-                            Debug.Log("Memory for allowedContentTypes freed in SaveFileDialog callback.");
-                        }
-                    });
-                };
-
-                showSaveFileDialog(title, message, defaultFileName, contentTypesPtr, contentTypesCount, directoryPath, saveFileDialogCallback);
             }
-            catch (Exception ex)
-            {
-                Debug.LogError($"ShowSaveFileDialog error: {ex.Message}");
-                // Ensure allocated unmanaged memory is freed even when an error occurs
-                if (contentTypesPtr != IntPtr.Zero) Marshal.FreeHGlobal(contentTypesPtr);
-                if (stringPointers != null)
-                {
-                    foreach (var ptr in stringPointers)
-                    {
-                        if (ptr != IntPtr.Zero) Marshal.FreeHGlobal(ptr);
-                    }
-                }
-                SaveFileDialogResult?.Invoke(null, -1, null, false, false, $"Internal error: {ex.Message}");
-            }
+            return null;
         }
     }
 }

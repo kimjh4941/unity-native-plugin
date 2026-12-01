@@ -46,6 +46,18 @@ namespace JonghyunKim.NativeToolkit.Tests
                 "Plugins/macOS holds an XCFramework that VERSION.txt does not name");
         }
 
+        // Stage 3-S of the C ABI migration (artifact/topics/macos-c-abi-2, 3-S design v3, 1.1): native-toolkit
+        // 2.0.0's library and C ABI, from dist/1.15.0.
+        [Test]
+        public void CommittedPin_IsNativeToolkit2_0_0()
+        {
+            string pluginsMac = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Packages", "com.jonghyunkim.nativetoolkit", "Plugins", "macOS"));
+            XcframeworkPin pin = XcframeworkPin.Read(Path.Combine(pluginsMac, XcframeworkPin.FileName), XcframeworkPin.MacOS);
+
+            Assert.That(pin.DistVersion, Is.EqualTo("1.15.0"));
+            Assert.That(pin.Xcframeworks, Is.EqualTo(new[] { "mac-native-toolkit-2.0.0.xcframework", "mac-native-toolkit-capi-2.0.0.xcframework" }));
+        }
+
         // The build used to take the highest version folder in dist, whichever OS it was released for.
         // The pin names the folder; a newer one beside it does not move the build.
         [Test]
@@ -96,7 +108,7 @@ namespace JonghyunKim.NativeToolkit.Tests
             Assert.That(pin.ResolveIn(tempDir, isDevelopmentBuild: true), Is.EqualTo(new[] { "unity-mac-native-toolkit-1.3.0.xcframework" }));
         }
 
-        // What PostBuildProcessor and MacFrameworkPatcher read: the form the last build left in Plugins/macOS.
+        // What MacXcodeProjectSetup and MacFrameworkPatcher read: the form the last build left in Plugins/macOS.
         // They used to look for the -debug one only (the build step, in a development build) or ignore it
         // (the menu).
         [TestCase("mac-native-toolkit-2.0.0", "mac-native-toolkit-2.0.0.xcframework")]
