@@ -7,6 +7,7 @@
 #
 #   scripts/verify_unity_mac.sh --where vm|vm26 [--steps <steps>] [--then <steps>]... [--wrong-copy]
 #                               [--keep-vm-run] [--run-limit <seconds>] [--build-only]
+#                               [--backend mono|il2cpp] [--profile <name>]
 #
 #   --where vm        the macOS 15 VM (ntk-macos-15-new); vm26: the macOS 26 VM (ntk-macos-26)
 #   --steps           the player's steps, "<gen>:<name>,..." (MacHarnessSteps; default: the stage 2 set below)
@@ -18,6 +19,12 @@
 #   --keep-vm-run     leaves the run folder in the VM (~/ntk-unity/runs/<run>) for reading; it is removed by
 #                     the next run
 #   --build-only      stops after layer 0 (export, build, the checks of the .app); no VM is touched
+#   --backend         the scripting backend of the export (default mono). IL2CPP builds the app's scheme only
+#                     (3-S design v3, R2-3: building GameAssembly's scheme first made the app's scheme build it
+#                     again and fail on a .o.tmp rename in stage 1), into a derived data folder of this run
+#   --profile         the build profile under Assets/Settings/Build Profiles, without ".asset" (default
+#                     "macOS Profile"; "Test macOS Profile" has no build steps, so the committed XCFrameworks are
+#                     used as they are; "Test macOS SkipInstall Profile" sets the opt-out of the install)
 #
 # Rules (native-toolkit agent-rules/device-testing.md, the macOS part): UI tests never run on this Mac; the VMs
 # are shared with native-toolkit: the lock ~/.tart/ntk-vm.lock is held for the whole time a VM is touched
@@ -41,7 +48,7 @@ source "$ROOT/scripts/ios_script_common.sh"
 
 UNITY_EXE="${UNITY_EXE:-/Applications/Unity/Hub/Editor/6000.4.2f1/Unity.app/Contents/MacOS/Unity}"
 MAC_XCODE="/Applications/Xcode26.6.app/Contents/Developer"
-PROFILE="Assets/Settings/Build Profiles/macOS Profile.asset"
+PROFILE_NAME="macOS Profile"
 BUNDLE="com.jonghyunkim.nativetoolkit.mactest"
 PRODUCT="NtkMacTest"
 APP_NAME="NtkMacTest"
@@ -53,7 +60,7 @@ LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchS
 fail() { echo "Error: $*" >&2; exit 1; }
 H() { python3 -I -B "$ROOT/scripts/mac_vm_harness.py" "$@"; }
 
-WHERE=""; STEPS="$DEFAULT_STEPS"; KEEP_VM_RUN=0; RUN_LIMIT=900; BUILD_ONLY=0; WRONG_COPY=0; THEN=()
+WHERE=""; STEPS="$DEFAULT_STEPS"; KEEP_VM_RUN=0; RUN_LIMIT=900; BUILD_ONLY=0; WRONG_COPY=0; THEN=(); BACKEND=mono
 while [ $# -gt 0 ]; do
   case "$1" in
     --where) WHERE="${2:-}"; shift 2 ;;
@@ -63,6 +70,8 @@ while [ $# -gt 0 ]; do
     --then) THEN+=("${2:-}"); shift 2 ;;
     --wrong-copy) WRONG_COPY=1; shift ;;
     --run-limit) RUN_LIMIT="${2:-}"; shift 2 ;;
+    --backend) BACKEND="${2:-}"; shift 2 ;;
+    --profile) PROFILE_NAME="${2:-}"; shift 2 ;;
     *) fail "unknown option $1 (see the header of scripts/verify_unity_mac.sh)" ;;
   esac
 done
@@ -72,6 +81,9 @@ case "$WHERE" in
   *) fail "--where vm|vm26 is required (UI tests never run on this Mac)" ;;
 esac
 [[ "$RUN_LIMIT" =~ ^[1-9][0-9]{1,4}$ ]] || fail "--run-limit must be seconds"
+case "$BACKEND" in mono|il2cpp) ;; *) fail "--backend must be mono or il2cpp" ;; esac
+PROFILE="Assets/Settings/Build Profiles/$PROFILE_NAME.asset"
+[ -f "$ROOT/$PROFILE" ] || fail "no build profile $PROFILE"
 PASSES=("$STEPS" ${THEN[@]+"${THEN[@]}"})
 for steps in "${PASSES[@]}"; do
   H expected --steps "$steps" > /dev/null || fail "--steps and --then take a list of <gen>:<name>: $steps"
@@ -381,7 +393,7 @@ trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
 
 # --- This Mac: export, build, layer 0 -----------------------------------------------------------
 
-echo "[run] $STAMP ($WHERE) steps=$STEPS"
+echo "[run] $STAMP ($WHERE) backend=$BACKEND profile=$PROFILE_NAME steps=$STEPS"
 # The Player Settings the export sets live in ProjectSettings and in the active profile's override; both must come
 # back as they were (review v1, R-2).
 SETTINGS_PATHS=(ProjectSettings "Assets/Settings/Build Profiles")
@@ -389,12 +401,12 @@ SETTINGS_BEFORE="$(git -C "$ROOT" status --porcelain -- "${SETTINGS_PATHS[@]}")"
 [ -z "$(git -C "$ROOT" status --porcelain -- "$PLUGINS")" ] \
   || fail "$PLUGINS has local changes; the export's build steps would overwrite them (commit or stash them first)"
 EXPORT="$OUT/export"
-echo "[export] Unity (Mono)"
+echo "[export] Unity ($BACKEND)"
 EXPORT_TOUCHED=1
 run_limited mac-export 3600 900 "$PRIVATE/export.log" "$PRIVATE/export.console.log" "$UNITY_EXE" -batchmode \
   -projectPath "$ROOT" -activeBuildProfile "$PROFILE" \
   -executeMethod JonghyunKim.NativeToolkit.MacHarness.Editor.MacHarnessBuild.Export \
-  -ntkHarnessOut "$EXPORT" -ntkHarnessToken "$TOKEN" -ntkHarnessBackend mono -logFile "$PRIVATE/export.log" \
+  -ntkHarnessOut "$EXPORT" -ntkHarnessToken "$TOKEN" -ntkHarnessBackend "$BACKEND" -logFile "$PRIVATE/export.log" \
   || { grep -E 'error CS|NTK-MAC-HARNESS-BUILD' "$PRIVATE/export.log" | sed "s#$ACCOUNT_HOME#~#g" | head -5; fail "the export failed"; }
 # The export log names this Mac's paths: only its harness lines, with the home as ~, are kept (review v1, R-12).
 grep -E 'NTK-MAC-HARNESS|error CS|warning CS' "$PRIVATE/export.log" | sed "s#$ACCOUNT_HOME#~#g" > "$OUT/export-lines.txt" || true
@@ -404,13 +416,27 @@ restore_plugins
 
 echo "[build] xcodebuild (Xcode 26.6, the team's signing, sandbox + network.server + user-selected)"
 select_team || fail "no signing team"
-DEVELOPER_DIR="$MAC_XCODE" run_limited mac-xcodebuild 1800 600 "$PRIVATE/xcodebuild.log" "$PRIVATE/xcodebuild.log" \
-  xcodebuild -project "$EXPORT/export.xcodeproj" -target "$PRODUCT" -configuration Release \
-  SYMROOT="$EXPORT/build" OBJROOT="$EXPORT/obj" CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM="$TEAM" \
-  CODE_SIGN_ENTITLEMENTS="$EXPORT/ntk-harness.entitlements" ENABLE_APP_SANDBOX=YES ENABLE_HARDENED_RUNTIME=NO build \
-  || { TEAM=""; echo "  build: failed ($(grep -c 'error:' "$PRIVATE/xcodebuild.log") error line(s))"; fail "xcodebuild failed"; }
+SIGNING=(CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_ENTITLEMENTS="$EXPORT/ntk-harness.entitlements"
+  ENABLE_APP_SANDBOX=YES ENABLE_HARDENED_RUNTIME=NO)
+if [ "$BACKEND" = mono ]; then
+  BUILD=(xcodebuild -project "$EXPORT/export.xcodeproj" -target "$PRODUCT" -configuration Release
+    SYMROOT="$EXPORT/build" OBJROOT="$EXPORT/obj")
+else
+  # The app's scheme only: GameAssembly is built as its dependency (3-S design v3, R2-3).
+  BUILD=(xcodebuild -project "$EXPORT/export.xcodeproj" -scheme "$PRODUCT" -configuration Release
+    -destination 'generic/platform=macOS' -derivedDataPath "$EXPORT/dd")
+fi
+DEVELOPER_DIR="$MAC_XCODE" run_limited mac-xcodebuild 3600 900 "$PRIVATE/xcodebuild.log" "$PRIVATE/xcodebuild.log" \
+  "${BUILD[@]}" "${SIGNING[@]}" build \
+  || { TEAM=""; echo "  build: failed ($(grep -c 'error:' "$PRIVATE/xcodebuild.log") error line(s))"
+       grep -E 'error:|\.o\.tmp|Undefined symbols' "$PRIVATE/xcodebuild.log" | sed "s#$ACCOUNT_HOME#~#g" | sort -u | head -5
+       fail "xcodebuild failed"; }
 TEAM=""
-APP="$EXPORT/build/Release/$PRODUCT.app"
+# Where the .app went, from the build's own settings (3-S design v3, R2-3): not a fixed path.
+PRODUCTS_DIR="$(DEVELOPER_DIR="$MAC_XCODE" "${BUILD[@]}" -showBuildSettings 2>/dev/null \
+  | awk -F' = ' '$1 ~ /^ *BUILT_PRODUCTS_DIR$/ {print $2; exit}')"
+[ -n "$PRODUCTS_DIR" ] || fail "xcodebuild -showBuildSettings gave no BUILT_PRODUCTS_DIR"
+APP="$PRODUCTS_DIR/$PRODUCT.app"
 
 echo "[layer 0] the .app"
 [ -d "$APP" ] || fail "no $PRODUCT.app"

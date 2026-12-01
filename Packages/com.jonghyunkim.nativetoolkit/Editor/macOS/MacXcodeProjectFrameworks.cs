@@ -45,16 +45,17 @@ namespace JonghyunKim.NativeToolkit.Editor.macOS
             if (!Directory.Exists(xcodeProjectDir))
                 return null;
 
-            string[] projects = Directory.GetDirectories(xcodeProjectDir, "*.xcodeproj");
-            if (projects.Length == 0)
-                return null;
-            if (projects.Length > 1)
+            // An IL2CPP export also holds GameAssembly.xcodeproj (3-S design v3, 1.2, R-5).
+            string? project;
+            try
             {
-                throw new BuildFailedException(
-                    $"[Build][macOS] {xcodeProjectDir} holds more than one Xcode project ({string.Join(", ", projects.Select(Path.GetFileName))}); " +
-                    "export to an empty folder.");
+                project = MacXcodeProjectPlan.SelectAppProject(Directory.GetDirectories(xcodeProjectDir, "*.xcodeproj"), xcodeProjectDir);
             }
-            return Path.Combine(projects[0], "project.pbxproj");
+            catch (System.InvalidOperationException e)
+            {
+                throw new BuildFailedException(e.Message);
+            }
+            return project == null ? null : Path.Combine(project, "project.pbxproj");
         }
 
         /// <summary>
