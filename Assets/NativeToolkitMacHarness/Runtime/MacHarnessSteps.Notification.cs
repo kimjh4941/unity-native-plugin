@@ -374,6 +374,10 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             // Generation 2 of the same .app (a later pass): first without registering (the control), then after mncat2.
             yield return OpRecord(rec, "show-before", cb => NtM.ShowNotification(RawContent("mn35a", "NTK MN-35a", "\"categoryIdentifier\":\"mncat1\""), null, cb));
             yield return ActionPresence(rec, "NTK MN-35a", "ACT1", "before");
+            // The first banner stays in Notification Center; clear it so the second banner is the only one
+            // (the first record runs: the helper timed out on the second banner).
+            NtM.RemoveAllDeliveredNotifications();
+            yield return Wait(2f);
             yield return OpRecord(rec, "category", cb => NtM.RegisterCategory(CategoryJson("mncat2", "ACT2"), cb));
             yield return OpRecord(rec, "show-after", cb => NtM.ShowNotification(RawContent("mn35b", "NTK MN-35b", "\"categoryIdentifier\":\"mncat1\""), null, cb));
             yield return ActionPresence(rec, "NTK MN-35b", "ACT1", "after");

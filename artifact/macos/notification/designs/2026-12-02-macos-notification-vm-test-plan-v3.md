@@ -109,7 +109,45 @@ MN-33・34 の入力は、`MacNotificationJsonBuilder` を使わずに**生の J
 
 ## 8. 1.x の記録
 
-（段 3-R の VM の回で埋める）
+2026-12-02、1.x（`unity-mac-native-toolkit-1.3.0`、Unity 6000.4.2f1、Mono）。15.8.3（`NA15`・`NB15`）と 26.6.2（`NA26`・`NB26`）で、配信の日時のほかは**全項目が同じ結果**。予想と違ったものは **太字**。
+
+| ID | 15・26 | 予想との照らし |
+|---|---|---|
+| MN-1b | 始め `notDetermined`、**求めの間は `denied`**、要求の完了 `success=1 code=0`、終わり `authorized` | 段 1 の実測と同じ |
+| MN-2 | 始め `notDetermined`、要求の完了 `success=0 code=1003`、終わり `denied` | 予想どおり（v3 で直した 1003） |
+| MN-2b | 求めは出ず、`success=0 code=1003` | 記録（番号は 1003） |
+| MN-3 | `has=1`、`authorized`、要求は画面なしで `success=1` | 予想どおり |
+| MN-4 | 拒否のまま `show success=1` | 予想どおり（権限を見ない。15 も 26 と同じ） |
+| MN-4b | 拒否のまま `schedule`・`update` とも `success=1`、予約に `mn4b`（題は更新後） | 予想どおり |
+| MN-10 | `show success=1`、押すと `action id=mn10 action=com.apple.UNNotificationDefaultActionIdentifier userInfo=<null>` 1 回 | 予想どおり |
+| MN-11 | 予約に `mn11`、配信済みに `mn11`（鍵は `{body,date,identifier,title}`、日時は `"2026-12-01T19:27:10Z"` の形の ISO 8601 の UTC）、消した後は 0 件 | 予想どおり（鍵と日時の形を確定） |
+| MN-12 | `schedule success=0 code=1102` | 予想どおり |
+| MN-12b | `show success=0 code=1102` | 予想どおり |
+| MN-12c | `update` を 0.5 秒で `success=1`、すぐ配信された（予約 0 件、配信済みに題 `NTK MN-12c2`） | 予想どおり（update は trigger を検査しない） |
+| MN-14 | C# の null の trigger で `code=1102` | 予想どおり |
+| MN-14b | `""` で `code=1301` | 予想どおり |
+| MN-15 | 欄なしの calendar で `schedule success=1`、**予約の一覧は 0 件** | 記録（受け付けるが予約に載らない） |
+| MN-15b | 月 13 で `schedule success=1`、**予約の一覧は 0 件** | 記録（同じ） |
+| MN-16 | 題が `B` の 1 件 | 予想どおり |
+| MN-17 | `mn17a`・`mn17b` の 2 件 | 予想どおり（content の id で足す） |
+| MN-17b | `identifier` が空でも `update success=1`、`mn17c` が足される | 予想どおり |
+| MN-17c | `identifier` が `a/b` で `success=1`（`mn17d` が足される）、content の id が `a/b` で `code=1101` | 予想どおり |
+| MN-18 | 取り消しで 0 件。空の取り消しは何もしない（`mn18b` が残る） | 予想どおり |
+| MN-19 | 空の題で `code=1301` | 予想どおり |
+| MN-19b | 題 129 文字・id に `/`・本文 1025 文字とも `code=1101` | 予想どおり |
+| MN-20 | `call1` は来ず、`call2 success=1`（後勝ち） | 予想どおり |
+| MN-21 | `CancelNotification(mn21a)` で予約から消える。**`CancelAllNotifications` は予約だけを消し、配信済みの `mn21c` は残る**。`RemoveAllDelivered` と `CancelAllScheduled` で両方 0 件 | `CancelAllNotifications` の範囲は予想していなかった（記録） |
+| MN-30 | Options の `ACT` で `action … action=ACT` 1 回 | 予想どおり |
+| MN-31 | 返信 `ntk42` で `text … action=Reply text=ntk42` 1 回 | 予想どおり |
+| MN-32 | 空は `code=1103`、65 文字は `success=1` | 予想どおり |
+| MN-33 | content の category が空でも 65 文字でも `show success=1` | 予想どおり |
+| MN-34 | userInfo `{k=v}` が action に届く。予約のキーも `show success=1` | 予想どおり |
+| MN-36 | 文字入力でない action の placeholder も `success=1` | 予想どおり |
+| MN-40 | `SetBadgeCount(3)`・`(0)` とも `success=1` | 予想どおり |
+| MN-41 | `SetBadgeCount(-1)` は `success=0 code=1204`（`setBadgeFailed`） | 記録（iOS の 1.x と同じく失敗） |
+| MN-42 | content の badge `-1` で `show success=1` | 予想どおり |
+| MN-50 | 世代 2（`source=file`）で `NotificationActionReceived` は **0 回** | 予想どおり（1.x はコールドスタートのクリックを C# に渡さない） |
+| MN-35 | 世代 2 で何も登録しなければ、世代 1 の `mncat1` の `ACT1` が**ある**（system の category は次のプロセスにも残る）。世代 2 が `mncat2` を登録した後は、`mncat1` の通知に **Options が無い**（`mncat1` が消えた） | 予想どおり（1.x はプロセスごとに category の集まりを持ち、全体を置き換える。R-13）。最初の回は 2 つ目のバナーで手伝い役が時間切れになり、1 つ目の通知を消してから流し直した（`N35-vm`・`N35-vm26`） |
 
 ## 9. レビュー v1 で直さなかったもの
 

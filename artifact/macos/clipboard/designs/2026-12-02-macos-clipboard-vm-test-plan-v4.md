@@ -115,7 +115,54 @@
 
 ## 7. 1.x の記録
 
-（段 3-R の VM の回で埋める）
+2026-12-02、1.x（`unity-mac-native-toolkit-1.3.0`、Unity 6000.4.2f1、Mono）。15.8.3（`C15`）と 26.6.2（`C26`）で、change count の数のほかは**全項目が同じ結果**。予想と違ったものは **太字**。
+
+| ID | 15・26 | 予想との照らし |
+|---|---|---|
+| MC-1 | `copy success=1`、`read items=1 types=1 text-match=1` | 予想どおり |
+| MC-2 | `append success=1`、change count は変わらない | 予想どおり |
+| MC-3 | `append success=0 code=1511` | 予想どおり |
+| MC-4 | `read items=1 types=2` | 予想どおり |
+| MC-5 | 無い UTI も正しくない UTI も `success=1 bytes=<null>` | 予想どおり |
+| MC-6 | 絞らず: `items=1 totalTypes=2 matching=1`、HTML で絞る: 同じ | 予想どおり（項目 1 つ） |
+| MC-7 | `success=0 code=1512` | 予想どおり |
+| MC-8 | `clear success=1`、`read items=0` | 予想どおり |
+| MC-9 | unique を作り、書き、消した後の `read` は `success=1 items=0` | 予想どおり |
+| MC-10 | `success=0 code=1508` | 予想どおり |
+| MC-11 | 名前の貼り付け板の読み書き | 予想どおり |
+| MC-12 | 日本語・絵文字・サロゲートペアの往復で一致 | 予想どおり |
+| MC-13 | `success=0 code=9007` | 予想どおり |
+| MC-14 | 2 つ目は `code=9001` | 予想どおり |
+| MC-14b | 項目 0 は `code=1501`、同じフレームのふつうの `Copy` は `code=9001` | 予想どおり |
+| MC-15 | `bytes=9 match=1` | 予想どおり |
+| MC-16 | `copy success=1`、`readData success=1 bytes=0`（空の配列） | 記録（予想の候補の一方） |
+| MC-20 | 11 を求め、`{CalendarEvents,EmailAddresses,Links,PhoneNumbers,ProbableWebUrl}` の 5 つ | 記録 |
+| MC-21 | 同じ 5 つ、`url=https://example.com/ntk`、links・phones・emails・events が 1 つずつ。確認のダイアログは出ない | 予想どおり |
+| MC-22 | `success=0 code=1515` | 予想どおり |
+| MC-23 | `success=0 code=1503` | 予想どおり |
+| MC-24 | `AlwaysAllow`（15・26 とも） | 記録 |
+| MC-25 | メールだけの文字列: `EmailAddresses` を求めて `{EmailAddresses}`（値 1）、`PhoneNumbers` を求めて `{}` | 予想どおり |
+| MC-26 | `$12.34`: `MoneyAmounts` が取れた（値 1）、`FlightNumbers`・`ShipmentTrackingNumbers` は `{}` | 予想どおり（金額の検出は使える） |
+| MC-27 | 電話だけ: `PhoneNumbers` だけ | 予想どおり |
+| MC-30 | 開始の完了 → `changed` 1 回 → 停止 | 予想どおり |
+| MC-31 | 背景で 2 回書いて前面に戻ると、`changed` は **1 回**（最後の count） | 予想どおり（出荷物のコード。実機の 5.4 の 2 回とは違う） |
+| MC-32 | 2 つ目の開始の後は `callback-b` だけ | 予想どおり |
+| MC-33 | 0・61・負・NaN とも `code=1523` | 予想どおり |
+| MC-33b | B は `1523`、A の監視が生きていて `changed` と `callback-a` | 予想どおり |
+| MC-34 | 停止 `success=1`、停止の後はイベントなし、2 回目の停止も `success=1` | 予想どおり |
+| MC-35 | 名前の貼り付け板の初回の確かめ: 1 回目 `changed=1`、2 回目 `changed=0` | 予想どおり |
+| MC-36 | poll が先に取った後の確かめは 2 回とも `changed=0` | 予想どおり |
+| MC-36b | 確かめが先: 1 回目 `changed=1`、2 回目 `0`、65 秒待っても `changed` は来ない | 予想どおり |
+| MC-37 | コールバックは main | 予想どおり |
+| MC-38 | 同じフレームの停止は `code=9001` | 予想どおり |
+| MC-40・49 | 空の UTI・null の UTI とも `code=1302` | 予想どおり |
+| MC-41 | `ArgumentException` | 予想どおり |
+| MC-42 | `code=1501` | 予想どおり |
+| MC-43 | `code=1502` | 予想どおり |
+| MC-45 | `code=1504` | 予想どおり |
+| MC-46 | worker から `code=9003` | 予想どおり |
+| MC-47 | `code=9005` | 予想どおり |
+| MC-48 | 破棄の後 `code=9004`、`IsTerminated` は真 | 予想どおり |
 
 ## 8. レビュー v1 で直さなかったもの
 
