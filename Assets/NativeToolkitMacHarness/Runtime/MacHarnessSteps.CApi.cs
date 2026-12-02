@@ -80,6 +80,41 @@ namespace JonghyunKim.NativeToolkit.MacHarness
 #endif
         }
 
+        /// <summary>
+        /// Front first (when the step shows something), then the step, then its `detail` against the expected one of
+        /// <paramref name="table"/> (each moved feature's item table, the 2.0.0 column). A step without an entry only
+        /// records.
+        /// </summary>
+        private static IEnumerator ExpectedDetail(Dictionary<string, string> table, MacHarnessStepContext c, string id, bool helper, IEnumerator step)
+        {
+            if (helper)
+            {
+                string? answer = null;
+                yield return c.Ask(a => answer = a, "front");
+                if (answer == null || !MacHarnessProtocol.IsSuccess(answer))
+                {
+                    c.Fail($"front {answer ?? "none"}");
+                    yield break;
+                }
+            }
+            yield return step;
+            if (c.Outcome != MacHarnessResults.Pass || !table.TryGetValue(id, out string? want)) yield break;
+            if (Comparable(c.Detail) != Comparable(want)) c.Fail($"got: {c.Detail} | expected: {want}");
+        }
+
+        /// <summary>Control characters as '?', as the results file writes them.</summary>
+        private static string Comparable(string text) => new(text.Select(ch => char.IsControl(ch) ? '?' : ch).ToArray());
+
+        /// <summary>Wraps every step whose name starts with <paramref name="prefix"/> in <see cref="ExpectedDetail"/>.</summary>
+        private static void ExpectAll(Dictionary<string, (Step Run, bool NeedsHelper)> steps, string prefix, Dictionary<string, string> table)
+        {
+            foreach (string id in steps.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToArray())
+            {
+                (Step run, bool helper) = steps[id];
+                steps[id] = (c => ExpectedDetail(table, c, id, helper, run(c)), helper);
+            }
+        }
+
         private static IEnumerator CApiVersion(MacHarnessStepContext c)
         {
             uint version = MacNativeToolkitCApi.ntk_version();

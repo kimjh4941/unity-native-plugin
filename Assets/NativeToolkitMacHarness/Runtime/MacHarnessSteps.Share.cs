@@ -39,7 +39,7 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             steps["ms-11b"] = (c => ShareWhileOpen(c, "service"), true);
             steps["ms-11c"] = (c => ShareWhileOpen(c, "null"), true);
             steps["ms-11d"] = (c => ShareWhileOpen(c, "bad-url"), true);
-            steps["ms-11e"] = (c => WithoutGc(ShareThenDialog(c)), true);
+            steps["ms-11e"] = (c => DialogGc(ShareThenDialog(c)), true);
             steps["ms-12"] = (c => ShareFromBackground(c, viaService: false, Text()), true);
             steps["ms-13"] = (c => ServiceRecord(c, UnknownService, Text()), true);
             steps["ms-14"] = (c => ShareRecord(c, Text(), PickerCopy), true);
@@ -57,7 +57,12 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             steps["ms-24"] = (c => ShareRecord(c, Payload(new MacShareItem { type = "text", value = null! }), null), false);
             steps["ms-25"] = (c => ShareRecord(c, Payload(null!), null), false);
             steps["ms-26"] = (c => ServiceRecord(c, null!, Text(), helper: false), false);
+
+            // native-toolkit 2.0.0 (artifact/macos/share, C ABI design v3): the expected `detail` of every item.
+            AddShare2Steps(steps);
         }
+
+        static partial void AddShare2Steps(Dictionary<string, (Step Run, bool NeedsHelper)> steps);
 
         private delegate IEnumerator PickerScript(MacHarnessStepContext c, List<string> rec, Func<bool> resultArrived);
 
@@ -120,7 +125,12 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             bool answered = false;
             MacShareManager.Instance.ShareViaService(UnknownService, Text(), r => { answered = true; error = r.ErrorMessage; });
             yield return MacHarnessStepContext.Until(() => answered, 10f);
+#if NTK_MAC_CABI_2_SHARE
+            // Only the missing service's own failure means nothing is in progress (Share design v3, 4; review v1, R-9).
+            done(!answered || error != $"Sharing service unavailable: {UnknownService}.");
+#else
             done(!answered || (error != null && error.IndexOf("in progress", StringComparison.OrdinalIgnoreCase) >= 0));
+#endif
         }
 
         private static IEnumerator ShareRecord(MacHarnessStepContext c, MacShareContentPayload? payload, PickerScript? script)

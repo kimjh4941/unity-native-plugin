@@ -90,33 +90,8 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             steps["md-31"] = (c => NullMessages(c), true);
             steps["md-32"] = (c => PanelRecord(c, PanelKind.Save, null, fx => Helper1("panel-cancel"), saveName: null), true);
 
-            foreach (string id in steps.Keys.Where(k => k.StartsWith("md-", StringComparison.Ordinal)).ToArray())
-            {
-                (Step run, bool helper) = steps[id];
-                steps[id] = (c => Expected(c, id, helper, run(c)), helper);
-            }
+            ExpectAll(steps, "md-", s_dialogExpected);
         }
-
-        /// <summary>Front first (when the step shows something), then the step, then its `detail` against the table.</summary>
-        private static IEnumerator Expected(MacHarnessStepContext c, string id, bool helper, IEnumerator step)
-        {
-            if (helper)
-            {
-                string? answer = null;
-                yield return c.Ask(a => answer = a, "front");
-                if (answer == null || !MacHarnessProtocol.IsSuccess(answer))
-                {
-                    c.Fail($"front {answer ?? "none"}");
-                    yield break;
-                }
-            }
-            yield return step;
-            if (c.Outcome != MacHarnessResults.Pass || !s_dialogExpected.TryGetValue(id, out string? want)) yield break;
-            if (Comparable(c.Detail) != Comparable(want)) c.Fail($"got: {c.Detail} | expected: {want}");
-        }
-
-        /// <summary>Control characters as '?', as the results file writes them.</summary>
-        private static string Comparable(string text) => new(text.Select(ch => char.IsControl(ch) ? '?' : ch).ToArray());
 
         private static IEnumerator CollectWhileOpen(List<string> rec)
         {

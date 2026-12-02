@@ -43,6 +43,12 @@ namespace JonghyunKim.NativeToolkit.Tests
             "ntk_dialog_result_directory",
             "ntk_dialog_result_save_path",
             "ntk_dialog_result_free",
+            // Share (artifact/macos/share, C ABI design v3, D-9).
+            "ntk_share_content_async",
+            "ntk_share_with_service_async",
+            "ntk_share_result_completed",
+            "ntk_share_result_service_name",
+            "ntk_share_result_free",
         };
 
         /// <summary>
@@ -64,6 +70,11 @@ namespace JonghyunKim.NativeToolkit.Tests
             ["ntk_dialog_result_directory"] = "IntPtr(IntPtr, out UIntPtr)",
             ["ntk_dialog_result_save_path"] = "IntPtr(IntPtr, out UIntPtr)",
             ["ntk_dialog_result_free"] = "Void(IntPtr)",
+            ["ntk_share_content_async"] = "Int32(ref Request, IntPtr, IntPtr, IntPtr)",
+            ["ntk_share_with_service_async"] = "Int32(IntPtr, ref ServiceRequest, IntPtr, IntPtr, IntPtr)",
+            ["ntk_share_result_completed"] = "Int32(IntPtr)",
+            ["ntk_share_result_service_name"] = "IntPtr(IntPtr, out UIntPtr)",
+            ["ntk_share_result_free"] = "Void(IntPtr)",
         };
 
         private static string SignatureOf(MethodInfo method)
@@ -97,6 +108,8 @@ namespace JonghyunKim.NativeToolkit.Tests
         /// <summary>ntk_dialog_result_fn and ntk_dialog_help_fn (Dialog.h).</summary>
         [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Dialog.MacDialogCApi.ResultCallback), "Void(IntPtr, UInt64, Int32, UInt32, IntPtr)")]
         [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Dialog.MacDialogCApi.HelpCallback), "Void(IntPtr, UInt64)")]
+        // ntk_share_result_fn: no request ID (Share design v3, D-9).
+        [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Share.MacShareCApi.ResultCallback), "Void(IntPtr, Int32, UInt32, IntPtr)")]
         public void TheDialogCallbacksHaveTheHeadersSignatures(Type callback, string signature)
         {
             Assert.AreEqual(signature, SignatureOf(callback.GetMethod("Invoke")!));

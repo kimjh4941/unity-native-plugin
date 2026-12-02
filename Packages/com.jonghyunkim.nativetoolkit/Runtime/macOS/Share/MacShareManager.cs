@@ -4,7 +4,13 @@
 namespace JonghyunKim.NativeToolkit.Runtime.macOS.Share
 {
     using System;
+    using System.Collections.Generic;
+    using System.Runtime.InteropServices;
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+    using AOT;
+#endif
     using JonghyunKim.NativeToolkit.Runtime.Common;
+    using JonghyunKim.NativeToolkit.Runtime.macOS.Common;
     using UnityEngine;
 
     /// <summary>
@@ -13,9 +19,10 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Share
     /// referenced and tested from the Editor regardless of build target.
     /// </summary>
     /// <remarks>
-    /// Unavailable until stage 3 of the C ABI migration moves it to native-toolkit 2.0.0
-    /// (artifact/topics/macos-c-abi-2, 3-S design v3, 1.6): the 1.x bridge it called is gone, so every
-    /// call that passes the checks below fails the way the Editor always did.
+    /// Calls native-toolkit's C ABI 2.0.0 (<c>Share.h</c>; artifact/macos/share, C ABI design v3). Every call
+    /// reports exactly once, on a later Update: <see cref="ShareCompleted"/> first, then the call's own callback
+    /// (each call keeps its own; 1.x kept the last one only). The content is cleaned the way 1.x did (null items,
+    /// unknown types, null values and lists holding null are dropped, with a warning).
     /// </remarks>
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, sourceNamespace: "JonghyunKim.NativeToolkit.Runtime.Share")]
     public class MacShareManager : MonoBehaviour
@@ -55,10 +62,14 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Share
         public event Action<MacShareResult>? ShareCompleted;
 
 
-        // Per-call user callbacks (stored between native call and result callback).
-        // Note: last-registered callback wins when the same operation is called concurrently.
-        private static Action<MacShareResult>? s_onShare;
-        private static Action<MacShareResult>? s_onShareViaService;
+        // The accepted shares, by the number passed as user_data (D-1).
+        private static readonly MacShareCalls s_calls = new();
+
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+        // A static delegate, so its function pointer stays valid for the process (D-7, R-3).
+        private static readonly MacShareCApi.ResultCallback s_onResult = OnResult;
+        private static readonly IntPtr s_onResultPointer = Marshal.GetFunctionPointerForDelegate(s_onResult);
+#endif
 
         private void Awake()
         {
@@ -82,8 +93,8 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Share
             Debug.Log($"[{LogTag}][{nameof(OnDestroy)}]");
             if (_instance != this) return;
 
-            s_onShare = null;
-            s_onShareViaService = null;
+            // The callers' callbacks go; the operations and names stay for the completions still to come (D-1).
+            s_calls.DropCallbacks();
             _instance = null;
         }
 
@@ -104,16 +115,35 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Share
         public void Share(MacShareContentPayload? payload, Action<MacShareResult>? onResult = null)
         {
             Debug.Log($"[{LogTag}][{nameof(Share)}] itemCount: {payload?.items?.Length ?? 0}, hasCallback: {onResult != null}");
-
-            s_onShare = onResult;
-
             if (payload == null || payload.items == null || payload.items.Length == 0)
             {
-                FireShareResult(MacShareResult.Failure(OperationShare, "No shareable items were provided."));
+                Reject(OperationShare, onResult, MacShareCApi.NoItems);
+                return;
+            }
+            if (!MacNativeToolkitCApi.IsAvailable)
+            {
+                Reject(OperationShare, onResult, MacShareCApi.NotAvailable);
                 return;
             }
 
-            FireShareResult(MacShareResult.Failure(OperationShare, "macOS share is only available on a macOS Standalone player."));
+            List<(int Kind, string Value)> items = MacShareCApi.CleanItems(payload.items);
+            if (items.Count == 0)
+            {
+                Reject(OperationShare, onResult, MacShareCApi.NoItems);
+                return;
+            }
+            string[]? excluded = MacShareCApi.CleanList(payload.excludedServiceTitles, "excludedServiceTitles");
+            MacShareCApi.WarnOnNul(Values(items, excluded));
+
+            Submit(OperationShare, null, onResult, (allocated, userData) =>
+            {
+                MacShareCApi.Request request = MacShareCApi.BuildRequest(items, excluded, allocated);
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+                return MacShareCApi.ntk_share_content_async(ref request, s_onResultPointer, userData, IntPtr.Zero);
+#else
+                return MacShareCApi.ErrorNotSupported;
+#endif
+            });
         }
 
         /// <summary>
@@ -129,39 +159,151 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Share
         public void ShareViaService(string serviceName, MacShareContentPayload? payload, Action<MacShareResult>? onResult = null)
         {
             Debug.Log($"[{LogTag}][{nameof(ShareViaService)}] serviceName: {serviceName}, itemCount: {payload?.items?.Length ?? 0}, hasCallback: {onResult != null}");
-
-            s_onShareViaService = onResult;
-
             if (string.IsNullOrEmpty(serviceName))
             {
-                FireShareViaServiceResult(MacShareResult.Failure(OperationShareViaService, "Sharing service name must not be empty."));
+                Reject(OperationShareViaService, onResult, MacShareCApi.EmptyServiceName);
                 return;
             }
-
             if (payload == null || payload.items == null || payload.items.Length == 0)
             {
-                FireShareViaServiceResult(MacShareResult.Failure(OperationShareViaService, "No shareable items were provided."));
+                Reject(OperationShareViaService, onResult, MacShareCApi.NoItems);
+                return;
+            }
+            if (!MacNativeToolkitCApi.IsAvailable)
+            {
+                Reject(OperationShareViaService, onResult, MacShareCApi.NotAvailable);
                 return;
             }
 
-            FireShareViaServiceResult(MacShareResult.Failure(OperationShareViaService, "macOS share is only available on a macOS Standalone player."));
+            List<(int Kind, string Value)> items = MacShareCApi.CleanItems(payload.items);
+            if (items.Count == 0)
+            {
+                Reject(OperationShareViaService, onResult, MacShareCApi.NoItems);
+                return;
+            }
+            string[]? recipients = MacShareCApi.CleanList(payload.recipients, "recipients");
+            string? subject = MacShareCApi.CleanSubject(payload.subject);
+            var values = new List<string?>(Values(items, recipients)) { subject, serviceName };
+            MacShareCApi.WarnOnNul(values);
+
+            Submit(OperationShareViaService, serviceName, onResult, (allocated, userData) =>
+            {
+                MacShareCApi.ServiceRequest request = MacShareCApi.BuildServiceRequest(items, recipients, subject, allocated);
+                IntPtr name = MacNativeToolkitCApi.AllocUtf8(serviceName, allocated);
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+                return MacShareCApi.ntk_share_with_service_async(name, ref request, s_onResultPointer, userData, IntPtr.Zero);
+#else
+                return MacShareCApi.ErrorNotSupported;
+#endif
+            });
         }
 
-        private static void FireShareResult(MacShareResult result)
+        private static IEnumerable<string?> Values(List<(int Kind, string Value)> items, string[]? list)
         {
-            var cb = s_onShare; // snapshot (guards against overlapping calls)
-            s_onShare = null;
-            var common = _instance?.ShareCompleted;
-            UnityMainThreadDispatcher.Instance.Enqueue(() => InvokeInOrder(result, common, cb));
+            foreach (var item in items) yield return item.Value;
+            if (list == null) yield break;
+            foreach (string value in list) yield return value;
         }
 
-        private static void FireShareViaServiceResult(MacShareResult result)
+        /// <summary>
+        /// A result decided in C#: <see cref="ShareCompleted"/> then the callback on the next Update, as 1.x did (D-6).
+        /// The event is read now, as 1.x's FireShareResult did.
+        /// </summary>
+        private static void Reject(string operation, Action<MacShareResult>? onResult, string message)
         {
-            var cb = s_onShareViaService; // snapshot (guards against overlapping calls)
-            s_onShareViaService = null;
-            var common = _instance?.ShareCompleted;
-            UnityMainThreadDispatcher.Instance.Enqueue(() => InvokeInOrder(result, common, cb));
+            MacShareResult result = MacShareResult.Failure(operation, message);
+            Action<MacShareResult>? common = _instance?.ShareCompleted;
+            UnityMainThreadDispatcher.Instance.Enqueue(() => InvokeInOrder(result, common, onResult));
         }
+
+        /// <summary>
+        /// Registers the share, builds and calls through <paramref name="show"/> (the C ABI on a player, a fake in the
+        /// tests) and frees what was allocated. A rejection or an exception drops the share and reports it like a check
+        /// that failed (D-1, D-6).
+        /// </summary>
+        internal static void Submit(string operation, string? serviceName, Action<MacShareResult>? onResult, Func<List<IntPtr>, IntPtr, int> show)
+        {
+            var allocated = new List<IntPtr>();
+            long number = s_calls.Add(operation, serviceName, onResult);
+            string? failure = null;
+            try
+            {
+                int error = show(allocated, new IntPtr(number));
+                if (error != MacShareCApi.ErrorNone)
+                {
+                    s_calls.Remove(number);
+                    failure = MacShareCApi.EntryFailureMessage(error);
+                    Debug.LogError($"[{LogTag}][{operation}] {failure}");
+                }
+            }
+            catch (Exception ex)
+            {
+                s_calls.Remove(number);
+                Debug.LogError($"[{LogTag}][{operation}] {ex.Message}");
+                failure = $"Internal error: {ex.Message}";
+            }
+            finally
+            {
+                MacNativeToolkitCApi.FreeAll(allocated);
+            }
+            if (failure != null) Reject(operation, onResult, failure);
+        }
+
+        /// <summary>
+        /// A completion (D-1, D-7, D-12): takes the share of <paramref name="number"/>, makes its result with the
+        /// operation and name the table kept, copies <see cref="ShareCompleted"/> of the current instance now (as 1.x
+        /// did), and calls it and the share's callback on the next Update. A number the table does not hold is logged
+        /// and dropped.
+        /// </summary>
+        internal static void Complete(long number, int error, bool completed, string? chosenService)
+        {
+            if (!s_calls.TryTake(number, out MacShareCalls.Call call))
+            {
+                Debug.LogWarning($"[{LogTag}] A completion for an unknown share ({number}) was dropped.");
+                return;
+            }
+            MacShareResult result = MacShareCApi.ToResult(call.Operation, call.ServiceName, error, completed, chosenService);
+            Action<MacShareResult>? common = _instance?.ShareCompleted;
+            Action<MacShareResult>? perCall = call.Callback;
+            UnityMainThreadDispatcher.Instance.Enqueue(() => InvokeInOrder(result, common, perCall));
+        }
+
+        /// <summary>The shares waiting for their completion (tests).</summary>
+        internal static MacShareCalls Calls => s_calls;
+
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+        /// <summary><c>ntk_share_result_fn</c>, on the main thread: reads, frees, and passes the values on (D-7).</summary>
+        [MonoPInvokeCallback(typeof(MacShareCApi.ResultCallback))]
+        private static void OnResult(IntPtr userData, int error, uint systemCode, IntPtr result)
+        {
+            try
+            {
+                bool completed = false;
+                string? service = null;
+                if (error == MacShareCApi.ErrorNone)
+                {
+                    if (result == IntPtr.Zero)
+                    {
+                        error = MacShareCApi.ErrorUnknown;
+                    }
+                    else
+                    {
+                        completed = MacShareCApi.ntk_share_result_completed(result) == 1;
+                        service = MacNativeToolkitCApi.ReadUtf8OrNull(MacShareCApi.ntk_share_result_service_name(result, out UIntPtr size), size);
+                    }
+                }
+                Complete(userData.ToInt64(), error, completed, service);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[{LogTag}][{nameof(OnResult)}] {ex.Message}");
+            }
+            finally
+            {
+                if (result != IntPtr.Zero) MacShareCApi.ntk_share_result_free(result);
+            }
+        }
+#endif
 
         /// <summary>
         /// Invokes the common event followed by the per-call callback, swallowing any exception
