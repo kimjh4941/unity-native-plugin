@@ -8,7 +8,9 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
     using System.Globalization;
 
     /// <summary>
-    /// Turns the macOS clipboard bridge responses into the public result payloads.
+    /// Reads the values JSON of <c>ntk_clipboard_detect_values_async</c> (the shape of 1.x's bridge) into the public
+    /// result (artifact/macos/clipboard, C ABI design v5, D-11). The other 1.x responses are read from the C ABI's
+    /// handles now (stage 4 removed their readers).
     /// <para>
     /// Every method returns <c>false</c> rather than throwing. A response the native layer reported
     /// as a success but that cannot be read is a failure to the caller
@@ -18,8 +20,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
     /// <para>
     /// Two shapes of "absent" are distinguished, because the native side uses both deliberately:
     /// an explicit <c>null</c> means "asked for and not found", while a missing key means the
-    /// response does not match the schema. The one exception is <c>scope.name</c>, which Swift's
-    /// synthesised encoder omits for the general pasteboard.
+    /// response does not match the schema.
     /// </para>
     /// <para>
     /// Intentional deviation from the "log every internal method" rule in csharp.md: these methods
@@ -28,221 +29,6 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
     /// </summary>
     internal static class MacClipboardJsonParser
     {
-        /// <summary>Parses <c>OwnershipJson</c>, returned by copy and append.</summary>
-        internal static bool TryParseOwnership(string? json, out MacPasteboardOwnership? ownership)
-        {
-            ownership = null;
-            MacJsonValue? root = MacClipboardJsonReader.Parse(json);
-            if (root == null) { return false; }
-
-            if (!TryReadScopeMember(root, "scope", out MacPasteboardScope? scope)) { return false; }
-            if (!TryReadInt64(root, "changeCount", out long changeCount)) { return false; }
-
-            ownership = new MacPasteboardOwnership(scope!, changeCount);
-            return true;
-        }
-
-        /// <summary>Parses <c>ScopeResultJson</c>, returned by createPasteboard.</summary>
-        internal static bool TryParseScopeResult(string? json, out MacPasteboardScope? scope)
-        {
-            scope = null;
-            MacJsonValue? root = MacClipboardJsonReader.Parse(json);
-            return root != null && TryReadScopeMember(root, "scope", out scope);
-        }
-
-        /// <summary>Parses <c>ReadResultJson</c>.</summary>
-        internal static bool TryParseReadResult(string? json, out MacClipboardReadContents? contents)
-        {
-            contents = null;
-            MacJsonValue? root = MacClipboardJsonReader.Parse(json);
-            if (root == null) { return false; }
-            if (!TryReadInt64(root, "changeCount", out long changeCount)) { return false; }
-            if (!root.TryGetMember("items", out MacJsonValue items) || items.Kind != MacJsonValueKind.Array)
-            {
-                return false;
-            }
-
-            var parsed = new List<MacClipboardItem>();
-            foreach (MacJsonValue item in items.AsArray())
-            {
-                if (!item.TryGetMember("representations", out MacJsonValue reps)
-                    || reps.Kind != MacJsonValueKind.Object)
-                {
-                    return false;
-                }
-
-                var map = new Dictionary<string, byte[]>();
-                foreach (string key in reps.MemberNames())
-                {
-                    MacJsonValue? encoded = reps.GetMemberOrNull(key);
-                    if (encoded == null) { return false; }
-                    MacJsonBase64Status status = encoded.TryGetBase64Bytes(
-                        MacClipboardLimits.MaxResponseBytesPerRepresentation, out byte[]? bytes);
-                    if (status != MacJsonBase64Status.Success || bytes == null) { return false; }
-                    map[key] = bytes;
-                }
-                parsed.Add(new MacClipboardItem(map));
-            }
-
-            contents = new MacClipboardReadContents(changeCount, parsed);
-            return true;
-        }
-
-        /// <summary>
-        /// Parses <c>ReadDataJson</c>. A <c>data</c> member written as an explicit null is a
-        /// success with no bytes, which is why the payload is reported separately from the result.
-        /// </summary>
-        internal static bool TryParseReadData(string? json, out byte[]? data)
-        {
-            data = null;
-            MacJsonValue? root = MacClipboardJsonReader.Parse(json);
-            // The key is always written, so its absence is a schema mismatch rather than "no data".
-            if (root == null || !root.TryGetMember("data", out MacJsonValue value)) { return false; }
-            if (value.IsNull) { return true; }
-
-            MacJsonBase64Status status = value.TryGetBase64Bytes(
-                MacClipboardLimits.MaxResponseBytesPerRepresentation, out byte[]? bytes);
-            if (status != MacJsonBase64Status.Success || bytes == null) { return false; }
-
-            data = bytes;
-            return true;
-        }
-
-        /// <summary>Parses <c>SnapshotJson</c>.</summary>
-        internal static bool TryParseSnapshot(string? json, out MacClipboardSnapshot? snapshot)
-        {
-            snapshot = null;
-            MacJsonValue? root = MacClipboardJsonReader.Parse(json);
-            if (root == null) { return false; }
-            if (!TryReadInt64(root, "changeCount", out long changeCount)) { return false; }
-
-            if (!root.TryGetMember("itemTypes", out MacJsonValue itemTypes)
-                || itemTypes.Kind != MacJsonValueKind.Array)
-            {
-                return false;
-            }
-            var types = new List<IReadOnlyList<string>>();
-            foreach (MacJsonValue perItem in itemTypes.AsArray())
-            {
-                if (perItem.Kind != MacJsonValueKind.Array) { return false; }
-                var one = new List<string>();
-                foreach (MacJsonValue t in perItem.AsArray())
-                {
-                    if (!t.TryGetString(out string s)) { return false; }
-                    one.Add(s);
-                }
-                types.Add(one);
-            }
-
-            if (!root.TryGetMember("matchingItemIndexes", out MacJsonValue indexes)
-                || indexes.Kind != MacJsonValueKind.Array)
-            {
-                return false;
-            }
-            var matching = new List<int>();
-            foreach (MacJsonValue i in indexes.AsArray())
-            {
-                // int, not long: these index a managed collection.
-                if (!i.TryGetInt(out int index)) { return false; }
-                matching.Add(index);
-            }
-
-            snapshot = new MacClipboardSnapshot(changeCount, types, matching);
-            return true;
-        }
-
-        /// <summary>Parses <c>ChangeCountJson</c>, returned by clear.</summary>
-        internal static bool TryParseChangeCount(string? json, out long changeCount)
-        {
-            changeCount = 0;
-            MacJsonValue? root = MacClipboardJsonReader.Parse(json);
-            return root != null && TryReadInt64(root, "changeCount", out changeCount);
-        }
-
-        /// <summary>Parses <c>BoolJson</c>, returned by checkForegroundChange.</summary>
-        internal static bool TryParseBool(string? json, out bool value)
-        {
-            value = false;
-            MacJsonValue? root = MacClipboardJsonReader.Parse(json);
-            return root != null
-                && root.TryGetMember("value", out MacJsonValue member)
-                && member.TryGetBool(out value);
-        }
-
-        /// <summary>Parses <c>AccessBehaviorJson</c>.</summary>
-        internal static bool TryParseAccessBehavior(string? json, out MacClipboardAccessBehavior behavior)
-        {
-            behavior = MacClipboardAccessBehavior.Unknown;
-            MacJsonValue? root = MacClipboardJsonReader.Parse(json);
-            if (root == null
-                || !root.TryGetMember("value", out MacJsonValue member)
-                || !member.TryGetString(out string raw))
-            {
-                return false;
-            }
-            // A value this package does not know maps to Unknown rather than failing: the native
-            // layer may gain a case first, and an access behaviour is advisory.
-            behavior = MacClipboardDetectionPatternExtensions.ParseAccessBehavior(raw);
-            return true;
-        }
-
-        /// <summary>
-        /// Parses <c>PatternsJson</c>, which is a bare top-level array rather than an object.
-        /// Unknown pattern names are skipped so a newer native layer does not break the read.
-        /// </summary>
-        internal static bool TryParsePatterns(
-            string? json, out IReadOnlyList<MacClipboardDetectionPattern> patterns)
-        {
-            patterns = Array.Empty<MacClipboardDetectionPattern>();
-            MacJsonValue? root = MacClipboardJsonReader.Parse(json);
-            if (root == null || root.Kind != MacJsonValueKind.Array) { return false; }
-
-            var parsed = new List<MacClipboardDetectionPattern>();
-            foreach (MacJsonValue value in root.AsArray())
-            {
-                if (!value.TryGetString(out string raw)) { return false; }
-                if (MacClipboardDetectionPatternExtensions.TryParsePattern(
-                        raw, out MacClipboardDetectionPattern pattern))
-                {
-                    parsed.Add(pattern);
-                }
-            }
-            patterns = parsed;
-            return true;
-        }
-
-        /// <summary>Parses <c>DetectedMetadataJson</c>.</summary>
-        internal static bool TryParseDetectedMetadata(string? json, out MacClipboardDetectedMetadata? metadata)
-        {
-            metadata = null;
-            MacJsonValue? root = MacClipboardJsonReader.Parse(json);
-            if (root == null
-                || !root.TryGetMember("metadataTypes", out MacJsonValue types)
-                || types.Kind != MacJsonValueKind.Array)
-            {
-                return false;
-            }
-
-            var parsed = new List<MacClipboardMetadataType>();
-            foreach (MacJsonValue value in types.AsArray())
-            {
-                if (!value.TryGetString(out string raw)) { return false; }
-                if (MacClipboardDetectionPatternExtensions.TryParseMetadataType(
-                        raw, out MacClipboardMetadataType type))
-                {
-                    parsed.Add(type);
-                }
-            }
-
-            // Written as an explicit null when absent, so the key must be present.
-            if (!root.TryGetMember("contentTypeIdentifier", out MacJsonValue contentType)) { return false; }
-            string? identifier = null;
-            if (!contentType.IsNull && !contentType.TryGetString(out identifier!)) { return false; }
-
-            metadata = new MacClipboardDetectedMetadata(parsed, contentType.IsNull ? null : identifier);
-            return true;
-        }
-
         /// <summary>Parses <c>DetectedValuesJson</c>.</summary>
         internal static bool TryParseDetectedValues(string? json, out MacClipboardDetectedValues? values)
         {
@@ -388,59 +174,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             return true;
         }
 
-        /// <summary>Parses <c>ChangeEventJson</c>, delivered while observation is running.</summary>
-        internal static bool TryParseChangeEvent(string? json, out MacClipboardChangeEvent? changeEvent)
-        {
-            changeEvent = null;
-            MacJsonValue? root = MacClipboardJsonReader.Parse(json);
-            if (root == null) { return false; }
-            if (!TryReadScopeMember(root, "scope", out MacPasteboardScope? scope)) { return false; }
-            if (!TryReadInt64(root, "changeCount", out long changeCount)) { return false; }
-
-            changeEvent = new MacClipboardChangeEvent(scope!, changeCount);
-            return true;
-        }
-
         // ── helpers ──────────────────────────────────────────────────────────
-
-        private static bool TryReadScopeMember(MacJsonValue parent, string key, out MacPasteboardScope? scope)
-        {
-            scope = null;
-            if (!parent.TryGetMember(key, out MacJsonValue value)
-                || value.Kind != MacJsonValueKind.Object
-                || !TryReadString(value, "kind", out string kind))
-            {
-                return false;
-            }
-
-            // The general pasteboard has no name, and Swift's synthesised encoder omits the key
-            // rather than writing null. This is the one place a missing key is not a mismatch.
-            if (kind == "general")
-            {
-                scope = MacPasteboardScope.General;
-                return true;
-            }
-
-            if (!TryReadString(value, "name", out string name) || string.IsNullOrWhiteSpace(name))
-            {
-                return false;
-            }
-            scope = kind switch
-            {
-                "named" => MacPasteboardScope.Named(name),
-                "unique" => MacPasteboardScope.Unique(name),
-                _ => null,
-            };
-            return scope != null;
-        }
-
-        private static bool TryReadInt64(MacJsonValue parent, string key, out long value)
-        {
-            value = 0;
-            // TryGetInt64, not TryGetInt: every native changeCount is a Swift Int, so a value past
-            // int.MaxValue is a normal response rather than a malformed one.
-            return parent.TryGetMember(key, out MacJsonValue member) && member.TryGetInt64(out value);
-        }
 
         private static bool TryReadString(MacJsonValue parent, string key, out string value)
         {

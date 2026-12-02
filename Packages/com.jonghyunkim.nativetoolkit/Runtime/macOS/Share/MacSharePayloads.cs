@@ -45,7 +45,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Share
     /// <remarks>
     /// <see cref="items"/> is expected to contain non-null entries under normal usage. Null
     /// entries are tolerated defensively (e.g. from Unity serialization or externally generated
-    /// data): <c>MacShareJsonBuilder</c> excludes them rather than throwing.
+    /// data): the Manager excludes them rather than throwing.
     /// </remarks>
     [Serializable]
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, sourceNamespace: "JonghyunKim.NativeToolkit.Runtime.Share")]
