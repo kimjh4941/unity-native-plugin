@@ -11,9 +11,9 @@
 
 ## 次にすること（再開の手がかり。区切りごとに書き直す）
 
-最終更新: 2026-12-02 08:37
+最終更新: 2026-12-02 10:10
 
-1. **段 3 の Dialog は終わった**（[結果](../../macos/dialog/results/2026-12-02-macos-dialog-cabi-result-v1.md)、[設計 v3](../../macos/dialog/designs/2026-12-02-macos-dialog-cabi-design-v3.md)、[項目の表 v4](../../macos/dialog/designs/2026-12-02-macos-dialog-vm-test-plan-v4.md)）。`MacDialogManager` は C ABI 2.0.0 を呼び、VM の 15・26 の Mono・IL2CPP で Dialog の全項目が期待の全文と一致した。K-1（GC）と K-2（NULL で落ちる）は直った。native-toolkit の負の weight の不具合を報告し、直した dist `31514fd5` に替えた。**次は段 3 の Share**（Dialog と同じ順: 機能の写し方の設計 → レビュー → 実装 → 3-R の表の 2.0.0 の期待で VM。ハーネスは `NTK_MAC_CABI_2_SHARE`）。段 3-S は [結果](results/2026-12-02-macos-c-abi-3s-switch-result-v1.md)
+1. **段 3 の Dialog と Share は終わった**（Dialog: [結果](../../macos/dialog/results/2026-12-02-macos-dialog-cabi-result-v1.md)、[実装レビューの対応](../../macos/dialog/reviews/2026-12-02-macos-cabi-3s-dialog-implementation-review-v1-response.md)。Share: [結果](../../macos/share/results/2026-12-02-macos-share-cabi-result-v1.md)、[設計 v3](../../macos/share/designs/2026-12-02-macos-share-cabi-design-v3.md)、[項目の表 v5](../../macos/share/designs/2026-12-02-macos-share-vm-test-plan-v5.md)）。どちらも VM の 15・26 の Mono・IL2CPP で全項目が期待の全文と一致した。native-toolkit の dist は `31514fd5`（負の weight の直し）。**次は Share の実装レビュー**（サブエージェントと Codex。Dialog と同じ）、**それから段 3 の Clipboard**（設計 → レビュー → 実装 → VM。ハーネスは `NTK_MAC_CABI_2_CLIPBOARD`）。段 3-S は [結果](results/2026-12-02-macos-c-abi-3s-switch-result-v1.md)
 2. **1.x の既知の不具合 2 つ**（段 3-R に書く。結果のファイルの表。**どちらも 2.0.0 では直った**）: (a) このリポジトリの `MacDialogManager` が参照を持たないクロージャーの delegate をネイティブに渡し、ダイアログを開いている間に GC が走ると結果が失われる（利用者に報告済み。1.x を直すかは利用者の判断）。ハーネスのダイアログの手順は段 3 で Dialog を移すまで GC を止めて流す（`WithoutGc`、移したら外す）。(b) native-toolkit の UnityMacPlugin の `showFileDialog` などが message の NULL で落ちる（native-toolkit は 1.x を直さない。2.0.0 は NULL を「message なし」）
 3. VM は共有の排他（`~/.tart/ntk-vm.lock`）をスクリプトが持つ。native-toolkit が持っている間は待つ（`python3 scripts/ntk_vm_lock.py status`）。使う前と後の知らせも続ける
 4. **組み直した dist が届いた**: native-toolkit `dist/1.15.0/mac` は `b9eabeb2`（`feature/NTKIT-19`）。ヘッダーの値・型・名前と振る舞いの差分の表は native-toolkit-1e の 2026-12-02 01:00 ごろの知らせと、第 2 部の 16 章・17.5・17.6・付録 A。段 3-S で `Mac*CApi` の宣言と照合のテスト（MU-12）に入れる
