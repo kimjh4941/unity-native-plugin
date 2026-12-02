@@ -323,10 +323,8 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
         }
 
         /// <summary>
-        /// Passes a request to the C ABI (D-1, D-10): registers the call, builds and calls through
-        /// <paramref name="show"/>, and frees what was allocated when it returns. A C ABI that cannot be used, a
-        /// rejection and an exception before acceptance raise the kind's event once, within the call; an exception after
-        /// acceptance is logged only, because the completion still comes (R2-5).
+        /// Passes a request to the C ABI (D-1, D-10). A C ABI that cannot be used raises the kind's event once, within
+        /// the call; otherwise <see cref="Submit"/>.
         /// </summary>
         private void ShowNative(MacDialogCApi.Kind kind, Func<List<IntPtr>, IntPtr, int> show)
         {
@@ -335,38 +333,42 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
                 RaiseFailure(kind, MacDialogCApi.NativeUnavailableMessage(kind));
                 return;
             }
+            Submit(kind, show);
+        }
 
+        /// <summary>
+        /// Registers the call, builds and calls through <paramref name="show"/> (the C ABI on a player, a fake in the
+        /// tests), and frees what was allocated when it returns. A rejection or an exception drops the call and raises
+        /// the kind's event once, within the call, after everything else: a subscriber's exception leaves to the caller
+        /// and is never taken for a failure of the request (implementation review v1, Codex C-1, R-2).
+        /// </summary>
+        internal void Submit(MacDialogCApi.Kind kind, Func<List<IntPtr>, IntPtr, int> show)
+        {
             var allocated = new List<IntPtr>();
             long number = s_calls.Add(this, kind);
-            bool accepted = false;
+            string? failure = null;
             try
             {
                 int error = show(allocated, new IntPtr(number));
-                if (error == MacDialogCApi.ErrorNone)
+                if (error != MacDialogCApi.ErrorNone)
                 {
-                    accepted = true;
-                    return;
+                    s_calls.Remove(number);
+                    failure = MacDialogCApi.EntryFailureMessage(kind, error);
+                    Debug.LogError(failure);
                 }
-                s_calls.Remove(number);
-                string message = MacDialogCApi.EntryFailureMessage(kind, error);
-                Debug.LogError(message);
-                RaiseFailure(kind, message);
             }
             catch (Exception ex)
             {
-                if (accepted)
-                {
-                    Debug.LogError($"{MacDialogCApi.MethodName(kind)} error after it was accepted: {ex.Message}");
-                    return;
-                }
+                // show returns the C ABI's answer last, so an exception means the request was not accepted.
                 s_calls.Remove(number);
                 Debug.LogError($"{MacDialogCApi.MethodName(kind)} error: {ex.Message}");
-                RaiseFailure(kind, $"Internal error: {ex.Message}");
+                failure = $"Internal error: {ex.Message}";
             }
             finally
             {
                 MacNativeToolkitCApi.FreeAll(allocated);
             }
+            if (failure != null) RaiseFailure(kind, failure);
         }
 
         // ── Raising the events ───────────────────────────────────────────────────
@@ -446,6 +448,41 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
         /// <summary>The calls waiting for their completion (EditMode).</summary>
         internal static MacDialogCalls Calls => s_calls;
 
+        /// <summary>
+        /// A completion (D-1, D-11): takes the call of <paramref name="number"/>, reads its answer with
+        /// <paramref name="read"/> (given the kind), and raises the event of the manager that asked on the next Update.
+        /// A number the table does not hold is logged and dropped. Internal so that the Editor's PlayMode checks the
+        /// timing without the C ABI (implementation review v1, Codex C-5).
+        /// </summary>
+        internal static void Complete(long number, Func<MacDialogCApi.Kind, MacDialogCApi.Answer> read)
+        {
+            if (!s_calls.TryTake(number, out MacDialogCalls.Call call))
+            {
+                Debug.LogWarning($"[MacDialogManager] A completion for an unknown call ({number}) was dropped.");
+                return;
+            }
+            MacDialogCApi.Answer answer;
+            try
+            {
+                answer = read(call.Kind);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[MacDialogManager] Could not read a result: {ex.Message}");
+                answer = new MacDialogCApi.Answer(call.Kind, MacDialogCApi.ErrorUnknown);
+            }
+            var owner = (MacDialogManager)call.Owner;
+            UnityMainThreadDispatcher.Instance.Enqueue(() => owner.Raise(answer));
+        }
+
+        /// <summary>A help press of the call of <paramref name="number"/>: on the next Update (D-7).</summary>
+        internal static void HelpPressed(long number)
+        {
+            if (!s_calls.TryPeek(number, out MacDialogCalls.Call call)) return;
+            var owner = (MacDialogManager)call.Owner;
+            UnityMainThreadDispatcher.Instance.Enqueue(owner.RaiseHelp);
+        }
+
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
         /// <summary>
         /// <c>ntk_dialog_result_fn</c>, on the main thread (D-11): reads the result, frees it, and raises the event of
@@ -456,23 +493,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
         {
             try
             {
-                if (!s_calls.TryTake(userData.ToInt64(), out MacDialogCalls.Call call))
-                {
-                    Debug.LogWarning($"[MacDialogManager] A completion for an unknown call ({userData.ToInt64()}) was dropped.");
-                    return;
-                }
-                MacDialogCApi.Answer answer;
-                try
-                {
-                    answer = MacDialogCApi.ReadAnswer(call.Kind, error, result);
-                }
-                catch (Exception ex)
-                {
-                    Debug.LogError($"[MacDialogManager] Could not read a result: {ex.Message}");
-                    answer = new MacDialogCApi.Answer(call.Kind, MacDialogCApi.ErrorUnknown);
-                }
-                var owner = (MacDialogManager)call.Owner;
-                UnityMainThreadDispatcher.Instance.Enqueue(() => owner.Raise(answer));
+                Complete(userData.ToInt64(), kind => MacDialogCApi.ReadAnswer(kind, error, result));
             }
             catch (Exception ex)
             {
@@ -480,6 +501,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
             }
             finally
             {
+                // Read in Complete before this; freed here whatever happened, so nothing of it leaks (D-11).
                 if (result != IntPtr.Zero) MacDialogCApi.ntk_dialog_result_free(result);
             }
         }
@@ -490,9 +512,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
         {
             try
             {
-                if (!s_calls.TryPeek(userData.ToInt64(), out MacDialogCalls.Call call)) return;
-                var owner = (MacDialogManager)call.Owner;
-                UnityMainThreadDispatcher.Instance.Enqueue(owner.RaiseHelp);
+                HelpPressed(userData.ToInt64());
             }
             catch (Exception ex)
             {

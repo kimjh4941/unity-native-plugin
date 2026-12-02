@@ -450,7 +450,21 @@ run_limited mac-export 3600 900 "$PRIVATE/export.log" "$PRIVATE/export.console.l
 grep -E 'NTK-MAC-HARNESS|\[NativeToolkit\]\[macOS\]|error CS|warning CS' "$PRIVATE/export.log" | sed "s#$ACCOUNT_HOME#~#g" > "$OUT/export-lines.txt" || true
 # The export hook's counts (3-S design v3, V-2): each framework linked and embedded once, the install block, the
 # il2cpp flag.
-grep -E '\[NativeToolkit\]\[macOS\]\[Setup\]' "$OUT/export-lines.txt" | sed 's/^/  /' || fail "the export hook did not run"
+SETUP_LINE="$(grep -E '\[NativeToolkit\]\[macOS\]\[Setup\]' "$OUT/export-lines.txt" | tail -1)"
+[ -n "$SETUP_LINE" ] || fail "the export hook did not run"
+echo "  $SETUP_LINE"
+# Each framework linked and embedded once, and for IL2CPP the C ABI flag once per il2cpp call (implementation review v1,
+# R-6): an Append that doubled one would otherwise pass.
+python3 -I - "$SETUP_LINE" "$BACKEND" <<'PY' || fail "the export hook's counts are not one of each"
+import re, sys
+line, backend = sys.argv[1], sys.argv[2]
+pairs = re.findall(r"(\S+\.xcframework) linked (\d+) embedded (\d+)", line)
+ok = len(pairs) == 2 and all(l == "1" and e == "1" for _, l, e in pairs)
+m = re.search(r"il2cpp calls: (\d+), C ABI linker flags: (\d+)", line)
+if backend == "il2cpp":
+    ok = ok and m is not None and m.group(1) == m.group(2) and m.group(1) != "0"
+sys.exit(0 if ok else 1)
+PY
 restore_plugins
 [ "$(git -C "$ROOT" status --porcelain -- "${SETTINGS_PATHS[@]}")" == "$SETTINGS_BEFORE" ] \
   || fail "the export changed ProjectSettings or a build profile (the Player Settings it sets must be restored)"
@@ -509,8 +523,12 @@ for fw in MacLibrary MacLibraryCApi; do
     || fail "$fw.framework in the .app lost its symbolic links"
 done
 [ ! -e "$APP/Contents/Frameworks/UnityMacPlugin.framework" ] || fail "the .app still has 1.x's UnityMacPlugin.framework"
-SKIP_INSTALL=0
-[[ "$PROFILE_NAME" == *SkipInstall* ]] && SKIP_INSTALL=1
+# What the export actually compiled, not the profile's name (implementation review v1, Codex C-4).
+case "$SETUP_LINE" in
+  *"(skip: True)"*) SKIP_INSTALL=1 ;;
+  *"(skip: False)"*) SKIP_INSTALL=0 ;;
+  *) fail "the export hook's line does not say whether the install was skipped" ;;
+esac
 python3 -I - "$EXPORT/$PRODUCT/Main.cpp" "$SKIP_INSTALL" <<'PY' || fail "Main.cpp's install block is not as the profile asks"
 import sys
 t = open(sys.argv[1], encoding="utf-8").read()

@@ -33,7 +33,13 @@ namespace JonghyunKim.NativeToolkit.MacHarness
                 new DialogOptions(DialogOptions.AlertStyle.Warning), Tap("C"))), true);
             steps["md-4"] = (c => DialogGc(AlertRecord(c, "NTK MD-4",
                 new[] { new DialogButton("OK", true), new DialogButton("Esc", false, "\u001b") },
-                new DialogOptions(DialogOptions.AlertStyle.Critical), Tap("Esc"))), true);
+                new DialogOptions(DialogOptions.AlertStyle.Critical),
+#if NTK_MAC_CABI_2_DIALOG
+                // The explicit Escape key equivalent, pressed as a key (implementation review v1, Codex C-6).
+                KeyThenTap("escape", "Esc"))), true);
+#else
+                Tap("Esc"))), true);
+#endif
             steps["md-4b"] = (c => DialogGc(AlertRecord(c, "NTK MD-4b", Buttons(("OK", true), ("Cancel", false)), Info(),
                 KeyThenTap("escape", "Cancel"))), true);
             steps["md-4c"] = (c => DialogGc(AlertRecord(c, "NTK MD-4c", Buttons(("Yes", false), ("No", false)), Info(),

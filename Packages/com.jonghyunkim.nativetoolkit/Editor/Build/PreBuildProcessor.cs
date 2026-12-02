@@ -236,6 +236,19 @@ public class PreBuildProcessor : IPreprocessBuildWithReport
     /// </summary>
     public void OnPreprocessBuild(BuildReport report)
     {
+#if UNITY_EDITOR_OSX
+        // A macOS build MacXcodeProjectRequirement or MacMinimumVersionCheck (callbackOrder -100) has already failed:
+        // Unity 6000.4 still calls the later preprocessors after a BuildFailedException, so change nothing for it
+        // (artifact/topics/macos-c-abi-2, stage 3-S, V-5; implementation review v1, Codex C-3).
+        if (report.summary.platform == BuildTarget.StandaloneOSX &&
+            (!UnityEditor.OSXStandalone.UserBuildSettings.createXcodeProject ||
+             JonghyunKim.NativeToolkit.Editor.macOS.MacMinimumVersionCheck.Check(PlayerSettings.macOS.targetOSVersion) != null))
+        {
+            UnityEngine.Debug.Log("[Build][macOS] The build has already failed its checks; nothing copied.");
+            return;
+        }
+#endif
+
         // Temporarily disable libraries for non-target platforms before building
         CleanupOtherPlatformLibraries(report.summary.platform);
 
@@ -260,16 +273,6 @@ public class PreBuildProcessor : IPreprocessBuildWithReport
         }
         else if (report.summary.platform == BuildTarget.StandaloneOSX)
         {
-#if UNITY_EDITOR_OSX
-            // MacXcodeProjectRequirement (callbackOrder -100) has already failed this build, but Unity 6000.4 still
-            // calls the later preprocessors after a BuildFailedException; copy nothing for a build that cannot
-            // succeed (artifact/topics/macos-c-abi-2, stage 3-S, V-5).
-            if (!UnityEditor.OSXStandalone.UserBuildSettings.createXcodeProject)
-            {
-                UnityEngine.Debug.Log("[Build][macOS] \"Create Xcode Project\" is off; nothing copied.");
-                return;
-            }
-#endif
 #if UNITY_2021_3_OR_NEWER
             PlayerSettings.usePlayerLog = false;
             UnityEngine.Debug.Log("[Build] Set PlayerSettings.usePlayerLog = false for macOS");

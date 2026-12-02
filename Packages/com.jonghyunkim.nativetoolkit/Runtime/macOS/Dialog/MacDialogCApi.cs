@@ -377,8 +377,8 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
 
         /// <summary>
         /// The key equivalent passed for the button at <paramref name="index"/> of the shown buttons: null stays NULL,
-        /// AppKit's default (D-6), except the first button's when a later one has Return ("\r", which the default
-        /// button's constructor sets): "" keeps AppKit from giving the first button Return as well (R-1, R2-1).
+        /// AppKit's default (D-6), except the first button's when a later one has Return (a default button, or "\r"):
+        /// "" keeps AppKit from giving the first button Return as well (R-1, R2-1).
         /// </summary>
         internal static string? KeyEquivalent(DialogButton[] buttons, int index)
         {
@@ -386,7 +386,9 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
             if (key != null || index != 0) return key;
             for (int i = 1; i < buttons.Length; i++)
             {
-                if (buttons[i].keyEquivalent == "\r") return "";
+                // MacLibrary gives a default button Return whatever its key equivalent (AlertPresenter.swift 76-83),
+                // and a caller can set isDefault or keyEquivalent after the constructor (implementation review v1, R-1).
+                if (buttons[i].isDefault || buttons[i].keyEquivalent == "\r") return "";
             }
             return null;
         }

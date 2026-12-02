@@ -207,6 +207,35 @@ namespace JonghyunKim.NativeToolkit.Tests
             Assert.IsNull(MacDialogCApi.KeyEquivalent(noDefault, 0));
         }
 
+        // A caller may set the fields after the constructor (implementation review v1, R-1): MacLibrary gives a
+        // default button Return whatever its key equivalent.
+        [Test]
+        public void KeyEquivalent_LaterDefaultSetAfterTheConstructor()
+        {
+            var setDefault = new[] { new DialogButton("Cancel"), new DialogButton("OK") { isDefault = true } };
+            Assert.AreEqual("", MacDialogCApi.KeyEquivalent(setDefault, 0));
+            var otherKey = new[] { new DialogButton("Cancel"), new DialogButton("OK", true) { keyEquivalent = "o" } };
+            Assert.AreEqual("", MacDialogCApi.KeyEquivalent(otherKey, 0));
+            Assert.AreEqual("o", MacDialogCApi.KeyEquivalent(otherKey, 1));
+        }
+
+        [Test]
+        public void BuildAlert_KeepsAnExplicitEscape()
+        {
+            var allocated = new List<IntPtr>();
+            try
+            {
+                DialogButton[] buttons = { new DialogButton("OK", true), new DialogButton("Esc", false, "\u001b") };
+                MacDialogCApi.AlertRequest request = MacDialogCApi.BuildAlert("T", "m", buttons, Info(), allocated);
+                var second = Marshal.PtrToStructure<MacDialogCApi.AlertButton>(request.Buttons + 32);
+                Assert.AreEqual("\u001b", Utf8(second.KeyEquivalent));
+            }
+            finally
+            {
+                MacNativeToolkitCApi.FreeAll(allocated);
+            }
+        }
+
         [Test]
         public void BuildAlert_WritesEveryField()
         {
@@ -475,6 +504,67 @@ namespace JonghyunKim.NativeToolkit.Tests
                 "save False Failed to showSaveFileDialog: the native library is not available.",
             }, events.ToArray());
             Assert.AreEqual(0, MacDialogManager.Calls.Count, "nothing waits for a completion");
+        }
+
+        // Submit with a fake C ABI (implementation review v1, R-3; Codex C-1).
+
+        [Test]
+        public void Submit_RejectedRaisesOnceAndDropsTheCall()
+        {
+            MacDialogManager manager = Manager();
+            int before = MacDialogManager.Calls.Count;
+            var errors = new List<string?>();
+            manager.FileDialogResult += (_, _, _, _, _, error) => errors.Add(error);
+            LogAssert.Expect(LogType.Error, "Failed to showFileDialog: the request was rejected (INVALID_PARAMETER).");
+            manager.Submit(Kind.File, (_, _) => MacDialogCApi.ErrorInvalidParameter);
+            Assert.AreEqual(new[] { "Failed to showFileDialog: the request was rejected (INVALID_PARAMETER)." }, errors.ToArray());
+            Assert.AreEqual(before, MacDialogManager.Calls.Count);
+        }
+
+        [Test]
+        public void Submit_AnExceptionRaisesOnceAsInternalError()
+        {
+            MacDialogManager manager = Manager();
+            int before = MacDialogManager.Calls.Count;
+            var errors = new List<string?>();
+            manager.SaveFileDialogResult += (_, _, _, _, _, error) => errors.Add(error);
+            LogAssert.Expect(LogType.Error, "showSaveFileDialog error: boom");
+            manager.Submit(Kind.Save, (_, _) => throw new InvalidOperationException("boom"));
+            Assert.AreEqual(new[] { "Internal error: boom" }, errors.ToArray());
+            Assert.AreEqual(before, MacDialogManager.Calls.Count);
+        }
+
+        [Test]
+        public void Submit_ASubscribersExceptionIsNotARequestFailure()
+        {
+            MacDialogManager manager = Manager();
+            int raised = 0;
+            manager.FolderDialogResult += (_, _, _, _, _, _) =>
+            {
+                raised++;
+                throw new InvalidOperationException("subscriber");
+            };
+            LogAssert.Expect(LogType.Error, "Failed to showFolderDialog: the request was rejected (INVALID_PARAMETER).");
+            Assert.Throws<InvalidOperationException>(() => manager.Submit(Kind.Folder, (_, _) => MacDialogCApi.ErrorInvalidParameter));
+            Assert.AreEqual(1, raised, "raised once, not again as an internal error");
+        }
+
+        [Test]
+        public void Submit_AcceptedWaitsForTheCompletion()
+        {
+            MacDialogManager manager = Manager();
+            int before = MacDialogManager.Calls.Count;
+            long number = 0;
+            int raised = 0;
+            manager.AlertDialogResult += (_, _, _, _, _, _) => raised++;
+            manager.Submit(Kind.Alert, (_, userData) =>
+            {
+                number = userData.ToInt64();
+                return MacDialogCApi.ErrorNone;
+            });
+            Assert.AreEqual(0, raised);
+            Assert.AreEqual(before + 1, MacDialogManager.Calls.Count);
+            Assert.IsTrue(MacDialogManager.Calls.TryTake(number, out _));
         }
 
         [Test]

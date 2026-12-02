@@ -45,6 +45,24 @@ namespace JonghyunKim.NativeToolkit.Tests
             Assert.That(runs, Is.EqualTo(2));
         }
 
+        // The manager destroyed inside a callback clears the queue: the run stops there without an exception
+        // (implementation review v1, Codex C-2).
+        [Test]
+        public void RunPending_AClearInsideADeliveryStopsTheRun()
+        {
+            var queue = new MacNotificationPendingQueue();
+            var ran = new List<int>();
+            queue.Enqueue(() => { ran.Add(1); queue.Clear(); });
+            queue.Enqueue(() => ran.Add(2));
+
+            Assert.DoesNotThrow(() => queue.RunPending());
+            Assert.AreEqual(new[] { 1 }, ran.ToArray());
+            Assert.AreEqual(0, queue.Count);
+            queue.Enqueue(() => ran.Add(3));
+            queue.RunPending();
+            Assert.AreEqual(new[] { 1, 3 }, ran.ToArray());
+        }
+
         [Test]
         public void RunPending_OneThrows_TheRestStillRun()
         {

@@ -412,7 +412,7 @@ public Awaitable<IosShareResult> ShareAsync(IosShareContentPayload? payload)
 | プラットフォームをまたぐ共通（下の「例外」） | `Runtime/Common/` | `JonghyunKim.NativeToolkit.Runtime.Common` |
 
 - `<Platform>` のディレクトリ名は `Windows` / `Android` / `iOS` / `macOS`（`UI/<Platform>/` と同じ綴り）
-- **Windows と Android は移行済み**（`Runtime/Windows/Clipboard/`、`Runtime/Android/Dialog/` など。Android は 2026-10-11 に 4 機能の型をまとめて移した）。**iOS も移行済み**（`Runtime/iOS/<Feature>/`、名前空間 `JonghyunKim.NativeToolkit.Runtime.iOS.<Feature>`。`[MovedFrom]` つき）。**macOS は `Runtime/<Feature>/`（名前空間 `JonghyunKim.NativeToolkit.Runtime.<Feature>`）のまま**で、macOS の対応のときに移す。移すまでは、その OS の新しいファイルも今の場所に置く（1 つの OS の中で形を混ぜない）
+- **Windows と Android は移行済み**（`Runtime/Windows/Clipboard/`、`Runtime/Android/Dialog/` など。Android は 2026-10-11 に 4 機能の型をまとめて移した）。**iOS も移行済み**（`Runtime/iOS/<Feature>/`、名前空間 `JonghyunKim.NativeToolkit.Runtime.iOS.<Feature>`。`[MovedFrom]` つき）。**macOS も移行済み**（2026-12-02、C ABI 移行の段 3-0。`Runtime/macOS/<Feature>/`、`[MovedFrom]` つき。接頭辞の無い `DialogButton`・`DialogOptions`・`DialogButtonsWrapper`・`IconConfiguration` などは段 4 の改名まで今の場所に残す）
 - 移すときは `.cs` と `.meta` をいっしょに `git mv` する（GUID を保つ）。名前空間の変更は公開 API の破壊的変更になるので、その版の既知の差分とマニュアルに書く
 - `Tests/Runtime/` と `Tests/PlayMode/` はプラットフォームで分けない（ファイル名の接頭辞で分かる）
 

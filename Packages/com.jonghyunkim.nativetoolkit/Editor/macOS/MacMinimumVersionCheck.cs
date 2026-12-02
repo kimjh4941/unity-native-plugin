@@ -21,7 +21,10 @@ namespace JonghyunKim.NativeToolkit.Editor.macOS
         /// <summary>The minimum macOS version of native-toolkit 2.0.0's frameworks.</summary>
         internal static readonly Version Required = new(15, 0);
 
-        /// <summary>Runs before the other build steps, so nothing is copied for a build that cannot succeed.</summary>
+        /// <summary>
+        /// Runs before the other build steps. Unity 6000.4 still calls the later ones after this fails, so the package's
+        /// own build steps check again (PreBuildProcessor; stage 3-S result, 2).
+        /// </summary>
         public int callbackOrder => -100;
 
         public void OnPreprocessBuild(BuildReport report)

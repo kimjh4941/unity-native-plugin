@@ -20,6 +20,9 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Notification
     {
         private readonly Queue<Action> _pending = new();
 
+        // Changed by Clear, so a run that a delivery cleared (the manager destroyed inside a callback) stops there.
+        private int _generation;
+
         /// <summary>How many results are waiting.</summary>
         internal int Count => _pending.Count;
 
@@ -28,14 +31,20 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Notification
 
         /// <summary>
         /// Runs the deliveries queued before this call, in order; one that throws is logged and the rest still
-        /// run. Returns how many ran.
+        /// run, unless one cleared the queue. Returns how many ran.
         /// </summary>
         internal int RunPending()
         {
-            int count = _pending.Count;
-            for (int i = 0; i < count; i++)
+            // Taken out first: what a delivery queues waits for the next run, and a Clear inside a delivery does not
+            // pull the queue out from under this loop (implementation review v1, Codex C-2).
+            Action[] batch = new Action[_pending.Count];
+            for (int i = 0; i < batch.Length; i++) batch[i] = _pending.Dequeue();
+            int generation = _generation;
+            int count = 0;
+            foreach (Action delivery in batch)
             {
-                Action delivery = _pending.Dequeue();
+                if (_generation != generation) break;
+                count++;
                 try
                 {
                     delivery();
@@ -48,8 +57,12 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Notification
             return count;
         }
 
-        /// <summary>Drops every waiting delivery.</summary>
-        internal void Clear() => _pending.Clear();
+        /// <summary>Drops every waiting delivery, and the rest of a run in progress.</summary>
+        internal void Clear()
+        {
+            _pending.Clear();
+            _generation++;
+        }
     }
 }
 #endif

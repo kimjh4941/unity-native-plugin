@@ -12,7 +12,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
 
     /// <summary>
     /// Singleton manager for macOS native clipboard operations.
-    /// Wraps <c>UnityMacClipboardManager</c> (Swift) via P/Invoke through the C ABI bridge.
+    /// Unavailable on a player until stage 3 moves it to native-toolkit 2.0.0's C ABI (see the remarks below).
     /// <para>
     /// <b>Threading.</b> Every member, including <see cref="Instance"/>, must be used from the
     /// Unity main thread. Calling an instance method from another thread is rejected with

@@ -28,7 +28,7 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             ["md-1"] = "[title=OK index=0 " + Ok,
             ["md-2"] = "[title=Cancel index=1 " + Ok,
             ["md-3"] = "[title=C index=2 " + Ok,
-            ["md-4"] = "[title=Esc index=1 " + Ok,
+            ["md-4"] = "escape-closed=1 [title=Esc index=1 " + Ok,
             ["md-4b"] = "escape-closed=1 [title=Cancel index=1 " + Ok,
             ["md-4c"] = "return-closed=1 [title=Yes index=0 " + Ok,
             ["md-4d"] = "return-closed=1 [title=OK index=1 " + Ok,
