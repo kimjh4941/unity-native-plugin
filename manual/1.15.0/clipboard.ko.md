@@ -122,7 +122,7 @@
 
 #### 코드 수정 방법
 
-- Android 코드의 `using JonghyunKim.NativeToolkit.Runtime.Clipboard;`를 `using JonghyunKim.NativeToolkit.Runtime.Android.Clipboard;`로 바꿔 주세요. macOS 코드의 줄은 그대로 두세요(해당 타입은 옮겨지지 않았습니다). iOS 타입은 1.14.0에서 옮겨졌습니다([1.14.0 변경 사항](#1140-변경-사항) 참고).
+- Android 코드의 `using JonghyunKim.NativeToolkit.Runtime.Clipboard;`를 `using JonghyunKim.NativeToolkit.Runtime.Android.Clipboard;`로 바꿔 주세요. macOS 코드의 줄은 그대로 두세요(해당 타입은 옮겨지지 않았습니다). macOS 타입도 1.15.0에서 옮겨졌습니다([1.15.0 변경 사항](#1150-변경-사항) 참고). iOS 타입은 1.14.0에서 옮겨졌습니다([1.14.0 변경 사항](#1140-변경-사항) 참고).
 - 아래 표의 타입 이름을 바꿔 주세요. Unity는 자동으로 고쳐 주지 않습니다. API Updater는 이 패키지의 타입에 대한 참조를 다시 쓰지 않으므로, 1.12.0의 이름을 그대로 쓰는 스크립트는 컴파일에 실패합니다. 이 페이지의 예처럼 `#if UNITY_ANDROID && !UNITY_EDITOR` 안에 작성한 코드는 Editor에서 컴파일되지 않으므로, 오류는 Android Player를 빌드할 때 처음 나타납니다.
 - 1.12.0의 이름으로 `[SerializeReference]`에 저장한 데이터는 새 타입으로 값과 함께 불러와집니다. 이름이 바뀐 타입은 1.12.0의 이름을 `[MovedFrom]`으로 기록하고 있습니다.
 
@@ -682,7 +682,7 @@ AndroidClipboardManager.Instance.CopyUri(new AndroidCopyUriPayload
 
 #### 코드 수정 방법
 
-- iOS 코드의 `using JonghyunKim.NativeToolkit.Runtime.Clipboard;`를 `using JonghyunKim.NativeToolkit.Runtime.iOS.Clipboard;`로 바꿔 주세요. 전체 이름(정규화된 이름)으로 쓴 곳도 같은 방식으로 고쳐 주세요. macOS 코드의 줄은 그대로 두세요(macOS 타입 `Mac*`는 옮겨지지 않았습니다). 둘 다 사용하는 스크립트에는 두 줄이 모두 필요합니다.
+- iOS 코드의 `using JonghyunKim.NativeToolkit.Runtime.Clipboard;`를 `using JonghyunKim.NativeToolkit.Runtime.iOS.Clipboard;`로 바꿔 주세요. 전체 이름(정규화된 이름)으로 쓴 곳도 같은 방식으로 고쳐 주세요. macOS 코드의 줄은 그대로 두세요(macOS 타입 `Mac*`는 옮겨지지 않았습니다). macOS 타입도 1.15.0에서 옮겨졌습니다([1.15.0 변경 사항](#1150-변경-사항) 참고). 둘 다 사용하는 스크립트에는 두 줄이 모두 필요합니다.
 - Unity는 자동으로 고쳐 주지 않습니다. API Updater는 이 패키지의 타입에 대한 참조를 다시 쓰지 않으므로, 1.13.0의 네임스페이스를 그대로 쓰는 스크립트는 컴파일에 실패합니다. 이 페이지의 예처럼 `#if UNITY_IOS || UNITY_EDITOR` 안에 작성한 코드는 Editor에서도 컴파일되므로, 오류는 Unity가 스크립트를 컴파일하는 시점에 바로 나타납니다.
 - 1.13.0의 네임스페이스로 `[SerializeReference]`에 저장한 데이터는 같은 타입으로 값과 함께 불러와집니다. 옮겨진 타입은 1.13.0의 네임스페이스를 `[MovedFrom]`으로 기록하고 있습니다.
 
@@ -1554,9 +1554,9 @@ Unity 측에서 네이티브 호출 전에 또는 대신 반환되는 코드:
 
 #### macOS 전체 기능에 공통인 호환성이 깨지는 변경
 
-- **1.x 네이티브 라이브러리를 더 이상 포함하지 않습니다.** `UnityMacPlugin.framework`(1.x의 Unity용 브리지)를 제거했습니다. 패키지에 포함된 것은 `mac-native-toolkit-2.0.0.xcframework`와 `mac-native-toolkit-capi-2.0.0.xcframework`(native-toolkit의 C ABI 2.0.0)입니다. 1.x 브리지를 직접 호출하던 코드는 동작하지 않습니다. 1.14.0으로 내보낸 Xcode 프로젝트에는 덧붙여 내보낼(Append) 수 없습니다. 1.x 라이브러리를 계속 참조하는 프로젝트에서는 빌드가 중단되므로, 새 폴더로 내보내 주세요(Replace).
+- **1.x 네이티브 라이브러리를 더 이상 포함하지 않습니다.** `UnityMacPlugin.framework`(1.x의 Unity용 브리지)를 제거했습니다. 패키지에 포함된 것은 `mac-native-toolkit-2.0.0.xcframework`와 `mac-native-toolkit-capi-2.0.0.xcframework`(native-toolkit의 C ABI 2.0.0)입니다. 1.x 브리지를 직접 호출하던 코드는 동작하지 않습니다. 1.14.0의 "Configure Xcode Project"를 적용한 프로젝트처럼 1.x 라이브러리(`unity-mac-native-toolkit-1.3.0.xcframework`)를 계속 참조하는 Xcode 프로젝트에 "Append"로 내보내면 빌드가 중단됩니다. "Replace"로 내보내거나 새 폴더로 내보내 주세요.
 - **"Configure Xcode Project"가 없어졌습니다.** 메뉴 Tools > Native Toolkit > macOS > Configure Xcode Project와 그 창, 공개 `MacFrameworkPatcher`를 삭제했습니다. 내보낼 때마다 빌드 후 처리가 두 라이브러리의 링크와 임베드, 알림 준비(`Main.cpp`)를 합니다.
-- **"Create Xcode Project"가 필요합니다.** macOS 빌드는 Build Profile(또는 Build Settings)의 Create Xcode Project를 켜고, 내보낸 Xcode 프로젝트에서 앱을 빌드해 주세요. 꺼져 있으면 macOS 기능을 쓰지 않는 앱이라도 빌드는 처음에 메시지를 표시하고 중단됩니다.
+- **"Create Xcode Project"가 필요합니다.** macOS 빌드는 Build Profile(또는 Build Settings)의 Create Xcode Project를 켜고, 내보낸 Xcode 프로젝트에서 앱을 빌드해 주세요. macOS Editor에서는 꺼져 있으면 macOS 기능을 쓰지 않는 앱이라도 빌드가 처음에 메시지를 표시하고 중단됩니다. Test Runner가 macOS Player에서 테스트를 실행하기 위해 하는 빌드도 마찬가지입니다(코드에서 읽은 것이며, 확인하지 않았습니다). Windows Editor에서는 빌드가 중단되지 않지만, 만들어진 앱에서는 macOS 기능이 모두 '사용할 수 없음' 실패가 됩니다([macOS 요구 사항](index.ko.md#macos-요구-사항) 참고).
 - **macOS 15.0 이상이 필요합니다.** Player Settings > Other Settings > Minimum macOS Version(또는 사용 중인 빌드 프로필의 같은 설정)이 15.0보다 낮으면 빌드는 메시지를 표시하고 중단됩니다. [macOS 요구 사항](index.ko.md#macos-요구-사항)을 참고해 주세요.
 
 #### 1.14.0과 다른 동작
@@ -1594,7 +1594,9 @@ Unity 측에서 네이티브 호출 전에 또는 대신 반환되는 코드:
 | 1599 | `An unknown clipboard error occurred.` |
 | 9005(패턴에 없는 값) | `patterns contain a value outside MacClipboardDetectionPattern.` |
 
-처음 `StartObserving`을 호출할 때와 다른 스코프로 다시 시작할 때는, 시작 결과가 도착하기 전에 일어난 변경이 `ClipboardChanged`에 나오지 않습니다. 1.14.0도 이를 보장하지 않았습니다.
+처음 `StartObserving`을 호출할 때와 다른 스코프로 다시 시작할 때는, 새 감시가 유효해지기 전에 일어난 변경이 `ClipboardChanged`에 나오지 않을 수 있습니다. 유효해진 뒤의 변경은 시작 결과가 도착하기 전에 일어난 것이라도 전달될 수 있습니다. 1.14.0도 이를 보장하지 않았습니다.
+
+1.14.0 매뉴얼은 "따라잡기는 하나로 합쳐지지 않습니다"(백그라운드에 있는 동안 3번 변경되면 이벤트 3개가 도착함)라고 적었지만, 잘못이었습니다. 1.14.0에서도 돌아왔을 때 도착하는 이벤트는 하나이고, changeCount는 마지막 변경의 값입니다(1.14.0과 1.15.0 모두 macOS 15와 26의 가상 머신에서 확인했습니다). 클립보드 기록 같은 기능에서는 앞에 있지 않은 동안의 변경 중 마지막 하나만 얻을 수 있습니다.
 
 바뀌지 않은 것: 패키지의 테스트가 macOS 15와 26의 가상 머신에서 확인하는, 각 작업의 결과와 이벤트의 값·횟수·순서(changeCount 값과 위 표의 항목은 제외). 예를 들어 `Append`가 성공해도 changeCount가 바뀌지 않는 점, 해제한 페이스트보드의 `Read`가 항목 0개로 성공하는 점, 없는 타입이나 올바르지 않은 타입의 `ReadData`가 `Data == null`로 성공하는 점, 빈 `matchingTypes`의 1512, 범위를 벗어난 관찰 간격(0 포함)의 1523, 실패한 다시 시작 뒤에도 이전 관찰이 계속되는 점. 실행 중인 작업을 다시 호출했을 때의 `Busy`(9001. 항목 0개의 `Copy`처럼 내용 확인에서 실패하는 호출도 결과가 도착할 때까지는 실행 중으로 취급됩니다). Unity 메인 스레드에서만 호출할 수 있다는 점(9003). Editor에서의 `BridgeUnavailable`(9002). 32 MiB 상한(9007·9006). `ReadData`의 타입을 첫 U+0000 앞까지로 다루는 점. 9001~9007의 `Message`. 1.15.0에서 확인하지 않은 것: 다른 앱이 32 MiB를 넘게 올린 내용의 `Read`(9006이 되는 경로는 Editor 테스트로 확인했습니다)와 Universal Clipboard를 통한 전달(`localOnly`를 C ABI에 넘기는 방향은 Editor 테스트로 확인했습니다).
 
@@ -1602,7 +1604,7 @@ Unity 측에서 네이티브 호출 전에 또는 대신 반환되는 코드:
 
 #### 네임스페이스 가져오기
 
-`MacClipboardManager`는 macOS 스탠드얼론 빌드 타깃이 선택되어 있으면 에디터를 포함해 항상 컴파일됩니다. 에디터에서 호출해도 크래시가 나지 않습니다. 모든 작업이 네이티브 라이브러리에 닿지 않고 즉시 `BridgeUnavailable`(9002) 실패를 돌려주므로, 에디터에서도 실행되는 씬에 같은 코드를 그대로 둘 수 있습니다.
+`MacClipboardManager`는 macOS Player와 Editor(`UNITY_STANDALONE_OSX || UNITY_EDITOR`)에서 컴파일되므로, 이 페이지의 예는 빌드 타깃과 관계없이 Editor에서도 컴파일할 수 있습니다. 에디터에서 호출해도 크래시가 나지 않습니다. 모든 작업이 네이티브 라이브러리에 닿지 않고 즉시 `BridgeUnavailable`(9002) 실패를 돌려주므로, 에디터에서도 실행되는 씬에 같은 코드를 그대로 둘 수 있습니다.
 
 ```csharp
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR
@@ -2368,7 +2370,7 @@ MacClipboardManager.Instance.Read(_scope, result =>
 
 1.12.0부터 Windows 클립보드는 native-toolkit의 C ABI 2.0.0(`windows-native-toolkit-capi-2.0.0.dll`)으로 동작합니다. 메서드, 이벤트, `Operation*` 값, 결과 타입, 오류 코드 값, `WindowsClipboardJsonBuilder`, 페이로드 타입, 스레드 규칙은 바뀌지 않았습니다. 1.11.0과 다른 점은 다음과 같습니다.
 
-- **네임스페이스.** `WindowsClipboardManager`와 결과·페이로드·빌더 타입은 `JonghyunKim.NativeToolkit.Runtime.Windows.Clipboard`에 있습니다. Windows 코드의 `using JonghyunKim.NativeToolkit.Runtime.Clipboard;`를 바꿔 주세요. macOS 타입의 네임스페이스는 그대로입니다. iOS 타입은 1.14.0에서 `JonghyunKim.NativeToolkit.Runtime.iOS.Clipboard`로 옮겨졌습니다([1.14.0 변경 사항](#1140-변경-사항) 참고). Android 타입은 1.13.0에서 `JonghyunKim.NativeToolkit.Runtime.Android.Clipboard`로 옮겨졌습니다([1.13.0 변경 사항](#1130-변경-사항) 참고).
+- **네임스페이스.** `WindowsClipboardManager`와 결과·페이로드·빌더 타입은 `JonghyunKim.NativeToolkit.Runtime.Windows.Clipboard`에 있습니다. Windows 코드의 `using JonghyunKim.NativeToolkit.Runtime.Clipboard;`를 바꿔 주세요. macOS 타입의 네임스페이스는 그대로입니다(macOS 타입은 1.15.0에서 옮겨졌습니다. [1.15.0 변경 사항](#1150-변경-사항) 참고). iOS 타입은 1.14.0에서 `JonghyunKim.NativeToolkit.Runtime.iOS.Clipboard`로 옮겨졌습니다([1.14.0 변경 사항](#1140-변경-사항) 참고). Android 타입은 1.13.0에서 `JonghyunKim.NativeToolkit.Runtime.Android.Clipboard`로 옮겨졌습니다([1.13.0 변경 사항](#1130-변경-사항) 참고).
 
 | 상황 | 1.11.0 | 1.12.0 |
 | --- | --- | --- |

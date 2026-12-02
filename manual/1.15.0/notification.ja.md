@@ -69,7 +69,7 @@
 
 #### コードの直し方
 
-- Android のコードの `using JonghyunKim.NativeToolkit.Runtime.Notification;` を `using JonghyunKim.NativeToolkit.Runtime.Android.Notification;` に書き換えてください。macOS のコードの行はそのままにしてください（型は移っていません）。iOS の型は 1.14.0 で移りました（[1.14.0 での変更](#1140-での変更)を見てください）。
+- Android のコードの `using JonghyunKim.NativeToolkit.Runtime.Notification;` を `using JonghyunKim.NativeToolkit.Runtime.Android.Notification;` に書き換えてください。macOS のコードの行はそのままにしてください（型は移っていません）。1.15.0 で macOS の型も移りました（[1.15.0 での変更](#1150-での変更)を見てください）。iOS の型は 1.14.0 で移りました（[1.14.0 での変更](#1140-での変更)を見てください）。
 - 下の表の型の名前を書き換えてください。Unity は自動では直しません。API Updater はこのパッケージの型への参照を書き換えないので、1.12.0 の名前のままのスクリプトはコンパイルに失敗します。このページの例のように `#if UNITY_ANDROID && !UNITY_EDITOR` の中に書いたコードは Editor ではコンパイルされないので、エラーは Android の Player をビルドしたときに初めて出ます。
 - 1.12.0 の名前で `[SerializeReference]` に保存したデータは、新しい型として値ごと読み込まれます。改名した型は、1.12.0 の名前を `[MovedFrom]` で記録しています。
 
@@ -791,10 +791,10 @@ bool isScheduled = AndroidNotificationManager.Instance.IsNotificationScheduled(1
 
 #### コードの直し方
 
-- iOS のコードの `using JonghyunKim.NativeToolkit.Runtime.Notification;` を `using JonghyunKim.NativeToolkit.Runtime.iOS.Notification;` に書き換えてください。macOS のコードの行はそのままにしてください（macOS の型は移っていません）。
+- iOS のコードの `using JonghyunKim.NativeToolkit.Runtime.Notification;` を `using JonghyunKim.NativeToolkit.Runtime.iOS.Notification;` に書き換えてください。macOS のコードの行はそのままにしてください（macOS の型は移っていません）。1.15.0 で macOS の型も移りました（[1.15.0 での変更](#1150-での変更)を見てください）。
 - iOS のコードで、下の表の 5 つのペイロードの型の名前を書き換えてください。`IosNotificationJsonBuilder` は新しい型だけを受け取ります。Unity は自動では直しません。API Updater はこのパッケージの型への参照を書き換えないので、1.13.0 の名前空間や名前のままのスクリプトはコンパイルに失敗します。このページの例のように `#if UNITY_IOS && !UNITY_EDITOR` の中に書いたコードは Editor ではコンパイルされないので、エラーは iOS の Player をビルドしたときに初めて出ます。
-- 新しい型のフィールドと既定値は古い型と同じで、Builder が書き出す JSON も変わりません。古い型は macOS 用にそのまま残っています。1 つのペイロードを iOS と macOS の両方の Builder に渡していた場合は、それぞれの型で値を作ってください。
-- ほかの iOS の通知の型は名前が変わらず、名前空間だけが移りました。これらの型は 1.13.0 の名前空間を `[MovedFrom]` で記録しているので、`[SerializeReference]` に保存したデータは今も読み込めます。名前が変わった 5 つの型には `[MovedFrom]` がありません（古い型が macOS 用に残っているため）。古い型として `[SerializeReference]` に保存したデータは、新しい型には移りません。
+- 新しい型のフィールドと既定値は古い型と同じで、Builder が書き出す JSON も変わりません。古い型は macOS 用にそのまま残っています（1.15.0 で、macOS の型も `Mac` の付いた名前に替わりました。[1.15.0 での変更](#1150-での変更)を見てください）。1 つのペイロードを iOS と macOS の両方の Builder に渡していた場合は、それぞれの型で値を作ってください。
+- ほかの iOS の通知の型は名前が変わらず、名前空間だけが移りました。これらの型は 1.13.0 の名前空間を `[MovedFrom]` で記録しているので、`[SerializeReference]` に保存したデータは今も読み込めます。名前が変わった 5 つの型には `[MovedFrom]` がありません（古い型が macOS 用に残っているため）。古い型として `[SerializeReference]` に保存したデータは、新しい型には移りません。1.15.0 からは、古い名前で `[SerializeReference]` に保存した値は、macOS の `Mac` の付いた型（`MacNotificationContentPayload` など）として読み込まれ、iOS の `Ios` の付いた型にはなりません。`LocationTriggerPayload` として保存した値は読み込めません。
 
 名前が変わった型です（iOS だけ）。`IosNotificationManager`、`IosNotificationJsonBuilder` と、ほかの `IosNotification*` の型は名前が変わらず、名前空間だけが移りました。
 
@@ -1107,7 +1107,7 @@ Windows 通知は `WindowsNotificationManager` を通じて提供されます。
 
 1.12.0 から、Windows の通知は native-toolkit の C ABI 2.0.0（`windows-native-toolkit-capi-2.0.0.dll`）で動きます。メソッド、イベント、JSON のペイロードとその単位は変わりません。1.11.0 との違いは次のとおりです。
 
-- **名前空間。** `WindowsNotificationManager` と、ペイロード・ビルダー・結果の型は `JonghyunKim.NativeToolkit.Runtime.Windows.Notification` にあります。Windows のコードの `using JonghyunKim.NativeToolkit.Runtime.Notification;` を書き換えてください。iOS / macOS の型の名前空間は変わりません。Android の型は 1.13.0 で `JonghyunKim.NativeToolkit.Runtime.Android.Notification` に移りました（[1.13.0 での変更](#1130-での変更)）。
+- **名前空間。** `WindowsNotificationManager` と、ペイロード・ビルダー・結果の型は `JonghyunKim.NativeToolkit.Runtime.Windows.Notification` にあります。Windows のコードの `using JonghyunKim.NativeToolkit.Runtime.Notification;` を書き換えてください。iOS / macOS の型の名前空間は変わりません（macOS の型は 1.15.0 で移りました。[1.15.0 での変更](#1150-での変更)を見てください）。Android の型は 1.13.0 で `JonghyunKim.NativeToolkit.Runtime.Android.Notification` に移りました（[1.13.0 での変更](#1130-での変更)）。
 - **クリックが届くようになりました。** パッケージ化していないアプリ（Unity の Windows スタンドアロンビルドはすべてこれ）で、アプリが動いている間に通知やそのボタンをクリックすると、`NotificationInvoked` が発生します。1.11.0 ではクリックが届きませんでした。アプリが動いていないときにクリックするとアプリが起動し、`Initialize` の後にクリックが 1 回届きます。
 - **登録。** `Initialize` は `HKCU\Software\Classes\AppUserModelId\<displayName>\CustomActivator` も書き込み、これによってクリックがこの実行ファイルに届きます。**同じ `displayName` を使うアプリどうしはクリックを奪い合います。** ビルドごとに別の表示名にしてください。
 - **エラーコード `-4`**（「Native library unavailable」）。`Initialize` だけが返します。ネイティブライブラリが無い、関数が無い、読み込めない、または C ABI 2.x でないときです。Manager は作られないので、以後の操作は `1` で失敗します。
@@ -1423,7 +1423,7 @@ macOS 通知は `MacNotificationManager` を通じて提供されます。サン
 
 ### 1.15.0 での変更
 
-1.15.0 から、macOS の通知は 1.x の Unity 向けブリッジではなく、native-toolkit の C ABI 2.0.0（`mac-native-toolkit-capi-2.0.0.xcframework`）で動きます。`MacNotificationManager` のメソッド、イベント、`Operation*` の定数、エラーの番号は変わらず、今も `MacNotificationJsonBuilder` で組み立てた JSON を受け取り、1.14.0 と同じ規則で読みます。直すことと、1.14.0 との違いは次のとおりです。
+1.15.0 から、macOS の通知は 1.x の Unity 向けブリッジではなく、native-toolkit の C ABI 2.0.0（`mac-native-toolkit-capi-2.0.0.xcframework`）で動きます。`MacNotificationManager` のメソッド、イベント、`Operation*` の定数と 1.14.0 のエラーの番号は変わらず（使えないときの -1 が増えました）、今も `MacNotificationJsonBuilder` で組み立てた JSON を受け取ります。Builder が書き出す JSON は 1.14.0 と同じ規則で読みます（手で組んだ JSON の読み方の違いは下の表にあります）。直すことと、1.14.0 との違いは次のとおりです。
 
 #### コードの直し方
 
@@ -1443,9 +1443,9 @@ macOS 通知は `MacNotificationManager` を通じて提供されます。サン
 
 #### macOS の全機能に共通の破壊的変更
 
-- **1.x のネイティブライブラリを同梱しなくなりました。** `UnityMacPlugin.framework`（1.x の Unity 向けブリッジ）を外しました。パッケージに入っているのは `mac-native-toolkit-2.0.0.xcframework` と `mac-native-toolkit-capi-2.0.0.xcframework`（native-toolkit の C ABI 2.0.0）です。1.x のブリッジを直接呼んでいたコードは動きません。1.14.0 で書き出した Xcode プロジェクトには追加の書き出し（Append）ができません。1.x のライブラリを参照したままのプロジェクトではビルドが止まるので、新しいフォルダーに書き出してください（Replace）。
+- **1.x のネイティブライブラリを同梱しなくなりました。** `UnityMacPlugin.framework`（1.x の Unity 向けブリッジ）を外しました。パッケージに入っているのは `mac-native-toolkit-2.0.0.xcframework` と `mac-native-toolkit-capi-2.0.0.xcframework`（native-toolkit の C ABI 2.0.0）です。1.x のブリッジを直接呼んでいたコードは動きません。1.14.0 で「Configure Xcode Project」を当てたプロジェクトのように、1.x のライブラリ（`unity-mac-native-toolkit-1.3.0.xcframework`）を参照したままの Xcode プロジェクトに「Append」で書き出すと、ビルドは止まります。「Replace」で書き出すか、新しいフォルダーに書き出してください。
 - **「Configure Xcode Project」は無くなりました。** メニューの Tools > Native Toolkit > macOS > Configure Xcode Project と、そのウィンドウ、公開の `MacFrameworkPatcher` を削除しました。書き出しのたびに、ビルドの後の処理が 2 つのライブラリのリンクと埋め込み、通知の準備（`Main.cpp`）を行います。
-- **「Create Xcode Project」が必要です。** macOS のビルドは、Build Profile（または Build Settings）の Create Xcode Project を有効にして、書き出した Xcode プロジェクトからアプリを組んでください。無効のままだと、macOS の機能を使わないアプリでも、ビルドは最初にメッセージを出して止まります。
+- **「Create Xcode Project」が必要です。** macOS のビルドは、Build Profile（または Build Settings）の Create Xcode Project を有効にして、書き出した Xcode プロジェクトからアプリを組んでください。macOS の Editor では、無効のままだと、macOS の機能を使わないアプリでも、ビルドは最初にメッセージを出して止まります。Test Runner で macOS の Player に向けてテストを走らせるときのビルドも同じです（コードから読んだもので、確かめていません）。Windows の Editor ではビルドは止まりませんが、できたアプリでは macOS の機能がすべて「使えない」の失敗になります（[macOS の要件](index.ja.md#macos-の要件)を見てください）。
 - **macOS 15.0 以降が必要です。** Player Settings > Other Settings > Minimum macOS Version（または使っているビルドプロファイルの同じ設定）が 15.0 より低いと、ビルドはメッセージを出して止まります。[macOS の要件](index.ja.md#macos-の要件)を見てください。
 
 #### 通知の変更
@@ -1478,6 +1478,8 @@ macOS 通知は `MacNotificationManager` を通じて提供されます。サン
 | 1.14.0 で出した通知や、このパッケージが出していない通知への応答（アプリにほかの通知のデリゲートがあるとき） | イベントが発生した | そのデリゲートに渡り、イベントは発生しない（確かめていません） |
 | 例外を投げるコールバック | `NotificationOperationCompleted` は発生しなかった | `NotificationOperationCompleted` は発生する |
 | Editor で呼ぶ | コールバックは呼ばれなかった | 次のフレームで失敗: -1。`HasPermission` は false |
+| BOM で始まる JSON、64 段を超える入れ子、使わないキーの読めない数（`1e400` など）、int32 に入らない整数（content の `"badge": 2147483648` など）。`MacNotificationJsonBuilder` が書き出す JSON には出ません | 読めた（`badge` の 2147483648 は、そのまま OS に渡した） | 1301、1101、1102 で失敗することがあります。`"badge": 2147483648` は 1101 です。コードから読んだもので、確かめていません |
+| 題（上限 128 文字）か本文（上限 1024 文字）が上限を超え、絵文字（サロゲートペア）や結合文字など Swift と C# で数え方が違いうる文字を含み、trigger の誤りか権限の不足もある | 1101 | 1101 より先に 1102（trigger）か 1002（権限）が届くことがあります。たとえば U+1F600 の絵文字を 129 個並べた題と `{"type":"timeInterval","seconds":0,"repeats":false}` の trigger の `ShowNotification` は 1102 です。コードから読んだもので、確かめていません |
 
 `ErrorMessage` が変わった番号です。
 
@@ -1491,7 +1493,7 @@ macOS 通知は `MacNotificationManager` を通じて提供されます。サン
 
 ほかの番号の文言は変わりません: 1002 `Notification permission denied.`、1003 `Failed to request notification permission.`、1201 `Failed to add notification request.`、1204 `Failed to set badge count.`、1205 `Failed to open notification settings.`、1999 `Unknown notification error.`、読めない JSON の 1301 `Failed to parse JSON: <理由>`（理由の文も 1.14.0 と同じ）。1.14.0 の番号に当たらない失敗は 1999 になります。`RequestPermission` でユーザーが拒否したときは、今も 1003 です。
 
-変わらないもの: メソッド、イベント、`Operation*` の定数、エラーの番号。Builder が書き出す JSON と、その読み方（`id` と `title` は必須）。`UpdateNotification(identifier, contentJson, …)` は今も `identifier` を使いません。content の `id` の通知を足すか置き換え、`identifier` の通知はそのまま残ります。`CancelNotification` と `CancelAllNotifications` は予約だけを取り消し、配信済みの通知は残します。`ShowNotification` と `ScheduleNotification` の 1 秒未満の時間間隔と、トリガーの無い `ScheduleNotification` は 1102、`SetBadgeCount` の負の値は 1204、`RemoveCategory("")` は 1103。文字入力でないアクションのプレースホルダーは無視されること。`GetScheduledNotifications` と `GetDeliveredNotifications` の JSON のキー（`identifier`、`title`、`body`、配信済みだけ `date`）と日時の形（UTC の ISO 8601）、`GetAuthorizationStatus` の JSON。`UserInfo` の値の `/` が `\/` の形で届くこと。Manager を破棄した後も、コールバックは呼ばれること。
+変わらないもの: メソッド、イベント、`Operation*` の定数、1.14.0 のエラーの番号（-1 が増えました）。Builder が書き出す JSON と、その JSON の読み方（`id` と `title` は必須）。`UpdateNotification(identifier, contentJson, …)` は今も `identifier` を使いません。content の `id` の通知を足すか置き換え、`identifier` の通知はそのまま残ります。`CancelNotification` と `CancelAllNotifications` は予約だけを取り消し、配信済みの通知は残します。`ShowNotification` と `ScheduleNotification` の 1 秒未満の時間間隔と、トリガーの無い `ScheduleNotification` は 1102、`SetBadgeCount` の負の値は 1204、`RemoveCategory("")` は 1103。文字入力でないアクションのプレースホルダーは無視されること。`GetScheduledNotifications` と `GetDeliveredNotifications` の JSON のキー（`identifier`、`title`、`body`、配信済みだけ `date`）と日時の形（UTC の ISO 8601）、`GetAuthorizationStatus` の JSON。`UserInfo` の値の `/` が `\/` の形で届くこと。Manager を破棄した後も、コールバックは呼ばれること。
 
 <!-- 根拠（2026-12-02）: artifact/macos/notification/designs/2026-12-02-macos-notification-cabi-design-v3.md の 3 章と 6 章、results/2026-12-02-macos-notification-cabi-result-v1.md、VM の項目の表 v4 の 8 章（1.x の記録）と 10.4（2.0.0 の記録）。VM で確かめた違い: 権限が無いときの 1002、繰り返しの 60 秒未満と calendar の 1102、同じ操作の 2 回の呼び出し、65 文字の RemoveCategory・categoryIdentifier、予約のキーと空のキー、前の起動のカテゴリ、起動のクリック。確かめていないもの: 印の無い古い通知と前の delegate、RegisterCategory の 65 文字の 1.x、空の id の action の 1.x、負の badge の表示の後、最初の Manager の前の応答の 1.x。文言は Runtime/macOS/Notification/MacNotificationCApi.cs の Message と、native-toolkit 8f06a8a1 の NotificationDomainError.swift の errorMessage を照らした。update の identifier を使わないことは段 4 の計画 v1 の Q-1（利用者の判断、2026-12-02） -->
 
@@ -1518,11 +1520,11 @@ using JonghyunKim.NativeToolkit.Runtime.macOS.Notification;
 
 ### 通知のデリゲート
 
-ビルドは、書き出した Xcode プロジェクトの `Main.cpp` に通知の準備を足し、アプリは起動の初めに native-toolkit の通知のデリゲートを設定します（画面には何も出ません）。このために呼ぶものはありません。アプリを起動した通知のクリックは、最初の `MacNotificationManager` を作った後に `NotificationActionReceived`（文字入力のアクションなら `NotificationTextInputActionReceived`）で届きます。`MacNotificationManager.Instance` を初めて読んだら、すぐにイベントを購読してください。
+ビルドは、書き出した Xcode プロジェクトの `Main.cpp` に通知の準備を足し、アプリは起動の初めに native-toolkit の通知のデリゲートを設定します（画面には何も出ません）。このために呼ぶものはありません。アプリを起動した通知のクリックは、最初の `MacNotificationManager` を作った後に `NotificationActionReceived`（文字入力のアクションなら `NotificationTextInputActionReceived`）で届きます。`MacNotificationManager.Instance` を初めて読んだら、すぐにイベントを購読してください。ほかのビルドの処理も `Main.cpp` を書き換える場合は、`PlayerMain(argc, argv)` の呼び出しを 1 つだけ残してください。残らないと、ビルドはメッセージを出して止まります（`NATIVETOOLKIT_MACOS_SKIP_NOTIFICATION_INSTALL` を定義すれば、準備を足さずにビルドできます）。
 
 ライブラリのデリゲートは、それまでのデリゲートの前に入り、それまでのデリゲートは、このパッケージが出していない通知を受け取り続けます。アプリの起動の後に、ほかのコードが自分の通知のデリゲートを設定する場合は、その後に Unity のメインスレッドで `MacNotificationManager.Instance.Initialize()` を呼んでください。`Initialize()` はこのパッケージのデリゲートを設定し直します。macOS で、ほかの通知のデリゲートと一緒に使う形は確かめていません。
 
-ビルドに通知の準備を足させないようにするには、Player Settings > Other Settings > Scripting Define Symbols（macOS）か、ビルドに使うビルドプロファイルの Scripting Defines に `NATIVETOOLKIT_MACOS_SKIP_NOTIFICATION_INSTALL` を足してください。ビルドは `Main.cpp` に準備を足さなくなります（前の書き出しが足した準備は取り除きます）。このパッケージで通知のクリックを受け取る時点になったら、Unity のメインスレッドで `Initialize()` を呼んでください。デリゲートが設定されるまで、Manager はイベントの受け手を登録できないので、`NotificationActionReceived` と `NotificationTextInputActionReceived` は発生しません。アプリを起動した通知のクリックは届かない見込みです（確かめていません）。
+ビルドに通知の準備を足させないようにするには、Player Settings > Other Settings > Scripting Define Symbols（Standalone のタブ。Windows と Linux の Player にも付きます）か、ビルドに使うビルドプロファイルの Scripting Defines に `NATIVETOOLKIT_MACOS_SKIP_NOTIFICATION_INSTALL` を足してください。ビルドは `Main.cpp` に準備を足さなくなります（前の書き出しが足した準備は取り除きます）。このパッケージで通知を出す前、または通知のクリックを受け取る前に、Unity のメインスレッドで `Initialize()` を呼んでください。デリゲートが設定されるまで、Manager はイベントの受け手を登録できないので、`NotificationActionReceived` と `NotificationTextInputActionReceived` は発生しません。また、ほかの通知のデリゲートが無ければ、`Initialize()` を呼ぶまで、アプリが前面にある間に出した通知は表示されない見込みです（`ShowNotification` は成功を知らせます）。macOS はデリゲートが無いと前面のアプリの通知を出さず、1.14.0 では `Awake` がデリゲートを設定していたためです。これはコードと macOS の決まりから読んだもので、仮想マシンでは確かめていません。アプリを起動した通知のクリックは届かない見込みです（確かめていません）。
 
 ```csharp
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR

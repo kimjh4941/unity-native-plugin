@@ -69,7 +69,7 @@
 
 #### 코드 수정 방법
 
-- Android 코드의 `using JonghyunKim.NativeToolkit.Runtime.Share;`를 `using JonghyunKim.NativeToolkit.Runtime.Android.Share;`로 바꿔 주세요. macOS 코드의 줄은 그대로 두세요(해당 타입은 옮겨지지 않았습니다). iOS 타입은 1.14.0에서 옮겨졌습니다([1.14.0 변경 사항](#1140-변경-사항) 참고).
+- Android 코드의 `using JonghyunKim.NativeToolkit.Runtime.Share;`를 `using JonghyunKim.NativeToolkit.Runtime.Android.Share;`로 바꿔 주세요. macOS 코드의 줄은 그대로 두세요(해당 타입은 옮겨지지 않았습니다). macOS 타입도 1.15.0에서 옮겨졌습니다([1.15.0 변경 사항](#1150-변경-사항) 참고). iOS 타입은 1.14.0에서 옮겨졌습니다([1.14.0 변경 사항](#1140-변경-사항) 참고).
 - 아래 표의 타입 이름을 바꿔 주세요. Unity는 자동으로 고쳐 주지 않습니다. API Updater는 이 패키지의 타입에 대한 참조를 다시 쓰지 않으므로, 1.12.0의 이름을 그대로 쓰는 스크립트는 컴파일에 실패합니다. 이 페이지의 예처럼 `#if UNITY_ANDROID && !UNITY_EDITOR` 안에 작성한 코드는 Editor에서 컴파일되지 않으므로, 오류는 Android Player를 빌드할 때 처음 나타납니다.
 - 1.12.0의 이름으로 `[SerializeReference]`에 저장한 데이터는 새 타입으로 값과 함께 불러와집니다. 이름이 바뀐 타입은 1.12.0의 이름을 `[MovedFrom]`으로 기록하고 있습니다.
 
@@ -547,7 +547,7 @@ AndroidShareManager.Instance.ShareFile(new AndroidShareFilePayload
 
 #### 코드 수정 방법
 
-- iOS 코드의 `using JonghyunKim.NativeToolkit.Runtime.Share;`를 `using JonghyunKim.NativeToolkit.Runtime.iOS.Share;`로 바꿔 주세요. macOS 코드의 줄은 그대로 두세요(해당 타입은 옮겨지지 않았습니다).
+- iOS 코드의 `using JonghyunKim.NativeToolkit.Runtime.Share;`를 `using JonghyunKim.NativeToolkit.Runtime.iOS.Share;`로 바꿔 주세요. macOS 코드의 줄은 그대로 두세요(해당 타입은 옮겨지지 않았습니다). macOS 타입도 1.15.0에서 옮겨졌습니다([1.15.0 변경 사항](#1150-변경-사항) 참고).
 - 타입 이름은 바뀌지 않았습니다. `IosShareManager`, `IosShareContentPayload`, `IosShareItem`, `IosShareResult`는 네임스페이스만 옮겨졌습니다. Unity는 `using`을 자동으로 고쳐 주지 않습니다. API Updater는 이 패키지의 타입에 대한 참조를 다시 쓰지 않으므로, 이전 네임스페이스를 그대로 쓰는 스크립트는 컴파일에 실패합니다. 이 페이지의 예처럼 `#if UNITY_IOS || UNITY_EDITOR` 안에 작성한 코드는 Editor에서도 컴파일되므로, 오류는 Unity가 스크립트를 컴파일할 때 바로 나타납니다.
 - 이전 네임스페이스로 `[SerializeReference]`에 저장한 데이터는 같은 타입으로 값과 함께 불러와집니다. 옮겨진 타입은 이전 네임스페이스를 `[MovedFrom]`으로 기록하고 있습니다.
 
@@ -907,9 +907,9 @@ macOS 공유 기능은 `MacShareManager`를 통해 제공됩니다. 두 가지 �
 
 #### macOS 전체 기능에 공통인 호환성이 깨지는 변경
 
-- **1.x 네이티브 라이브러리를 더 이상 포함하지 않습니다.** `UnityMacPlugin.framework`(1.x의 Unity용 브리지)를 제거했습니다. 패키지에 포함된 것은 `mac-native-toolkit-2.0.0.xcframework`와 `mac-native-toolkit-capi-2.0.0.xcframework`(native-toolkit의 C ABI 2.0.0)입니다. 1.x 브리지를 직접 호출하던 코드는 동작하지 않습니다. 1.14.0으로 내보낸 Xcode 프로젝트에는 덧붙여 내보낼(Append) 수 없습니다. 1.x 라이브러리를 계속 참조하는 프로젝트에서는 빌드가 중단되므로, 새 폴더로 내보내 주세요(Replace).
+- **1.x 네이티브 라이브러리를 더 이상 포함하지 않습니다.** `UnityMacPlugin.framework`(1.x의 Unity용 브리지)를 제거했습니다. 패키지에 포함된 것은 `mac-native-toolkit-2.0.0.xcframework`와 `mac-native-toolkit-capi-2.0.0.xcframework`(native-toolkit의 C ABI 2.0.0)입니다. 1.x 브리지를 직접 호출하던 코드는 동작하지 않습니다. 1.14.0의 "Configure Xcode Project"를 적용한 프로젝트처럼 1.x 라이브러리(`unity-mac-native-toolkit-1.3.0.xcframework`)를 계속 참조하는 Xcode 프로젝트에 "Append"로 내보내면 빌드가 중단됩니다. "Replace"로 내보내거나 새 폴더로 내보내 주세요.
 - **"Configure Xcode Project"가 없어졌습니다.** 메뉴 Tools > Native Toolkit > macOS > Configure Xcode Project와 그 창, 공개된 `MacFrameworkPatcher`를 삭제했습니다. 내보낼 때마다 빌드 후 처리가 두 라이브러리의 링크와 임베드, 알림 준비(`Main.cpp`)를 수행합니다.
-- **"Create Xcode Project"가 필요합니다.** macOS 빌드는 Build Profile(또는 Build Settings)의 Create Xcode Project를 활성화하고, 내보낸 Xcode 프로젝트에서 앱을 빌드해 주세요. 비활성인 채로 두면 macOS 기능을 쓰지 않는 앱이라도 빌드는 가장 먼저 메시지를 표시하고 중단됩니다.
+- **"Create Xcode Project"가 필요합니다.** macOS 빌드는 Build Profile(또는 Build Settings)의 Create Xcode Project를 켜고, 내보낸 Xcode 프로젝트에서 앱을 빌드해 주세요. macOS Editor에서는 꺼져 있으면 macOS 기능을 쓰지 않는 앱이라도 빌드가 처음에 메시지를 표시하고 중단됩니다. Test Runner가 macOS Player에서 테스트를 실행하기 위해 하는 빌드도 마찬가지입니다(코드에서 읽은 것이며, 확인하지 않았습니다). Windows Editor에서는 빌드가 중단되지 않지만, 만들어진 앱에서는 macOS 기능이 모두 '사용할 수 없음' 실패가 됩니다([macOS 요구 사항](index.ko.md#macos-요구-사항) 참고).
 - **macOS 15.0 이상이 필요합니다.** Player Settings > Other Settings > Minimum macOS Version(또는 사용 중인 빌드 프로필의 같은 설정)이 15.0보다 낮으면 빌드는 메시지를 표시하고 중단됩니다. [macOS 요구 사항](index.ko.md#macos-요구-사항)을 참고해 주세요.
 
 #### 1.14.0과 다른 동작
@@ -947,7 +947,7 @@ macOS 공유 기능은 `MacShareManager`를 통해 제공됩니다. 두 가지 �
 
 "—"는 1.15.0에서 새로 생긴 메시지입니다. 네이티브 라이브러리는 오류의 종류만 돌려주므로, 전달한 URL이나 경로는 메시지에 들어가지 않습니다. 서비스 이름은 이전처럼 `Sharing service unavailable: <이름>.`에 들어갑니다.
 
-바뀌지 않은 것: payload가 null이거나 `items`가 비어 있으면 `No shareable items were provided.`로 실패하며, 위의 아이템을 제외하고 남는 것이 없을 때도 마찬가지입니다. `ShareViaService`는 서비스 이름이 null이거나 비어 있으면 `Sharing service name must not be empty.`, 없는 서비스면 `Sharing service unavailable: <이름>.`로 실패합니다. 앱이 포그라운드에 없을 때의 `Share`는 `No key window available to anchor the sharing picker.`로 실패합니다. 공백뿐인 `subject`는 생략합니다. Editor에서는 모든 공유가 `macOS share is only available on a macOS Standalone player.`로 실패합니다. 결과는 `Share`나 `ShareViaService`가 반환된 뒤에 `ShareCompleted`, 호출별 콜백 순으로 전달되며, 사용자의 취소는 `Completed = false`, `ServiceName = null`인 성공입니다. 결과가 오기 전에 `MacShareManager`를 파기하면 해당 호출의 콜백은 호출되지 않고, 결과는 전달된 시점의 Manager의 `ShareCompleted`에 나옵니다(Manager가 없으면 나오지 않습니다).
+바뀌지 않은 것: payload가 null이거나 `items`가 비어 있으면 `No shareable items were provided.`로 실패하며, 위의 아이템을 제외하고 남는 것이 없을 때도 마찬가지입니다. `ShareViaService`는 서비스 이름이 null이거나 비어 있으면 `Sharing service name must not be empty.`, 없는 서비스면 `Sharing service unavailable: <이름>.`로 실패합니다. 앱이 포그라운드에 없을 때의 `Share`는 `No key window available to anchor the sharing picker.`로 실패합니다. 공백뿐인 `subject`는 생략합니다. Editor에서는 모든 공유가 `macOS share is only available on a macOS Standalone player.`로 실패합니다. 결과는 `Share`나 `ShareViaService`가 반환된 뒤에 `ShareCompleted`, 호출별 콜백 순으로 전달되며, 사용자의 취소는 `Completed = false`, `ServiceName = null`인 성공입니다. 네이티브 라이브러리가 결과를 돌려주기 전에 `MacShareManager`를 파기하면 해당 호출의 콜백은 호출되지 않고, 결과는 돌아온 시점의 Manager의 `ShareCompleted`에 나옵니다(Manager가 없으면 나오지 않습니다). 결과가 돌아온 뒤 Unity가 다음 `Update`에서 전달하기 전에 파기한 경우에는, 돌아온 시점의 Manager(파기한 Manager)의 `ShareCompleted`와 해당 호출의 콜백이 모두 1회 호출됩니다. 다시 만든 Manager의 `ShareCompleted`에는 나오지 않습니다. Manager를 파기한 뒤에 호출되어도 문제가 없는 핸들러로 작성해 주세요.
 
 ### 설정
 

@@ -35,7 +35,7 @@ Since 1.13.0 the Android dialogs run on native-toolkit's C ABI 2.0.0 (`libntk.so
 
 #### Updating your code
 
-- Replace `using JonghyunKim.NativeToolkit.Runtime.Dialog;` with `using JonghyunKim.NativeToolkit.Runtime.Android.Dialog;` in your Android code. Keep the old line in macOS code: its types did not move. The iOS types moved in 1.14.0 (see [Changes in 1.14.0](#changes-in-1140)).
+- Replace `using JonghyunKim.NativeToolkit.Runtime.Dialog;` with `using JonghyunKim.NativeToolkit.Runtime.Android.Dialog;` in your Android code. Keep the old line in macOS code: its types did not move. The macOS types moved too in 1.15.0 (see [Changes in 1.15.0](#changes-in-1150)). The iOS types moved in 1.14.0 (see [Changes in 1.14.0](#changes-in-1140)).
 - No Dialog type was renamed, so the `using` line above is the only edit your code needs. Unity does not do this for you: the API Updater does not rewrite references to this package's types, so a script that still uses the 1.12.0 names fails to compile. Code inside `#if UNITY_ANDROID && !UNITY_EDITOR` (as in the examples on this page) is not compiled in the Editor, so the errors appear only when you build the Android player.
 
 #### Breaking changes shared by every Android feature
@@ -510,7 +510,7 @@ Since 1.14.0 the iOS dialogs run on native-toolkit's C ABI 2.0.0 (`ios-native-to
 
 #### Updating your code
 
-- Replace `using JonghyunKim.NativeToolkit.Runtime.Dialog;` with `using JonghyunKim.NativeToolkit.Runtime.iOS.Dialog;` in your iOS code. Keep the old line in macOS code: `MacDialogManager` did not move.
+- Replace `using JonghyunKim.NativeToolkit.Runtime.Dialog;` with `using JonghyunKim.NativeToolkit.Runtime.iOS.Dialog;` in your iOS code. Keep the old line in macOS code: `MacDialogManager` did not move. The macOS types moved too in 1.15.0 (see [Changes in 1.15.0](#changes-in-1150)).
 - No Dialog type was renamed, so the `using` line above is the only edit your code needs, unless it names one of the removed delegate types below. Unity does not do this for you: the API Updater does not rewrite references to this package's types, so a script that still uses the 1.13.0 namespace fails to compile. Code inside `#if UNITY_IOS && !UNITY_EDITOR` (as in the examples on this page) is not compiled in the Editor, so the errors appear only when you build the iOS player.
 - The six delegate types nested in `IosDialogManager` (`DialogCallback`, `ConfirmDialogCallback`, `DestructiveDialogCallback`, `ActionSheetCallback`, `TextInputDialogCallback`, `LoginDialogCallback`) were removed. They were the callback types of the 1.x bridge, and nothing in the package has used them since the move to the C ABI. Receive the results through the events of `IosDialogManager`, as in the examples on this page.
 
@@ -932,7 +932,7 @@ private void OnLoginDialogResult(
 
 Since 1.12.0 the Windows dialogs run on the native-toolkit C ABI 2.0.0 (`windows-native-toolkit-capi-2.0.0.dll`). The methods, the events and their parameters are unchanged. What differs from 1.11.0:
 
-- **Namespace.** `WindowsDialogManager`, `Win32MessageBox` and `WindowsDialogErrorCodes` are in `JonghyunKim.NativeToolkit.Runtime.Windows.Dialog`. Replace `using JonghyunKim.NativeToolkit.Runtime.Dialog;` in Windows code. The iOS and macOS types keep their namespace; the Android types moved in 1.13.0 (see [Changes in 1.13.0](#changes-in-1130)).
+- **Namespace.** `WindowsDialogManager`, `Win32MessageBox` and `WindowsDialogErrorCodes` are in `JonghyunKim.NativeToolkit.Runtime.Windows.Dialog`. Replace `using JonghyunKim.NativeToolkit.Runtime.Dialog;` in Windows code. The iOS and macOS types keep their namespace (the macOS types moved in 1.15.0; see [Changes in 1.15.0](#changes-in-1150)); the Android types moved in 1.13.0 (see [Changes in 1.13.0](#changes-in-1130)).
 - **The Editor.** The Windows types also compile in the Editor. A call there shows nothing and reports `-5` through the event.
 - **Reserved error codes.** Besides the OS value, `errorCode` can be one of the values below. Compare with the constants rather than checking the sign: an OS `HRESULT` is negative too.
 
@@ -1331,9 +1331,9 @@ Since 1.15.0 the macOS dialogs run on native-toolkit's C ABI 2.0.0 (`mac-native-
 
 #### Breaking changes shared by every macOS feature
 
-- **The 1.x native library is no longer bundled.** `UnityMacPlugin.framework` (the 1.x Unity bridge) was removed. The package ships `mac-native-toolkit-2.0.0.xcframework` and `mac-native-toolkit-capi-2.0.0.xcframework` (native-toolkit's C ABI 2.0.0). Code that called the 1.x bridge directly no longer works. An Xcode project exported with 1.14.0 cannot be appended to (Append): the build stops while the project still references the 1.x library, so build into a new folder (Replace).
+- **The 1.x native library is no longer bundled.** `UnityMacPlugin.framework` (the 1.x Unity bridge) was removed. The package ships `mac-native-toolkit-2.0.0.xcframework` and `mac-native-toolkit-capi-2.0.0.xcframework` (native-toolkit's C ABI 2.0.0). Code that called the 1.x bridge directly no longer works. Appending (Append) to an Xcode project that still references the 1.x library (`unity-mac-native-toolkit-1.3.0.xcframework`), such as one that 1.14.0's "Configure Xcode Project" was applied to, stops the build: build with Replace or into a new folder.
 - **"Configure Xcode Project" is gone.** The menu Tools > Native Toolkit > macOS > Configure Xcode Project, its window and the public `MacFrameworkPatcher` were removed. On every export, a step after the build links and embeds the two libraries and sets up notifications (`Main.cpp`).
-- **"Create Xcode Project" is required.** Build for macOS with Create Xcode Project turned on in the build profile (or Build Settings), and build the app from the exported Xcode project. With it off, the build stops with a message before anything else, even in an app that uses no macOS feature.
+- **"Create Xcode Project" is required.** Build for macOS with Create Xcode Project turned on in the Build Profile (or Build Settings), and build the app from the exported Xcode project. In the macOS Editor, with it off, the build stops with a message at the start, even in an app that uses no macOS feature. So does a build that the Test Runner makes to run tests on a macOS Player (read from the code; not tried). The Windows Editor does not stop the build, but every macOS feature of the app it gives fails as unavailable (see [macOS requirements](index.md#macos-requirements)).
 - **macOS 15.0 or later.** The build stops with a message when Player Settings > Other Settings > Minimum macOS Version (or the same setting in the active build profile) is below 15.0. See [macOS requirements](index.md#macos-requirements).
 
 #### Behavior differences from 1.14.0
@@ -1354,6 +1354,7 @@ Since 1.15.0 the macOS dialogs run on native-toolkit's C ABI 2.0.0 (`mac-native-
 | A garbage collection runs while a dialog is up | The result event could be lost | Not lost |
 | Other code in the app closes the dialog with `NSApp.abortModal()` or `stopModal()` | The alert reported success as if its first button was pressed; a panel reported a cancel | `"Failed to <method>: the dialog was closed by the system."` once. Not checked |
 | Called in the Editor | With the macOS build target, an exception because the native function was not found (no event for the alert; `"Internal error: <exception message>"` for the panels). With other targets `MacDialogManager` did not exist, so code that referenced it did not compile | Compiles whatever the build target, and reports `"Failed to <method>: the native library is not available."` once, at once |
+| U+0000 inside a string of a `ShowDialog` button's `title` or `keyEquivalent`, `suppressionButtonTitle`, or the icon's `value` or `colors` | Passed through JSON, so the part after U+0000 went through too | Cut at the first U+0000 (they are passed as C strings). Read from the code; not tried. The title, the message and the panel arguments were already passed as C strings in 1.14.0, so they do not change |
 
 The `errorMessage` texts are below. `<method>` is one of `showDialog`, `showFileDialog`, `showMultiFileDialog`, `showFolderDialog`, `showMultiFolderDialog` or `showSaveFileDialog`. "At once" means the event is raised before the `Show*` method returns; "later" means after it returns.
 
@@ -1375,9 +1376,12 @@ The `errorMessage` texts are below. `<method>` is one of `showDialog`, `showFile
 | The dialog could not be shown | Later | `"Failed to <method>: the dialog could not be shown."` |
 | Other code closed the dialog | Later | `"Failed to <method>: the dialog was closed by the system."` |
 | The library found the request's content invalid | Later | `"Failed to <method>: the request was invalid."` |
+| The library canceled the dialog (`CANCELED`) | Later | `"Failed to <method>: the dialog was canceled."` |
 | Any other failure after the call was accepted | Later | `"Failed to <method>: <name>."` |
 
 Unchanged: the methods, the events and their arguments, and the default values; an alert returns the pressed button's title and index (a button whose title is `null` is not shown, and the index counts in the order without it); the help button does not close the alert, and each press raises `AlertDialogResult` with `helpButtonPressed` `true`, `buttonTitle` `null` and `buttonIndex` `-1`; with `showsSuppressionButton` set to `false`, `suppressionButtonTitle` is ignored; closing a panel without choosing sets `isCancelled` to `true`, the paths and `directoryURL` to `null` and the count to `-1`; `allowedContentTypes` are file name extensions such as `"txt"` (the "UTI" in the 1.x API documentation was wrong); an empty `directoryPath` opens the default location, as `null` does; a dialog called while another is up shows after the first one closes; an answered dialog raises its event once, in the `Update` after it was answered; when a handler of a result that arrives later throws, the exception is logged as an error, `"<event> callback error: <exception message>"` (for example `AlertDialogResult callback error: ...`).
+
+Errors in the 1.14.0 manual: the count after a canceled panel is `-1`, not `0`, and `AlertDialogResult` has six arguments, not five (including `helpButtonPressed`). Both have behaved this way since 1.14.0; the examples on this page are fixed.
 
 ### MacDialogManager
 

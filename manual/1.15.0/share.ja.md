@@ -69,7 +69,7 @@
 
 #### コードの直し方
 
-- Android のコードの `using JonghyunKim.NativeToolkit.Runtime.Share;` を `using JonghyunKim.NativeToolkit.Runtime.Android.Share;` に書き換えてください。macOS のコードの行はそのままにしてください（型は移っていません）。iOS の型は 1.14.0 で移りました（[1.14.0 での変更](#1140-での変更)を見てください）。
+- Android のコードの `using JonghyunKim.NativeToolkit.Runtime.Share;` を `using JonghyunKim.NativeToolkit.Runtime.Android.Share;` に書き換えてください。macOS のコードの行はそのままにしてください（型は移っていません）。1.15.0 で macOS の型も移りました（[1.15.0 での変更](#1150-での変更)を見てください）。iOS の型は 1.14.0 で移りました（[1.14.0 での変更](#1140-での変更)を見てください）。
 - 下の表の型の名前を書き換えてください。Unity は自動では直しません。API Updater はこのパッケージの型への参照を書き換えないので、1.12.0 の名前のままのスクリプトはコンパイルに失敗します。このページの例のように `#if UNITY_ANDROID && !UNITY_EDITOR` の中に書いたコードは Editor ではコンパイルされないので、エラーは Android の Player をビルドしたときに初めて出ます。
 - 1.12.0 の名前で `[SerializeReference]` に保存したデータは、新しい型として値ごと読み込まれます。改名した型は、1.12.0 の名前を `[MovedFrom]` で記録しています。
 
@@ -547,7 +547,7 @@ AndroidShareManager.Instance.ShareFile(new AndroidShareFilePayload
 
 #### コードの直し方
 
-- iOS のコードの `using JonghyunKim.NativeToolkit.Runtime.Share;` を `using JonghyunKim.NativeToolkit.Runtime.iOS.Share;` に書き換えてください。macOS のコードの行はそのままにしてください（型は移っていません）。
+- iOS のコードの `using JonghyunKim.NativeToolkit.Runtime.Share;` を `using JonghyunKim.NativeToolkit.Runtime.iOS.Share;` に書き換えてください。macOS のコードの行はそのままにしてください（型は移っていません）。1.15.0 で macOS の型も移りました（[1.15.0 での変更](#1150-での変更)を見てください）。
 - 型の名前は変わりません。`IosShareManager`、`IosShareContentPayload`、`IosShareItem`、`IosShareResult` は名前空間が移っただけです。Unity は `using` を自動では直しません。API Updater はこのパッケージの型への参照を書き換えないので、古い名前空間のままのスクリプトはコンパイルに失敗します。このページの例のように `#if UNITY_IOS || UNITY_EDITOR` の中に書いたコードは Editor でもコンパイルされるので、エラーは Unity がスクリプトをコンパイルした時点で出ます。
 - 古い名前空間で `[SerializeReference]` に保存したデータは、同じ型として値ごと読み込まれます。移った型は、古い名前空間を `[MovedFrom]` で記録しています。
 
@@ -907,9 +907,9 @@ macOS の共有機能は `MacShareManager` を通じて提供されます。2つ
 
 #### macOS の全機能に共通の破壊的変更
 
-- **1.x のネイティブライブラリを同梱しなくなりました。** `UnityMacPlugin.framework`（1.x の Unity 向けブリッジ）を外しました。パッケージに入っているのは `mac-native-toolkit-2.0.0.xcframework` と `mac-native-toolkit-capi-2.0.0.xcframework`（native-toolkit の C ABI 2.0.0）です。1.x のブリッジを直接呼んでいたコードは動きません。1.14.0 で書き出した Xcode プロジェクトには追加の書き出し（Append）ができません。1.x のライブラリを参照したままのプロジェクトではビルドが止まるので、新しいフォルダーに書き出してください（Replace）。
+- **1.x のネイティブライブラリを同梱しなくなりました。** `UnityMacPlugin.framework`（1.x の Unity 向けブリッジ）を外しました。パッケージに入っているのは `mac-native-toolkit-2.0.0.xcframework` と `mac-native-toolkit-capi-2.0.0.xcframework`（native-toolkit の C ABI 2.0.0）です。1.x のブリッジを直接呼んでいたコードは動きません。1.14.0 で「Configure Xcode Project」を当てたプロジェクトのように、1.x のライブラリ（`unity-mac-native-toolkit-1.3.0.xcframework`）を参照したままの Xcode プロジェクトに「Append」で書き出すと、ビルドは止まります。「Replace」で書き出すか、新しいフォルダーに書き出してください。
 - **「Configure Xcode Project」は無くなりました。** メニューの Tools > Native Toolkit > macOS > Configure Xcode Project と、そのウィンドウ、公開の `MacFrameworkPatcher` を削除しました。書き出しのたびに、ビルドの後の処理が 2 つのライブラリのリンクと埋め込み、通知の準備（`Main.cpp`）を行います。
-- **「Create Xcode Project」が必要です。** macOS のビルドは、Build Profile（または Build Settings）の Create Xcode Project を有効にして、書き出した Xcode プロジェクトからアプリを組んでください。無効のままだと、macOS の機能を使わないアプリでも、ビルドは最初にメッセージを出して止まります。
+- **「Create Xcode Project」が必要です。** macOS のビルドは、Build Profile（または Build Settings）の Create Xcode Project を有効にして、書き出した Xcode プロジェクトからアプリを組んでください。macOS の Editor では、無効のままだと、macOS の機能を使わないアプリでも、ビルドは最初にメッセージを出して止まります。Test Runner で macOS の Player に向けてテストを走らせるときのビルドも同じです（コードから読んだもので、確かめていません）。Windows の Editor ではビルドは止まりませんが、できたアプリでは macOS の機能がすべて「使えない」の失敗になります（[macOS の要件](index.ja.md#macos-の要件)を見てください）。
 - **macOS 15.0 以降が必要です。** Player Settings > Other Settings > Minimum macOS Version（または使っているビルドプロファイルの同じ設定）が 15.0 より低いと、ビルドはメッセージを出して止まります。[macOS の要件](index.ja.md#macos-の要件)を見てください。
 
 #### 1.14.0 との動作の違い
@@ -947,7 +947,7 @@ macOS の共有機能は `MacShareManager` を通じて提供されます。2つ
 
 「—」は 1.15.0 で増えた文です。ネイティブライブラリはエラーの種類しか返さないので、入力の URL やパスは文に入りません。サービスの名前は、今までどおり `Sharing service unavailable: <名前>.` に入ります。
 
-変わらないもの: payload が null か `items` が空なら `No shareable items were provided.` で失敗します。上の項目を除いて何も残らないときも同じです。`ShareViaService` のサービスの名前が null か空なら `Sharing service name must not be empty.`、無いサービスなら `Sharing service unavailable: <名前>.` で失敗します。アプリが前面にないときの `Share` は `No key window available to anchor the sharing picker.` で失敗します。空白だけの `subject` は省きます。Editor ではどの共有も `macOS share is only available on a macOS Standalone player.` で失敗します。結果は `Share` と `ShareViaService` から戻った後に、`ShareCompleted`、呼び出しごとのコールバックの順で届きます。ユーザーのキャンセルは `Completed = false`、`ServiceName = null` の成功です。結果が届く前に `MacShareManager` を破棄すると、その呼び出しのコールバックは呼ばれず、結果は届いた時点の Manager の `ShareCompleted` に出ます（Manager が無ければ出ません）。
+変わらないもの: payload が null か `items` が空なら `No shareable items were provided.` で失敗します。上の項目を除いて何も残らないときも同じです。`ShareViaService` のサービスの名前が null か空なら `Sharing service name must not be empty.`、無いサービスなら `Sharing service unavailable: <名前>.` で失敗します。アプリが前面にないときの `Share` は `No key window available to anchor the sharing picker.` で失敗します。空白だけの `subject` は省きます。Editor ではどの共有も `macOS share is only available on a macOS Standalone player.` で失敗します。結果は `Share` と `ShareViaService` から戻った後に、`ShareCompleted`、呼び出しごとのコールバックの順で届きます。ユーザーのキャンセルは `Completed = false`、`ServiceName = null` の成功です。ネイティブライブラリが結果を返す前に `MacShareManager` を破棄すると、その呼び出しのコールバックは呼ばれず、結果は返った時点の Manager の `ShareCompleted` に出ます（Manager が無ければ出ません）。結果が返った後、Unity が次の `Update` で届ける前に破棄した場合は、返った時点の Manager（破棄した Manager）の `ShareCompleted` と、その呼び出しのコールバックが、どちらも 1 回呼ばれます。作り直した Manager の `ShareCompleted` には出ません。Manager を破棄した後に呼ばれても困らないハンドラーにしてください。
 
 ### セットアップ
 

@@ -43,13 +43,13 @@
 ## macOS の要件
 
 - 最小の macOS: 15.0。Player Settings > Other Settings > Minimum macOS Version（または有効な Build Profile の同じ項目）を 15.0 以上にしてください。それより低いと、ビルドは最初にメッセージを出して止まります。
-- Create Xcode Project: 必須です。Build Profiles > macOS の Create Xcode Project を有効にして書き出し、書き出した Xcode プロジェクトから Xcode でアプリを組んでください。無効のままだと、ビルドは最初にメッセージを出して止まります。macOS の機能を使わないアプリでも同じです。
-- macOS の Editor でビルドしてください。書き出しの後の処理は macOS の Editor でだけ動きます。Windows の Editor で書き出すと、ネイティブライブラリの入っていないプロジェクトになります。
+- Create Xcode Project: 必須です。Build Profiles > macOS の Create Xcode Project を有効にして書き出し、書き出した Xcode プロジェクトから Xcode でアプリを組んでください。macOS の Editor では、無効のままだと、ビルドは最初にメッセージを出して止まります。macOS の機能を使わないアプリでも同じです。Test Runner で macOS の Player に向けてテストを走らせるときのビルドも、無効なら同じく止まります（コードから読んだもので、Test Runner では確かめていません）。Windows の Editor では止まりません（次の項目を見てください）。
+- macOS の Editor でビルドしてください。Create Xcode Project の確かめと書き出しの後の処理は、macOS の Editor でだけ動きます。Windows の Editor で macOS をビルドすると、ビルドは止まらずにアプリができますが、そのアプリにはネイティブライブラリが入っておらず、macOS の機能はすべて「使えない」の失敗になります（Windows の Editor でのビルドは確かめていません）。
 - Xcode プロジェクト: 設定は要りません。書き出しのたびに、ビルドの後の処理が `mac-native-toolkit-2.0.0.xcframework` と `mac-native-toolkit-capi-2.0.0.xcframework` をリンクしてアプリに埋め込み、`Main.cpp` に通知の準備を足します（IL2CPP では、`GameAssembly` のリンクにライブラリを渡す指定も足します）。1.14.0 以前で書き出した、1.x のライブラリを参照したままのプロジェクトに「Append」でビルドすると止まるので、「Replace」でビルドしてください。
 - 通知: `Main.cpp` に足す処理は、アプリの起動時に通知の delegate を入れます（画面には何も出ません）。外し方と、ほかの通知パッケージとの併用: [通知](notification.ja.md)。
 - 署名と Hardened Runtime: Hardened Runtime を有効にするなら、アプリと 2 つのライブラリを同じ Team の証明書で署名してください。そのとき `com.apple.security.cs.disable-library-validation` は要りません。ad-hoc の署名のまま Hardened Runtime を有効にすると、`disable-library-validation` が無ければライブラリを読み込めず、アプリは起動の直後に終わります。Mono のビルドは `com.apple.security.cs.allow-jit` が要ります（IL2CPP は要りません）。
 - App Sandbox: ファイルの選択・保存のダイアログ（[ダイアログ](dialog.ja.md)）を使うなら、`com.apple.security.files.user-selected.read-write`（Xcode の Signing & Capabilities > App Sandbox > User Selected File）を付けてください。
-- アーキテクチャ: 2 つのライブラリは Apple silicon と Intel の両方を含みます。アプリのアーキテクチャは Build Profile の Architecture に従います（パッケージは変えません）。
+- アーキテクチャ: 2 つのライブラリは Apple silicon と Intel の両方を含みます。アプリのアーキテクチャは Build Profile の Architecture に従います（パッケージは変えません）。Intel の Mac で動かすには、Architecture を Intel 64-bit か Intel 64-bit + Apple silicon にしてください。サンプルの macOS Profile は Apple silicon だけです。Intel 64-bit と Intel 64-bit + Apple silicon のアプリの動作は確かめていません。
 - Unity: 6000.0 以降。
 
 ## 1.15.0 での変更（macOS）

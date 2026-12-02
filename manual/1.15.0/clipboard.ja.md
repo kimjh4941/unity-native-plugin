@@ -122,7 +122,7 @@
 
 #### コードの直し方
 
-- Android のコードの `using JonghyunKim.NativeToolkit.Runtime.Clipboard;` を `using JonghyunKim.NativeToolkit.Runtime.Android.Clipboard;` に書き換えてください。macOS のコードの行はそのままにしてください（型は移っていません）。iOS の型は 1.14.0 で移りました（[1.14.0 での変更](#1140-での変更)を見てください）。
+- Android のコードの `using JonghyunKim.NativeToolkit.Runtime.Clipboard;` を `using JonghyunKim.NativeToolkit.Runtime.Android.Clipboard;` に書き換えてください。macOS のコードの行はそのままにしてください（型は移っていません）。1.15.0 で macOS の型も移りました（[1.15.0 での変更](#1150-での変更)を見てください）。iOS の型は 1.14.0 で移りました（[1.14.0 での変更](#1140-での変更)を見てください）。
 - 下の表の型の名前を書き換えてください。Unity は自動では直しません。API Updater はこのパッケージの型への参照を書き換えないので、1.12.0 の名前のままのスクリプトはコンパイルに失敗します。このページの例のように `#if UNITY_ANDROID && !UNITY_EDITOR` の中に書いたコードは Editor ではコンパイルされないので、エラーは Android の Player をビルドしたときに初めて出ます。
 - 1.12.0 の名前で `[SerializeReference]` に保存したデータは、新しい型として値ごと読み込まれます。改名した型は、1.12.0 の名前を `[MovedFrom]` で記録しています。
 
@@ -682,7 +682,7 @@ AndroidClipboardManager.Instance.CopyUri(new AndroidCopyUriPayload
 
 #### コードの直し方
 
-- iOS のコードの `using JonghyunKim.NativeToolkit.Runtime.Clipboard;` を `using JonghyunKim.NativeToolkit.Runtime.iOS.Clipboard;` に書き換えてください。完全修飾名で書いたところも同じように直してください。macOS のコードの行はそのままにしてください（macOS の型 `Mac*` は移っていません）。両方を使うスクリプトには、両方の行が要ります。
+- iOS のコードの `using JonghyunKim.NativeToolkit.Runtime.Clipboard;` を `using JonghyunKim.NativeToolkit.Runtime.iOS.Clipboard;` に書き換えてください。完全修飾名で書いたところも同じように直してください。macOS のコードの行はそのままにしてください（macOS の型 `Mac*` は移っていません）。1.15.0 で macOS の型も移りました（[1.15.0 での変更](#1150-での変更)を見てください）。両方を使うスクリプトには、両方の行が要ります。
 - Unity は自動では直しません。API Updater はこのパッケージの型への参照を書き換えないので、1.13.0 の名前空間のままのスクリプトはコンパイルに失敗します。このページの例のように `#if UNITY_IOS || UNITY_EDITOR` の中に書いたコードは Editor でもコンパイルされるので、エラーは Unity がスクリプトをコンパイルした時点で出ます。
 - 1.13.0 の名前空間で `[SerializeReference]` に保存したデータは、同じ型として値ごと読み込まれます。移った型は、1.13.0 の名前空間を `[MovedFrom]` で記録しています。
 
@@ -1554,9 +1554,9 @@ Unity 側で、ネイティブ呼び出しの前または代わりに返るコ�
 
 #### macOS の全機能に共通の破壊的変更
 
-- **1.x のネイティブライブラリを同梱しなくなりました。** `UnityMacPlugin.framework`（1.x の Unity 向けブリッジ）を外しました。パッケージに入っているのは `mac-native-toolkit-2.0.0.xcframework` と `mac-native-toolkit-capi-2.0.0.xcframework`（native-toolkit の C ABI 2.0.0）です。1.x のブリッジを直接呼んでいたコードは動きません。1.14.0 で書き出した Xcode プロジェクトには追加の書き出し（Append）ができません。1.x のライブラリを参照したままのプロジェクトではビルドが止まるので、新しいフォルダーに書き出してください（Replace）。
+- **1.x のネイティブライブラリを同梱しなくなりました。** `UnityMacPlugin.framework`（1.x の Unity 向けブリッジ）を外しました。パッケージに入っているのは `mac-native-toolkit-2.0.0.xcframework` と `mac-native-toolkit-capi-2.0.0.xcframework`（native-toolkit の C ABI 2.0.0）です。1.x のブリッジを直接呼んでいたコードは動きません。1.14.0 で「Configure Xcode Project」を当てたプロジェクトのように、1.x のライブラリ（`unity-mac-native-toolkit-1.3.0.xcframework`）を参照したままの Xcode プロジェクトに「Append」で書き出すと、ビルドは止まります。「Replace」で書き出すか、新しいフォルダーに書き出してください。
 - **「Configure Xcode Project」は無くなりました。** メニューの Tools > Native Toolkit > macOS > Configure Xcode Project と、そのウィンドウ、公開の `MacFrameworkPatcher` を削除しました。書き出しのたびに、ビルドの後の処理が 2 つのライブラリのリンクと埋め込み、通知の準備（`Main.cpp`）を行います。
-- **「Create Xcode Project」が必要です。** macOS のビルドは、Build Profile（または Build Settings）の Create Xcode Project を有効にして、書き出した Xcode プロジェクトからアプリを組んでください。無効のままだと、macOS の機能を使わないアプリでも、ビルドは最初にメッセージを出して止まります。
+- **「Create Xcode Project」が必要です。** macOS のビルドは、Build Profile（または Build Settings）の Create Xcode Project を有効にして、書き出した Xcode プロジェクトからアプリを組んでください。macOS の Editor では、無効のままだと、macOS の機能を使わないアプリでも、ビルドは最初にメッセージを出して止まります。Test Runner で macOS の Player に向けてテストを走らせるときのビルドも同じです（コードから読んだもので、確かめていません）。Windows の Editor ではビルドは止まりませんが、できたアプリでは macOS の機能がすべて「使えない」の失敗になります（[macOS の要件](index.ja.md#macos-の要件)を見てください）。
 - **macOS 15.0 以降が必要です。** Player Settings > Other Settings > Minimum macOS Version（または使っているビルドプロファイルの同じ設定）が 15.0 より低いと、ビルドはメッセージを出して止まります。[macOS の要件](index.ja.md#macos-の要件)を見てください。
 
 #### 1.14.0 との動作の違い
@@ -1594,7 +1594,9 @@ Unity 側で、ネイティブ呼び出しの前または代わりに返るコ�
 | 1599 | `An unknown clipboard error occurred.` |
 | 9005（パターンに無い値） | `patterns contain a value outside MacClipboardDetectionPattern.` |
 
-初めての `StartObserving` と、別のスコープへの開始し直しでは、開始の結果が届く前に起きた変更は `ClipboardChanged` に出ません。1.14.0 もこれを約束していませんでした。
+初めての `StartObserving` と、別のスコープへの開始し直しでは、新しい監視が有効になる前に起きた変更は `ClipboardChanged` に出ないことがあります。有効になった後の変更は、開始の結果が届く前に起きたものでも届くことがあります。1.14.0 もこれを約束していませんでした。
+
+1.14.0 のマニュアルは「追いつきは 1 件にまとめられません」（バックグラウンドの間に 3 回変更があれば 3 件のイベントが届く）と書いていましたが、誤りでした。1.14.0 でも、戻ったときに届くイベントは 1 件で、changeCount は最後の変更の値です（1.14.0 と 1.15.0 の両方を macOS 15 と 26 の仮想マシンで確かめました）。クリップボード履歴のような機能では、前面にない間の変更は最後の 1 つしか拾えません。
 
 変わらないもの: パッケージのテストが macOS 15 と 26 の仮想マシンで確かめている、各操作の結果とイベントの値・回数・順（changeCount の値と、上の表のものを除く）。たとえば、`Append` の成功で changeCount が変わらないこと、解放したペーストボードの `Read` がアイテム 0 件の成功になること、無い型や正しくない型の `ReadData` が `Data == null` の成功になること、空の `matchingTypes` の 1512、範囲外の監視の間隔（0 を含む）の 1523、失敗した開始し直しの後も前の監視が続くこと。実行中の操作をもう一度呼んだときの `Busy`（9001。項目 0 の `Copy` のように内容の確かめで失敗する呼び出しも、結果が届くまでは実行中の扱いです）。Unity のメインスレッドからしか呼べないこと（9003）。Editor での `BridgeUnavailable`（9002）。32 MiB の上限（9007・9006）。`ReadData` の型を最初の U+0000 の手前までで扱うこと。9001〜9007 の `Message`。1.15.0 で確かめていないもの: ほかのアプリが 32 MiB を超えて置いた内容の `Read`（9006 になる道は Editor のテストで確かめました）と、Universal Clipboard への受け渡し（`localOnly` を C ABI に渡す向きは Editor のテストで確かめました）。
 
@@ -1602,7 +1604,7 @@ Unity 側で、ネイティブ呼び出しの前または代わりに返るコ�
 
 #### 名前空間のインポート
 
-`MacClipboardManager` は macOS スタンドアロンのビルドターゲットが選択されていればコンパイルされます。エディタでも同様です。エディタで呼び出してもクラッシュはしません。すべての操作はネイティブライブラリに触れず、その場で `BridgeUnavailable`（9002）の失敗を返すため、エディタでも動くシーンに同じコードを置いたままにできます。
+`MacClipboardManager` は macOS の Player と Editor（`UNITY_STANDALONE_OSX || UNITY_EDITOR`）でコンパイルされるので、このページの例はビルドターゲットに関係なく Editor でもコンパイルできます。エディタで呼び出してもクラッシュはしません。すべての操作はネイティブライブラリに触れず、その場で `BridgeUnavailable`（9002）の失敗を返すため、エディタでも動くシーンに同じコードを置いたままにできます。
 
 ```csharp
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR
@@ -2368,7 +2370,7 @@ MacClipboardManager.Instance.Read(_scope, result =>
 
 1.12.0 から、Windows のクリップボードは native-toolkit の C ABI 2.0.0（`windows-native-toolkit-capi-2.0.0.dll`）で動きます。メソッド、イベント、`Operation*` の値、結果の型、エラーコードの値、`WindowsClipboardJsonBuilder`、ペイロードの型、スレッドの規則は変わりません。1.11.0 との違いは次のとおりです。
 
-- **名前空間。** `WindowsClipboardManager` と、結果・ペイロード・ビルダーの型は `JonghyunKim.NativeToolkit.Runtime.Windows.Clipboard` にあります。Windows のコードの `using JonghyunKim.NativeToolkit.Runtime.Clipboard;` を書き換えてください。macOS の型の名前空間は変わりません。iOS の型は 1.14.0 で `JonghyunKim.NativeToolkit.Runtime.iOS.Clipboard` に移りました（[1.14.0 での変更](#1140-での変更)を見てください）。Android の型は 1.13.0 で `JonghyunKim.NativeToolkit.Runtime.Android.Clipboard` に移りました（[1.13.0 での変更](#1130-での変更)を見てください）。
+- **名前空間。** `WindowsClipboardManager` と、結果・ペイロード・ビルダーの型は `JonghyunKim.NativeToolkit.Runtime.Windows.Clipboard` にあります。Windows のコードの `using JonghyunKim.NativeToolkit.Runtime.Clipboard;` を書き換えてください。macOS の型の名前空間は変わりません（macOS の型は 1.15.0 で移りました。[1.15.0 での変更](#1150-での変更)を見てください）。iOS の型は 1.14.0 で `JonghyunKim.NativeToolkit.Runtime.iOS.Clipboard` に移りました（[1.14.0 での変更](#1140-での変更)を見てください）。Android の型は 1.13.0 で `JonghyunKim.NativeToolkit.Runtime.Android.Clipboard` に移りました（[1.13.0 での変更](#1130-での変更)を見てください）。
 
 | 場面 | 1.11.0 | 1.12.0 |
 | --- | --- | --- |

@@ -122,7 +122,7 @@ Since 1.13.0 the Android clipboard runs on native-toolkit's C ABI 2.0.0 (`androi
 
 #### Updating your code
 
-- Replace `using JonghyunKim.NativeToolkit.Runtime.Clipboard;` with `using JonghyunKim.NativeToolkit.Runtime.Android.Clipboard;` in your Android code. Keep the old line in macOS code: its types did not move. The iOS types moved in 1.14.0 (see [Changes in 1.14.0](#changes-in-1140)).
+- Replace `using JonghyunKim.NativeToolkit.Runtime.Clipboard;` with `using JonghyunKim.NativeToolkit.Runtime.Android.Clipboard;` in your Android code. Keep the old line in macOS code: its types did not move. The macOS types moved too in 1.15.0 (see [Changes in 1.15.0](#changes-in-1150)). The iOS types moved in 1.14.0 (see [Changes in 1.14.0](#changes-in-1140)).
 - Rename the types listed below in your code. Unity does not do this for you: the API Updater does not rewrite references to this package's types, so a script that still uses the 1.12.0 names fails to compile. Code inside `#if UNITY_ANDROID && !UNITY_EDITOR` (as in the examples on this page) is not compiled in the Editor, so the errors appear only when you build the Android player.
 - Data you saved with `[SerializeReference]` under a 1.12.0 name loads as the new type with its values: each renamed type records its 1.12.0 name with `[MovedFrom]`.
 
@@ -682,7 +682,7 @@ Since 1.14.0 the iOS clipboard runs on native-toolkit's C ABI 2.0.0 (`ios-native
 
 #### Updating your code
 
-- Replace `using JonghyunKim.NativeToolkit.Runtime.Clipboard;` with `using JonghyunKim.NativeToolkit.Runtime.iOS.Clipboard;` in your iOS code, and change fully qualified names the same way. Keep the old line in macOS code: the macOS types (`Mac*`) did not move. A script that uses both needs both lines.
+- Replace `using JonghyunKim.NativeToolkit.Runtime.Clipboard;` with `using JonghyunKim.NativeToolkit.Runtime.iOS.Clipboard;` in your iOS code, and change fully qualified names the same way. Keep the old line in macOS code: the macOS types (`Mac*`) did not move. The macOS types moved too in 1.15.0 (see [Changes in 1.15.0](#changes-in-1150)). A script that uses both needs both lines.
 - Unity does not do this for you: the API Updater does not rewrite references to this package's types, so a script that still uses the 1.13.0 namespace fails to compile. Code inside `#if UNITY_IOS || UNITY_EDITOR` (as in the examples on this page) is also compiled in the Editor, so the errors appear as soon as Unity compiles your scripts.
 - Data you saved with `[SerializeReference]` under the 1.13.0 namespace loads as the same type with its values: each moved type records its 1.13.0 namespace with `[MovedFrom]`.
 
@@ -1554,9 +1554,9 @@ Since 1.15.0 the macOS clipboard runs on native-toolkit's C ABI 2.0.0 (`mac-nati
 
 #### Breaking changes shared by every macOS feature
 
-- **The 1.x native library is no longer bundled.** `UnityMacPlugin.framework` (the 1.x Unity bridge) was removed. The package ships `mac-native-toolkit-2.0.0.xcframework` and `mac-native-toolkit-capi-2.0.0.xcframework` (native-toolkit's C ABI 2.0.0). Code that called the 1.x bridge directly no longer works. An Xcode project exported with 1.14.0 cannot be appended to: the build stops while the project still references the 1.x library, so build into a new folder (Replace).
+- **The 1.x native library is no longer bundled.** `UnityMacPlugin.framework` (the 1.x Unity bridge) was removed. The package ships `mac-native-toolkit-2.0.0.xcframework` and `mac-native-toolkit-capi-2.0.0.xcframework` (native-toolkit's C ABI 2.0.0). Code that called the 1.x bridge directly no longer works. Appending (Append) to an Xcode project that still references the 1.x library (`unity-mac-native-toolkit-1.3.0.xcframework`), such as one that 1.14.0's "Configure Xcode Project" was applied to, stops the build: build with Replace or into a new folder.
 - **"Configure Xcode Project" is gone.** The menu Tools > Native Toolkit > macOS > Configure Xcode Project, its window and the public `MacFrameworkPatcher` were removed. On every export, a step after the build links and embeds the two libraries and prepares notifications (`Main.cpp`).
-- **"Create Xcode Project" is required.** Build for macOS with Create Xcode Project enabled in the Build Profile (or Build Settings), and build the app from the exported Xcode project. While it is disabled, the build stops at the start with a message, even for an app that uses no macOS feature.
+- **"Create Xcode Project" is required.** Build for macOS with Create Xcode Project turned on in the Build Profile (or Build Settings), and build the app from the exported Xcode project. In the macOS Editor, with it off, the build stops with a message at the start, even in an app that uses no macOS feature. So does a build that the Test Runner makes to run tests on a macOS Player (read from the code; not tried). The Windows Editor does not stop the build, but every macOS feature of the app it gives fails as unavailable (see [macOS requirements](index.md#macos-requirements)).
 - **macOS 15.0 or later.** The build stops with a message when Player Settings > Other Settings > Minimum macOS Version (or the same setting in the active build profile) is below 15.0. See [macOS requirements](index.md#macos-requirements).
 
 #### Behavior differences from 1.14.0
@@ -1594,7 +1594,9 @@ The 1.15.0 messages:
 | 1599 | `An unknown clipboard error occurred.` |
 | 9005 (a value outside the patterns) | `patterns contain a value outside MacClipboardDetectionPattern.` |
 
-On the first `StartObserving` and on a restart for a different scope, a change that happens before the start result arrives does not reach `ClipboardChanged`. 1.14.0 did not promise this either.
+On the first `StartObserving` and on a restart for a different scope, a change made before the new observation takes effect may not reach `ClipboardChanged`. A change made after it takes effect can reach it even when it happens before the start result arrives. 1.14.0 did not promise this either.
+
+The 1.14.0 manual said that the catch-up is not collapsed (three changes in the background give three events). That was wrong: 1.14.0 also delivers one event when the app comes back, with the change count of the last change (checked for both 1.14.0 and 1.15.0 on macOS 15 and 26 virtual machines). A clipboard history feature sees only the last change made while the app was not in front.
 
 Unchanged: the values, counts and order of results and events that the package's tests check on macOS 15 and 26 virtual machines, apart from change count values and the rows above. For example, a successful `Append` keeps the change count; `Read` of a released pasteboard succeeds with zero items; `ReadData` of a missing or invalid type succeeds with `Data == null`; an empty `matchingTypes` gives 1512; an observation interval out of range (0 included) gives 1523; a failed restart keeps the previous observation running. Also unchanged: `Busy` (9001) for a second call of a running operation (a call that fails the content check, such as `Copy` with zero items, stays in progress until its result arrives); the main-thread requirement (9003); `BridgeUnavailable` (9002) in the Editor; the 32 MiB limits (9007, 9006); a `ReadData` type is used up to its first U+0000; the `Message` of 9001-9007. Not checked in 1.15.0: `Read` of content over 32 MiB placed by another app (the path to 9006 is checked by the Editor tests), and handoff through Universal Clipboard (the direction in which `localOnly` is passed to the C ABI is checked by the Editor tests).
 
@@ -1602,7 +1604,7 @@ Unchanged: the values, counts and order of results and events that the package's
 
 #### Import the namespace
 
-`MacClipboardManager` compiles whenever the macOS standalone build target is selected, including in the Editor. Calling it in the Editor does not crash: every operation returns an immediate `BridgeUnavailable` (9002) failure without touching the native library, so the same code can stay in a scene that also runs in the Editor.
+`MacClipboardManager` is compiled for the macOS player and in the Editor (`UNITY_STANDALONE_OSX || UNITY_EDITOR`), so the examples on this page also compile in the Editor, whatever the build target. Calling it in the Editor does not crash: every operation returns an immediate `BridgeUnavailable` (9002) failure without touching the native library, so the same code can stay in a scene that also runs in the Editor.
 
 ```csharp
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR
@@ -2368,7 +2370,7 @@ MacClipboardManager.Instance.Read(_scope, result =>
 
 Since 1.12.0 the Windows clipboard runs on the native-toolkit C ABI 2.0.0 (`windows-native-toolkit-capi-2.0.0.dll`). The methods, the events, the `Operation*` values, the result types, the error code values, `WindowsClipboardJsonBuilder`, the payload types and the threading rules are unchanged. What differs from 1.11.0:
 
-- **Namespace.** `WindowsClipboardManager` and its result, payload and builder types are in `JonghyunKim.NativeToolkit.Runtime.Windows.Clipboard`. Replace `using JonghyunKim.NativeToolkit.Runtime.Clipboard;` in Windows code. The macOS types keep their namespace; the iOS types moved to `JonghyunKim.NativeToolkit.Runtime.iOS.Clipboard` in 1.14.0 (see [Changes in 1.14.0](#changes-in-1140)), and the Android types moved to `JonghyunKim.NativeToolkit.Runtime.Android.Clipboard` in 1.13.0 (see [Changes in 1.13.0](#changes-in-1130)).
+- **Namespace.** `WindowsClipboardManager` and its result, payload and builder types are in `JonghyunKim.NativeToolkit.Runtime.Windows.Clipboard`. Replace `using JonghyunKim.NativeToolkit.Runtime.Clipboard;` in Windows code. The macOS types keep their namespace (they moved in 1.15.0; see [Changes in 1.15.0](#changes-in-1150)); the iOS types moved to `JonghyunKim.NativeToolkit.Runtime.iOS.Clipboard` in 1.14.0 (see [Changes in 1.14.0](#changes-in-1140)), and the Android types moved to `JonghyunKim.NativeToolkit.Runtime.Android.Clipboard` in 1.13.0 (see [Changes in 1.13.0](#changes-in-1130)).
 
 | Case | 1.11.0 | 1.12.0 |
 | --- | --- | --- |

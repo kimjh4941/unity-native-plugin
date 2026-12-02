@@ -35,7 +35,7 @@
 
 #### 코드 수정 방법
 
-- Android 코드의 `using JonghyunKim.NativeToolkit.Runtime.Dialog;`를 `using JonghyunKim.NativeToolkit.Runtime.Android.Dialog;`로 바꿔 주세요. macOS 코드의 줄은 그대로 두세요(해당 타입은 옮겨지지 않았습니다). iOS 타입은 1.14.0에서 옮겨졌습니다([1.14.0 변경 사항](#1140-변경-사항) 참고).
+- Android 코드의 `using JonghyunKim.NativeToolkit.Runtime.Dialog;`를 `using JonghyunKim.NativeToolkit.Runtime.Android.Dialog;`로 바꿔 주세요. macOS 코드의 줄은 그대로 두세요(해당 타입은 옮겨지지 않았습니다). macOS 타입도 1.15.0에서 옮겨졌습니다([1.15.0 변경 사항](#1150-변경-사항) 참고). iOS 타입은 1.14.0에서 옮겨졌습니다([1.14.0 변경 사항](#1140-변경-사항) 참고).
 - Dialog 타입은 이름이 바뀌지 않았으므로, 고칠 것은 위의 `using` 줄뿐입니다. Unity는 자동으로 고쳐 주지 않습니다. API Updater는 이 패키지의 타입에 대한 참조를 다시 쓰지 않으므로, 1.12.0의 이름을 그대로 쓰는 스크립트는 컴파일에 실패합니다. 이 페이지의 예처럼 `#if UNITY_ANDROID && !UNITY_EDITOR` 안에 작성한 코드는 Editor에서 컴파일되지 않으므로, 오류는 Android Player를 빌드할 때 처음 나타납니다.
 
 #### Android 전체 기능에 공통인 호환성이 깨지는 변경
@@ -510,7 +510,7 @@ private void OnLoginDialogResult(
 
 #### 코드 수정 방법
 
-- iOS 코드의 `using JonghyunKim.NativeToolkit.Runtime.Dialog;`를 `using JonghyunKim.NativeToolkit.Runtime.iOS.Dialog;`로 바꿔 주세요. macOS 코드의 줄은 그대로 두세요(`MacDialogManager`는 옮겨지지 않았습니다).
+- iOS 코드의 `using JonghyunKim.NativeToolkit.Runtime.Dialog;`를 `using JonghyunKim.NativeToolkit.Runtime.iOS.Dialog;`로 바꿔 주세요. macOS 코드의 줄은 그대로 두세요(`MacDialogManager`는 옮겨지지 않았습니다). macOS 타입도 1.15.0에서 옮겨졌습니다([1.15.0 변경 사항](#1150-변경-사항) 참고).
 - Dialog 타입은 이름이 바뀌지 않았으므로, 아래의 제거된 델리게이트 타입을 쓰고 있지 않다면 고칠 것은 위의 `using` 줄뿐입니다. Unity는 자동으로 고쳐 주지 않습니다. API Updater는 이 패키지의 타입에 대한 참조를 다시 쓰지 않으므로, 1.13.0의 네임스페이스를 그대로 쓰는 스크립트는 컴파일에 실패합니다. 이 페이지의 예처럼 `#if UNITY_IOS && !UNITY_EDITOR` 안에 작성한 코드는 Editor에서 컴파일되지 않으므로, 오류는 iOS Player를 빌드할 때 처음 나타납니다.
 - `IosDialogManager` 안의 델리게이트 타입 6개(`DialogCallback`, `ConfirmDialogCallback`, `DestructiveDialogCallback`, `ActionSheetCallback`, `TextInputDialogCallback`, `LoginDialogCallback`)는 제거되었습니다. 1.x 브리지의 콜백 타입으로, C ABI로 옮긴 뒤로는 패키지 어디에서도 쓰이지 않았습니다. 결과는 이 페이지의 예처럼 `IosDialogManager`의 이벤트로 받아 주세요.
 
@@ -932,7 +932,7 @@ private void OnLoginDialogResult(
 
 1.12.0부터 Windows 대화상자는 native-toolkit의 C ABI 2.0.0(`windows-native-toolkit-capi-2.0.0.dll`)으로 동작합니다. 메서드, 이벤트, 인수는 바뀌지 않았습니다. 1.11.0과 다른 점은 다음과 같습니다.
 
-- **네임스페이스.** `WindowsDialogManager`, `Win32MessageBox`, `WindowsDialogErrorCodes`는 `JonghyunKim.NativeToolkit.Runtime.Windows.Dialog`에 있습니다. Windows 코드의 `using JonghyunKim.NativeToolkit.Runtime.Dialog;`를 바꿔 주세요. iOS / macOS 타입의 네임스페이스는 그대로입니다. Android 타입은 1.13.0에서 옮겨졌습니다([1.13.0 변경 사항](#1130-변경-사항) 참고).
+- **네임스페이스.** `WindowsDialogManager`, `Win32MessageBox`, `WindowsDialogErrorCodes`는 `JonghyunKim.NativeToolkit.Runtime.Windows.Dialog`에 있습니다. Windows 코드의 `using JonghyunKim.NativeToolkit.Runtime.Dialog;`를 바꿔 주세요. iOS / macOS 타입의 네임스페이스는 그대로입니다(macOS 타입은 1.15.0에서 옮겨졌습니다. [1.15.0 변경 사항](#1150-변경-사항) 참고). Android 타입은 1.13.0에서 옮겨졌습니다([1.13.0 변경 사항](#1130-변경-사항) 참고).
 - **Editor.** Windows 타입은 Editor에서도 컴파일됩니다. Editor에서 호출하면 대화상자는 표시되지 않고, 이벤트로 `-5`가 전달됩니다.
 - **예약된 오류 코드.** `errorCode`에는 OS 값 외에 아래 값이 들어올 수 있습니다. OS의 `HRESULT`도 음수이므로, 부호가 아니라 상수와 비교해 주세요.
 
@@ -1331,9 +1331,9 @@ private void OnSaveFileDialogResult(
 
 #### macOS 전체 기능에 공통인 호환성이 깨지는 변경
 
-- **1.x 네이티브 라이브러리를 더 이상 포함하지 않습니다.** `UnityMacPlugin.framework`(1.x의 Unity용 브리지)를 제거했습니다. 패키지에 포함된 것은 `mac-native-toolkit-2.0.0.xcframework`와 `mac-native-toolkit-capi-2.0.0.xcframework`(native-toolkit의 C ABI 2.0.0)입니다. 1.x 브리지를 직접 호출하던 코드는 동작하지 않습니다. 1.14.0으로 내보낸 Xcode 프로젝트에는 덧붙여 내보낼(Append) 수 없습니다. 1.x 라이브러리를 계속 참조하는 프로젝트에서는 빌드가 중단되므로, 새 폴더로 내보내 주세요(Replace).
+- **1.x 네이티브 라이브러리를 더 이상 포함하지 않습니다.** `UnityMacPlugin.framework`(1.x의 Unity용 브리지)를 제거했습니다. 패키지에 포함된 것은 `mac-native-toolkit-2.0.0.xcframework`와 `mac-native-toolkit-capi-2.0.0.xcframework`(native-toolkit의 C ABI 2.0.0)입니다. 1.x 브리지를 직접 호출하던 코드는 동작하지 않습니다. 1.14.0의 "Configure Xcode Project"를 적용한 프로젝트처럼 1.x 라이브러리(`unity-mac-native-toolkit-1.3.0.xcframework`)를 계속 참조하는 Xcode 프로젝트에 "Append"로 내보내면 빌드가 중단됩니다. "Replace"로 내보내거나 새 폴더로 내보내 주세요.
 - **"Configure Xcode Project"가 없어졌습니다.** 메뉴 Tools > Native Toolkit > macOS > Configure Xcode Project와 그 창, 공개 `MacFrameworkPatcher`를 삭제했습니다. 내보낼 때마다 빌드 후 처리가 두 라이브러리의 링크와 임베드, 알림 준비(`Main.cpp`)를 합니다.
-- **"Create Xcode Project"가 필요합니다.** macOS 빌드는 Build Profile(또는 Build Settings)의 Create Xcode Project를 켜고, 내보낸 Xcode 프로젝트에서 앱을 빌드해 주세요. 꺼져 있으면 macOS 기능을 쓰지 않는 앱이라도 빌드가 가장 먼저 메시지를 표시하고 중단됩니다.
+- **"Create Xcode Project"가 필요합니다.** macOS 빌드는 Build Profile(또는 Build Settings)의 Create Xcode Project를 켜고, 내보낸 Xcode 프로젝트에서 앱을 빌드해 주세요. macOS Editor에서는 꺼져 있으면 macOS 기능을 쓰지 않는 앱이라도 빌드가 처음에 메시지를 표시하고 중단됩니다. Test Runner가 macOS Player에서 테스트를 실행하기 위해 하는 빌드도 마찬가지입니다(코드에서 읽은 것이며, 확인하지 않았습니다). Windows Editor에서는 빌드가 중단되지 않지만, 만들어진 앱에서는 macOS 기능이 모두 '사용할 수 없음' 실패가 됩니다([macOS 요구 사항](index.ko.md#macos-요구-사항) 참고).
 - **macOS 15.0 이상이 필요합니다.** Player Settings > Other Settings > Minimum macOS Version(또는 사용 중인 빌드 프로필의 같은 설정)이 15.0보다 낮으면 빌드는 메시지를 표시하고 중단됩니다. [macOS 요구 사항](index.ko.md#macos-요구-사항)을 참고해 주세요.
 
 #### 1.14.0과의 동작 차이
@@ -1354,6 +1354,7 @@ private void OnSaveFileDialogResult(
 | 다이얼로그가 표시된 동안 가비지 컬렉션이 실행됨 | 결과 이벤트가 사라지는 경우가 있었음 | 사라지지 않습니다 |
 | 앱의 다른 코드가 `NSApp.abortModal()`이나 `stopModal()`로 다이얼로그를 닫음 | 얼럿은 첫 번째 버튼을 누른 것과 같은 성공, 패널은 취소 | `"Failed to <method>: the dialog was closed by the system."`이 1회. 확인하지 않았습니다 |
 | Editor에서 호출 | 빌드 타깃이 macOS일 때 네이티브 함수를 찾지 못하는 예외가 발생했음(얼럿은 이벤트가 발생하지 않고, 패널은 `"Internal error: <예외 메시지>"`). 다른 타깃에서는 `MacDialogManager`가 없어 참조하는 코드가 컴파일되지 않았음 | 빌드 타깃과 관계없이 컴파일되며, 바로 `"Failed to <method>: the native library is not available."`가 1회 발생합니다 |
+| `ShowDialog` 버튼의 `title`·`keyEquivalent`, `suppressionButtonTitle`, 아이콘의 `value`·`colors` 문자열 중간에 있는 U+0000 | JSON으로 넘겼으므로 U+0000 뒤도 전달되었음 | 첫 U+0000 앞에서 잘립니다(C 문자열로 넘기기 때문). 코드에서 읽은 것이며, 실행해서 확인하지 않았습니다. 제목과 메시지, 패널의 인수는 1.14.0도 C 문자열로 넘겼으므로 바뀌지 않습니다 |
 
 `errorMessage`의 문구는 다음과 같습니다. `<method>`에는 `showDialog`, `showFileDialog`, `showMultiFileDialog`, `showFolderDialog`, `showMultiFolderDialog`, `showSaveFileDialog` 중 하나가 들어갑니다. "바로"는 `Show*` 메서드가 반환되기 전에, "나중"은 반환된 뒤에 이벤트가 발생한다는 뜻입니다.
 
@@ -1375,9 +1376,12 @@ private void OnSaveFileDialogResult(
 | 다이얼로그를 표시할 수 없음 | 나중 | `"Failed to <method>: the dialog could not be shown."` |
 | 다른 코드가 다이얼로그를 닫음 | 나중 | `"Failed to <method>: the dialog was closed by the system."` |
 | 라이브러리가 요청 내용을 잘못되었다고 판단함 | 나중 | `"Failed to <method>: the request was invalid."` |
+| 라이브러리가 다이얼로그를 취소함(`CANCELED`) | 나중 | `"Failed to <method>: the dialog was canceled."` |
 | 호출이 받아들여진 뒤의 그 밖의 실패 | 나중 | `"Failed to <method>: <name>."` |
 
 바뀌지 않은 것: 메서드, 이벤트와 그 인수, 기본값. 얼럿은 누른 버튼의 제목과 번호를 돌려주는 것(제목이 `null`인 버튼은 표시하지 않으며, 번호는 그것을 뺀 순서로 셉니다). 도움말 버튼을 눌러도 얼럿은 닫히지 않고, 누를 때마다 `AlertDialogResult`가 `helpButtonPressed`를 `true`, `buttonTitle`을 `null`, `buttonIndex`를 `-1`로 하여 발생하는 것. `showsSuppressionButton`이 `false`이면 `suppressionButtonTitle`은 무시되는 것. 패널을 선택하지 않고 닫으면 `isCancelled`가 `true`, 경로와 `directoryURL`이 `null`, 수가 `-1`이 되는 것. `allowedContentTypes`는 파일 이름의 확장자(`"txt"` 등)라는 것(1.x API 설명에 있던 "UTI"는 잘못이었습니다). 빈 `directoryPath`는 `null`과 마찬가지로 기본 위치에서 열리는 것. 다이얼로그가 표시된 동안 호출하면 앞의 다이얼로그가 닫힌 뒤에 표시되는 것. 응답한 다이얼로그는 응답한 뒤의 `Update`에서 이벤트를 1회 발생시키는 것. 나중에 도착하는 결과의 핸들러가 예외를 던지면 `"<이벤트 이름> callback error: <예외 메시지>"`(예: `AlertDialogResult callback error: ...`)로 오류 로그에 출력되는 것.
+
+1.14.0 매뉴얼의 오류: 패널을 취소했을 때의 수는 `0`이 아니라 `-1`이고, `AlertDialogResult`의 인수는 5개가 아니라 6개(`helpButtonPressed` 포함)였습니다. 둘 다 1.14.0부터 같은 동작이며, 이 페이지의 예는 고쳐 두었습니다.
 
 ### MacDialogManager
 
