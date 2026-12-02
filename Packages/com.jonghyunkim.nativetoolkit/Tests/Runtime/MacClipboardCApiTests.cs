@@ -526,6 +526,151 @@ namespace JonghyunKim.NativeToolkit.Tests
             Assert.IsTrue(MacClipboardCApi.IsTooLarge(32UL * 1024 * 1024 + 1));
         }
 
+        // ── D-7, D-10: reading a result through its accessors (implementation review v1, Codex C-2) ──
+
+        /// <summary>Unmanaged strings and bytes a fake handle hands out, freed with the test.</summary>
+        private sealed class Memory : IDisposable
+        {
+            private readonly List<IntPtr> _allocated = new();
+
+            public (IntPtr Pointer, UIntPtr Size) Text(string value)
+            {
+                byte[] bytes = Encoding.UTF8.GetBytes(value + "\0");
+                IntPtr pointer = Marshal.AllocHGlobal(bytes.Length);
+                _allocated.Add(pointer);
+                Marshal.Copy(bytes, 0, pointer, bytes.Length);
+                return (pointer, (UIntPtr)(ulong)(bytes.Length - 1));
+            }
+
+            public void Dispose()
+            {
+                foreach (IntPtr pointer in _allocated) Marshal.FreeHGlobal(pointer);
+            }
+        }
+
+        /// <summary>A read result of items of (type, data or null for NULL, size override).</summary>
+        private sealed class FakeRead : MacClipboardCApi.IReadResultSource
+        {
+            private readonly Memory _memory;
+            private readonly (string Type, string? Data, ulong? Size)[][] _items;
+            private readonly Dictionary<IntPtr, (string? Data, ulong? Size)> _byType = new();
+
+            public FakeRead(Memory memory, params (string Type, string? Data, ulong? Size)[][] items)
+            {
+                _memory = memory;
+                _items = items;
+            }
+
+            public long ChangeCount() => 7;
+            public ulong ItemCount() => (ulong)_items.Length;
+            public ulong TypeCount(ulong item) => (ulong)_items[item].Length;
+
+            public IntPtr TypeAt(ulong item, ulong index, out UIntPtr size)
+            {
+                var entry = _items[item][index];
+                (IntPtr pointer, UIntPtr length) = _memory.Text(entry.Type);
+                _byType[pointer] = (entry.Data, entry.Size);
+                size = length;
+                return pointer;
+            }
+
+            public IntPtr Data(ulong item, IntPtr type, out UIntPtr size)
+            {
+                (string? data, ulong? forced) = _byType[type];
+                if (data == null)
+                {
+                    size = UIntPtr.Zero;
+                    return IntPtr.Zero;
+                }
+                (IntPtr pointer, UIntPtr length) = _memory.Text(data);
+                size = forced.HasValue ? (UIntPtr)forced.Value : length;
+                return pointer;
+            }
+        }
+
+        private sealed class FakeSnapshot : MacClipboardCApi.ISnapshotSource
+        {
+            private readonly Memory _memory;
+            private readonly string[][] _types;
+            private readonly long[] _matching;
+
+            public FakeSnapshot(Memory memory, string[][] types, long[] matching)
+            {
+                _memory = memory;
+                _types = types;
+                _matching = matching;
+            }
+
+            public long ChangeCount() => 9;
+            public ulong ItemCount() => (ulong)_types.Length;
+            public ulong TypeCount(ulong item) => (ulong)_types[item].Length;
+
+            public IntPtr TypeAt(ulong item, ulong index, out UIntPtr size)
+            {
+                (IntPtr pointer, UIntPtr length) = _memory.Text(_types[item][index]);
+                size = length;
+                return pointer;
+            }
+
+            public ulong MatchingCount() => (ulong)_matching.Length;
+            public long MatchingAt(ulong index) => _matching[index];
+        }
+
+        [Test]
+        public void ReadContents_ReadsEveryItemAndType_EmptyDataIsAnEmptyArray()
+        {
+            using var memory = new Memory();
+            MacClipboardReadContents contents = MacClipboardCApi.ReadContents(new FakeRead(memory,
+                new (string, string?, ulong?)[] { ("public.html", "<b>x</b>", null), ("public.utf8-plain-text", "x", null) },
+                new (string, string?, ulong?)[] { ("com.example.empty", "", null) }));
+            Assert.AreEqual(7, contents.ChangeCount);
+            Assert.AreEqual(2, contents.Items.Count);
+            Assert.AreEqual("<b>x</b>", Encoding.UTF8.GetString(contents.Items[0].Representations["public.html"]));
+            Assert.AreEqual("x", Encoding.UTF8.GetString(contents.Items[0].Representations["public.utf8-plain-text"]));
+            Assert.AreEqual(0, contents.Items[1].Representations["com.example.empty"].Length);
+        }
+
+        [Test]
+        public void ReadContents_AListedTypeWithoutData_Throws()
+        {
+            using var memory = new Memory();
+            Assert.Throws<InvalidOperationException>(() => MacClipboardCApi.ReadContents(new FakeRead(memory,
+                new (string, string?, ulong?)[] { ("public.html", null, null) })));
+        }
+
+        [Test]
+        public void ReadContents_ARepresentationOverTheLimit_ThrowsTooLargeBeforeCopying()
+        {
+            using var memory = new Memory();
+            // The size is a lie over a 1-byte buffer: the check must come before the copy.
+            Assert.Throws<MacClipboardTooLargeException>(() => MacClipboardCApi.ReadContents(new FakeRead(memory,
+                new (string, string?, ulong?)[] { ("public.data", "x", 32UL * 1024 * 1024 + 1) })));
+        }
+
+        [Test]
+        public void ReadBytesWithin_ChecksTheLimitThenCopies()
+        {
+            using var memory = new Memory();
+            (IntPtr pointer, UIntPtr size) = memory.Text("abc");
+            Assert.AreEqual(new byte[] { 0x61, 0x62, 0x63 }, MacClipboardCApi.ReadBytesWithin(pointer, size.ToUInt64()));
+            Assert.AreEqual(0, MacClipboardCApi.ReadBytesWithin(IntPtr.Zero, 0).Length);
+            Assert.Throws<MacClipboardTooLargeException>(() => MacClipboardCApi.ReadBytesWithin(pointer, 32UL * 1024 * 1024 + 1));
+        }
+
+        [Test]
+        public void ReadSnapshot_ReadsTypesAndMatches_AnIndexOutOfRangeThrows()
+        {
+            using var memory = new Memory();
+            var types = new[] { new[] { "public.html", "public.utf8-plain-text" }, new[] { "public.png" } };
+            MacClipboardNative.SnapshotValues values = MacClipboardCApi.ReadSnapshot(new FakeSnapshot(memory, types, new long[] { 1 }));
+            Assert.AreEqual(9, values.ChangeCount);
+            Assert.AreEqual(new[] { "public.html", "public.utf8-plain-text" }, values.ItemTypes[0]);
+            Assert.AreEqual(new[] { "public.png" }, values.ItemTypes[1]);
+            Assert.AreEqual(new[] { 1 }, values.Matching);
+            Assert.Throws<InvalidOperationException>(() => MacClipboardCApi.ReadSnapshot(new FakeSnapshot(memory, types, new long[] { 2 })));
+            Assert.Throws<InvalidOperationException>(() => MacClipboardCApi.ReadSnapshot(new FakeSnapshot(memory, types, new long[] { -1 })));
+        }
+
         [Test]
         public void ReadBytes_CopiesOrGivesAnEmptyArray()
         {

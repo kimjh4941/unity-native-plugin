@@ -200,7 +200,7 @@ namespace JonghyunKim.NativeToolkit.Tests
         [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard.MacClipboardCApi.AccessBehaviorCallback), "Void(IntPtr, Int32, UInt32, Int32)")]
         [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard.MacClipboardCApi.BoolCallback), "Void(IntPtr, Int32, UInt32, Int32)")]
         [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard.MacClipboardCApi.ChangeCallback), "Void(IntPtr, IntPtr)")]
-        public void TheDialogCallbacksHaveTheHeadersSignatures(Type callback, string signature)
+        public void TheCallbacksHaveTheHeadersSignatures(Type callback, string signature)
         {
             Assert.AreEqual(signature, SignatureOf(callback.GetMethod("Invoke")!));
         }

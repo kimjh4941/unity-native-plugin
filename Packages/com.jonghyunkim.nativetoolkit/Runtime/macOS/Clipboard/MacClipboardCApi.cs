@@ -195,7 +195,8 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
 
         // ── The functions of Clipboard.h this package uses. Struct pointers are IntPtr (built by the Build*
         // functions below; NULL where the header allows it), callbacks are function pointers, release is always
-        // NULL (D-1), and the detection's out_request_id is NULL (cancel is not public). ──
+        // NULL (user_data is 0 or a listener's generation: nothing to free; D-2), and the detection's
+        // out_request_id is NULL (1.x had no public cancel). ──
 
         [DllImport(MacNativeToolkitCApi.LibraryName)]
         internal static extern int ntk_clipboard_copy_async(IntPtr content, IntPtr options, IntPtr scope, IntPtr callback, IntPtr userData, IntPtr release);
@@ -738,6 +739,96 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
 
         /// <summary>Whether a representation's size goes over 1.x's per-representation limit (9006; D-7, R-11).</summary>
         internal static bool IsTooLarge(ulong size) => size > (ulong)MacClipboardLimits.MaxResponseBytesPerRepresentation;
+
+        // ── D-7, D-10: reading what a completion handed over. The accessors of a handle are behind these
+        // interfaces (the C ABI on a player, fakes in the Editor's tests), so the checks and the assembly below are
+        // the same code in both (implementation review v1, Codex C-2). ──
+
+        /// <summary>The accessors of an <c>ntk_clipboard_read_result*</c>.</summary>
+        internal interface IReadResultSource
+        {
+            long ChangeCount();
+            ulong ItemCount();
+            ulong TypeCount(ulong item);
+            IntPtr TypeAt(ulong item, ulong index, out UIntPtr size);
+            IntPtr Data(ulong item, IntPtr type, out UIntPtr size);
+        }
+
+        /// <summary>The accessors of an <c>ntk_clipboard_snapshot*</c>.</summary>
+        internal interface ISnapshotSource
+        {
+            long ChangeCount();
+            ulong ItemCount();
+            ulong TypeCount(ulong item);
+            IntPtr TypeAt(ulong item, ulong index, out UIntPtr size);
+            ulong MatchingCount();
+            long MatchingAt(ulong index);
+        }
+
+        private static string ListedType(IntPtr pointer, UIntPtr size) =>
+            MacNativeToolkitCApi.ReadUtf8OrNull(pointer, size) ?? throw new InvalidOperationException("a listed type is NULL");
+
+        /// <summary>
+        /// The items of a read result: per item, every listed type with its bytes. A representation over the limit
+        /// throws <see cref="MacClipboardTooLargeException"/> before anything is copied (9006); a listed type
+        /// without data throws (1599, D-9). The type is looked up with the result's own string.
+        /// </summary>
+        internal static MacClipboardReadContents ReadContents(IReadResultSource source)
+        {
+            long changeCount = source.ChangeCount();
+            ulong itemCount = source.ItemCount();
+            var items = new List<MacClipboardItem>();
+            for (ulong i = 0; i < itemCount; i++)
+            {
+                ulong typeCount = source.TypeCount(i);
+                var representations = new Dictionary<string, byte[]>();
+                for (ulong t = 0; t < typeCount; t++)
+                {
+                    IntPtr type = source.TypeAt(i, t, out UIntPtr typeSize);
+                    string name = ListedType(type, typeSize);
+                    IntPtr data = source.Data(i, type, out UIntPtr dataSize);
+                    if (data == IntPtr.Zero) throw new InvalidOperationException("a listed type has no data");
+                    representations[name] = ReadBytesWithin(data, dataSize.ToUInt64());
+                }
+                items.Add(new MacClipboardItem(representations));
+            }
+            return new MacClipboardReadContents(changeCount, items);
+        }
+
+        /// <summary>The values of a snapshot; a matching index outside the items throws (1599, D-9).</summary>
+        internal static MacClipboardNative.SnapshotValues ReadSnapshot(ISnapshotSource source)
+        {
+            long changeCount = source.ChangeCount();
+            ulong itemCount = source.ItemCount();
+            var itemTypes = new List<IReadOnlyList<string>>();
+            for (ulong i = 0; i < itemCount; i++)
+            {
+                ulong typeCount = source.TypeCount(i);
+                var types = new List<string>();
+                for (ulong t = 0; t < typeCount; t++)
+                    types.Add(ListedType(source.TypeAt(i, t, out UIntPtr size), size));
+                itemTypes.Add(types);
+            }
+            ulong matchingCount = source.MatchingCount();
+            var matching = new List<int>();
+            for (ulong m = 0; m < matchingCount; m++)
+            {
+                long index = source.MatchingAt(m);
+                if (index < 0 || index >= itemTypes.Count) throw new InvalidOperationException($"matching index {index} is out of range");
+                matching.Add((int)index);
+            }
+            return new MacClipboardNative.SnapshotValues(changeCount, itemTypes, matching);
+        }
+
+        /// <summary>
+        /// Copies bytes the C ABI returned, after checking the size against 1.x's per-representation limit
+        /// (<see cref="MacClipboardTooLargeException"/>, 9006). NULL or size 0 is an empty array.
+        /// </summary>
+        internal static byte[] ReadBytesWithin(IntPtr data, ulong size)
+        {
+            if (IsTooLarge(size)) throw new MacClipboardTooLargeException(size);
+            return MacNativeToolkitCApi.ReadBytes(data, size);
+        }
     }
 
     /// <summary>

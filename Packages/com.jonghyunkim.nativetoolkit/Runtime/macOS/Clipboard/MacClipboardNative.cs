@@ -282,65 +282,45 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             }
         }
 
-        private static string TypeAt(IntPtr pointer, UIntPtr size) =>
-            MacNativeToolkitCApi.ReadUtf8OrNull(pointer, size) ?? throw new InvalidOperationException("a listed type is NULL");
+        private static MacClipboardReadContents ReadReadResultNative(IntPtr result) =>
+            MacClipboardCApi.ReadContents(new ReadResultSource(result));
 
-        private static MacClipboardReadContents ReadReadResultNative(IntPtr result)
+        private static SnapshotValues ReadSnapshotNative(IntPtr snapshot) =>
+            MacClipboardCApi.ReadSnapshot(new SnapshotSource(snapshot));
+
+        private static byte[] ReadBytesNative(IntPtr bytes) =>
+            MacClipboardCApi.ReadBytesWithin(MacNativeToolkitCApi.ntk_bytes_data(bytes), MacNativeToolkitCApi.ntk_bytes_size(bytes).ToUInt64());
+
+        /// <summary>The accessors of <c>ntk_clipboard_read_result*</c> (the checks are MacClipboardCApi's).</summary>
+        private readonly struct ReadResultSource : MacClipboardCApi.IReadResultSource
         {
-            long changeCount = MacClipboardCApi.ntk_clipboard_read_result_change_count(result);
-            ulong itemCount = MacClipboardCApi.ntk_clipboard_read_result_item_count(result).ToUInt64();
-            var items = new List<MacClipboardItem>();
-            for (ulong i = 0; i < itemCount; i++)
-            {
-                var item = (UIntPtr)i;
-                ulong typeCount = MacClipboardCApi.ntk_clipboard_read_result_item_type_count(result, item).ToUInt64();
-                var representations = new Dictionary<string, byte[]>();
-                for (ulong t = 0; t < typeCount; t++)
-                {
-                    IntPtr type = MacClipboardCApi.ntk_clipboard_read_result_item_type_at(result, item, (UIntPtr)t, out UIntPtr typeSize);
-                    string name = TypeAt(type, typeSize);
-                    // The type pointer is the result's own NUL-terminated copy, valid until the result is freed.
-                    IntPtr data = MacClipboardCApi.ntk_clipboard_read_result_data(result, item, type, out UIntPtr dataSize);
-                    if (data == IntPtr.Zero) throw new InvalidOperationException("a listed type has no data");
-                    ulong size = dataSize.ToUInt64();
-                    if (MacClipboardCApi.IsTooLarge(size)) throw new MacClipboardTooLargeException(size);
-                    representations[name] = MacNativeToolkitCApi.ReadBytes(data, size);
-                }
-                items.Add(new MacClipboardItem(representations));
-            }
-            return new MacClipboardReadContents(changeCount, items);
+            private readonly IntPtr _result;
+
+            internal ReadResultSource(IntPtr result) => _result = result;
+
+            public long ChangeCount() => MacClipboardCApi.ntk_clipboard_read_result_change_count(_result);
+            public ulong ItemCount() => MacClipboardCApi.ntk_clipboard_read_result_item_count(_result).ToUInt64();
+            public ulong TypeCount(ulong item) => MacClipboardCApi.ntk_clipboard_read_result_item_type_count(_result, (UIntPtr)item).ToUInt64();
+            public IntPtr TypeAt(ulong item, ulong index, out UIntPtr size) =>
+                MacClipboardCApi.ntk_clipboard_read_result_item_type_at(_result, (UIntPtr)item, (UIntPtr)index, out size);
+            public IntPtr Data(ulong item, IntPtr type, out UIntPtr size) =>
+                MacClipboardCApi.ntk_clipboard_read_result_data(_result, (UIntPtr)item, type, out size);
         }
 
-        private static SnapshotValues ReadSnapshotNative(IntPtr snapshot)
+        /// <summary>The accessors of <c>ntk_clipboard_snapshot*</c>.</summary>
+        private readonly struct SnapshotSource : MacClipboardCApi.ISnapshotSource
         {
-            long changeCount = MacClipboardCApi.ntk_clipboard_snapshot_change_count(snapshot);
-            ulong itemCount = MacClipboardCApi.ntk_clipboard_snapshot_item_count(snapshot).ToUInt64();
-            var itemTypes = new List<IReadOnlyList<string>>();
-            for (ulong i = 0; i < itemCount; i++)
-            {
-                var item = (UIntPtr)i;
-                ulong typeCount = MacClipboardCApi.ntk_clipboard_snapshot_item_type_count(snapshot, item).ToUInt64();
-                var types = new List<string>();
-                for (ulong t = 0; t < typeCount; t++)
-                    types.Add(TypeAt(MacClipboardCApi.ntk_clipboard_snapshot_item_type_at(snapshot, item, (UIntPtr)t, out UIntPtr size), size));
-                itemTypes.Add(types);
-            }
-            ulong matchingCount = MacClipboardCApi.ntk_clipboard_snapshot_matching_count(snapshot).ToUInt64();
-            var matching = new List<int>();
-            for (ulong m = 0; m < matchingCount; m++)
-            {
-                long index = MacClipboardCApi.ntk_clipboard_snapshot_matching_at(snapshot, (UIntPtr)m);
-                if (index < 0 || index >= itemTypes.Count) throw new InvalidOperationException($"matching index {index} is out of range");
-                matching.Add((int)index);
-            }
-            return new SnapshotValues(changeCount, itemTypes, matching);
-        }
+            private readonly IntPtr _snapshot;
 
-        private static byte[] ReadBytesNative(IntPtr bytes)
-        {
-            ulong size = MacNativeToolkitCApi.ntk_bytes_size(bytes).ToUInt64();
-            if (MacClipboardCApi.IsTooLarge(size)) throw new MacClipboardTooLargeException(size);
-            return MacNativeToolkitCApi.ReadBytes(MacNativeToolkitCApi.ntk_bytes_data(bytes), size);
+            internal SnapshotSource(IntPtr snapshot) => _snapshot = snapshot;
+
+            public long ChangeCount() => MacClipboardCApi.ntk_clipboard_snapshot_change_count(_snapshot);
+            public ulong ItemCount() => MacClipboardCApi.ntk_clipboard_snapshot_item_count(_snapshot).ToUInt64();
+            public ulong TypeCount(ulong item) => MacClipboardCApi.ntk_clipboard_snapshot_item_type_count(_snapshot, (UIntPtr)item).ToUInt64();
+            public IntPtr TypeAt(ulong item, ulong index, out UIntPtr size) =>
+                MacClipboardCApi.ntk_clipboard_snapshot_item_type_at(_snapshot, (UIntPtr)item, (UIntPtr)index, out size);
+            public ulong MatchingCount() => MacClipboardCApi.ntk_clipboard_snapshot_matching_count(_snapshot).ToUInt64();
+            public long MatchingAt(ulong index) => MacClipboardCApi.ntk_clipboard_snapshot_matching_at(_snapshot, (UIntPtr)index);
         }
 
         private static string ReadStringNative(IntPtr value) =>

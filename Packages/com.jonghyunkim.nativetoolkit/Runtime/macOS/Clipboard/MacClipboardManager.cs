@@ -288,6 +288,10 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
 
         private static readonly List<Later> s_later = new();
         private static int s_lifetime;
+
+        // Set while DeliverLater runs a result: Dispatch then checks the lifetime again when the dispatcher runs it,
+        // so a destroy or reset between the two drops it too (implementation review v1, Codex C-1).
+        private static int? s_laterLifetime;
         private static MacClipboardLaterPump? s_pump;
 
         // ── Lifecycle ───────────────────────────────────────────────────────────
@@ -658,7 +662,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
         /// Runs stages 1 to 4 of the guard chain: main thread, tombstone, arguments, platform.
         /// <para>
         /// It deliberately stops short of the in-flight marker so the caller can check its request
-        /// in between: a failure there cannot strand the marker. After the main-thread check it
+        /// in between: a failure there cannot strand the marker. After the destroyed check it
         /// also makes sure the later pump exists (design D-5, C4-1).
         /// </para>
         /// </summary>
@@ -690,8 +694,6 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
                 return false;
             }
 
-            EnsurePump();
-
             // 2. Destroyed. Rejected regardless of argument validity.
             if (s_isTerminated)
             {
@@ -702,6 +704,9 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
                     onResult);
                 return false;
             }
+
+            // After the destroyed check, so nothing is created for a call that cannot queue anything (review v1, R-10).
+            EnsurePump();
 
             // 3. Arguments.
             if (validate != null)
@@ -830,8 +835,14 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             // Completions arrive on the main thread, so Unity's null operator applies here too.
             UnityMainThreadDispatcher? dispatcher = LiveDispatcher(nameof(Dispatch));
             if (dispatcher == null) return;
+            int? lifetime = s_laterLifetime;
             dispatcher.Enqueue(() =>
             {
+                if (lifetime.HasValue && (s_isTerminated || lifetime.Value != s_lifetime))
+                {
+                    Debug.LogWarning($"[{LogTag}][{nameof(Dispatch)}] A result decided during a call of an ended lifetime was dropped.");
+                    return;
+                }
                 // Runs on the main thread, which is where the callback-thread diagnostic may
                 // safely touch Unity APIs. The entry itself must not (see RecordCallbackThread).
                 FlushCallbackThreadDiagnostics();
@@ -1035,6 +1046,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
                     Debug.LogWarning($"[{LogTag}][{nameof(DeliverLater)}] A {later.Operation} result of an ended lifetime was dropped.");
                     continue;
                 }
+                s_laterLifetime = later.Lifetime;
                 try
                 {
                     later.Fire();
@@ -1042,6 +1054,10 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
                 catch (Exception ex)
                 {
                     Debug.LogError($"[{LogTag}][{nameof(DeliverLater)}] {later.Operation}: {ex.Message}");
+                }
+                finally
+                {
+                    s_laterLifetime = null;
                 }
                 handed++;
             }
@@ -1777,7 +1793,8 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
         /// registration, silently. A restart that <b>fails</b> changes nothing: the previous
         /// observation keeps running until the new one has started, so a mistyped scope does not
         /// cost you the observation you already had. A successful restart sets the scope's change
-        /// tracker to the current change count, as 1.x did.
+        /// tracker to the current change count, as 1.x did, unless the check that does it fails (logged;
+        /// the observation starts anyway).
         /// </para>
         /// <para>
         /// <see cref="StartObserving"/> and <see cref="StopObserving"/> share one single-flight
@@ -1890,11 +1907,13 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             s_onStopObserving = onResult;
             bool stopped = InvokeNative(op, key, fail, nativeCall: _ =>
             {
+                // Forgotten before the removal, so a removal that throws leaves no handle to remove again and
+                // no generation whose events would still be delivered (review v1, R-4).
                 IntPtr listener = s_currentListener;
                 s_currentListener = IntPtr.Zero;
-                if (listener != IntPtr.Zero) MacClipboardNative.RemoveListener(listener);
                 s_currentGeneration = 0;
                 s_onChanged = null;
+                if (listener != IntPtr.Zero) MacClipboardNative.RemoveListener(listener);
                 return MacClipboardCApi.ErrorNone;
             });
             if (stopped)

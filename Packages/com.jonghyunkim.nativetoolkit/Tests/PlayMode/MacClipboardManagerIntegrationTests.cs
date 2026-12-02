@@ -1336,6 +1336,43 @@ namespace JonghyunKim.NativeToolkit.Tests
         }
 
         [UnityTest]
+        public IEnumerator DecidedFailure_HandedToTheDispatcherThenDestroyed_IsDropped()
+        {
+            // Codex C-1: the pump handed it over, and the Manager is destroyed before the dispatcher runs it.
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+
+            int common = 0;
+            int perCall = 0;
+            manager.SnapshotCompleted += _ => common++;
+            manager.Snapshot(Array.Empty<string>(), null, _ => perCall++);
+            MacClipboardManager.DeliverLater(Time.frameCount + 1);
+            Assert.AreEqual(0, MacClipboardManager.LaterCountForTests, "handed to the dispatcher");
+            UnityEngine.Object.DestroyImmediate(manager.gameObject);
+
+            yield return Frames(3);
+
+            Assert.AreEqual(0, common);
+            Assert.AreEqual(0, perCall);
+        }
+
+        [UnityTest]
+        public IEnumerator DecidedFailure_HandedToTheDispatcherThenReset_IsDropped()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+
+            int perCall = 0;
+            manager.Snapshot(Array.Empty<string>(), null, _ => perCall++);
+            MacClipboardManager.DeliverLater(Time.frameCount + 1);
+            MacClipboardManager.ResetForTests();
+
+            yield return Frames(3);
+
+            Assert.AreEqual(0, perCall);
+        }
+
+        [UnityTest]
         public IEnumerator DecidedFailure_WithTheDispatcherDestroyed_IsStillDelivered()
         {
             LogAssert.ignoreFailingMessages = true;
@@ -1633,6 +1670,56 @@ namespace JonghyunKim.NativeToolkit.Tests
 
             Assert.IsTrue(started!.Value.IsSuccess);
             Assert.AreEqual(generation, MacClipboardManager.CurrentGenerationForTests);
+        }
+
+        [UnityTest]
+        public IEnumerator TheRestartsCheck_FailingInItsCompletion_StillStarts()
+        {
+            // Review v1, R-2: a check the C ABI accepted and then failed starts the observation too (D-8).
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+
+            long first = StartObserved(manager, null);
+            IntPtr firstListener = MacClipboardManager.CurrentListenerForTests;
+            yield return null;
+
+            MacClipboardOperationResult? restart = null;
+            manager.StartObserving(null, 0.5, null, r => restart = r);
+            long second = MacClipboardManager.PendingGenerationForTests;
+            MacClipboardManager.CompleteListenerDone(second, None);
+            MacClipboardManager.CompleteInternalCheck(second, MacClipboardCApi.ErrorUnknown);
+
+            yield return null;
+
+            Assert.IsTrue(restart!.Value.IsSuccess);
+            Assert.AreEqual(second, MacClipboardManager.CurrentGenerationForTests);
+            Assert.AreNotEqual(first, second);
+            Assert.AreEqual(new[] { firstListener }, _fake.Removed.ToArray());
+        }
+
+        [UnityTest]
+        public IEnumerator Stop_WhoseRemovalThrows_FailsAndDeliversNoMoreEvents()
+        {
+            // Review v1, R-4: the listener is forgotten before the removal, so its events stop and it is not removed again.
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+
+            var received = new List<long>();
+            long generation = StartObserved(manager, e => received.Add(e.ChangeCount));
+            yield return null;
+            _fake.RemoveThrows = new InvalidOperationException("broken");
+
+            MacClipboardOperationResult? stopped = null;
+            manager.StopObserving(r => stopped = r);
+            _fake.RemoveThrows = null;
+            DeliverChange(generation);
+
+            yield return null;
+
+            Assert.AreEqual(MacClipboardErrorCodes.BridgeUnavailable, stopped!.Value.Error!.Value.Code);
+            Assert.AreEqual(0, received.Count);
+            Assert.AreEqual(IntPtr.Zero, MacClipboardManager.CurrentListenerForTests);
+            Assert.AreEqual(1, _fake.Removed.Count);
         }
 
         [UnityTest]
