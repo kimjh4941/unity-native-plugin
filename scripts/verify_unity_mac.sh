@@ -7,7 +7,7 @@
 #
 #   scripts/verify_unity_mac.sh --where vm|vm26 [--steps <steps>] [--then <steps>]... [--wrong-copy]
 #                               [--keep-vm-run] [--run-limit <seconds>] [--build-only]
-#                               [--backend mono|il2cpp] [--profile <name>]
+#                               [--backend mono|il2cpp] [--profile <name>] [--hardened-runtime jit|nojit]
 #   scripts/verify_unity_mac.sh --where vm|vm26 --launch-app <path to .app>
 #
 #   --where vm        the macOS 15 VM (ntk-macos-15-new); vm26: the macOS 26 VM (ntk-macos-26)
@@ -23,6 +23,8 @@
 #   --backend         the scripting backend of the export (default mono). IL2CPP builds the app's scheme only
 #                     (3-S design v3, R2-3: building GameAssembly's scheme first made the app's scheme build it
 #                     again and fail on a .o.tmp rename in stage 1), into a derived data folder of this run
+#   --hardened-runtime  3-E (2c plan v2, F-9): signs with the Hardened Runtime; jit also gives the app
+#                     com.apple.security.cs.allow-jit (what Mono needs), nojit does not. Layer 0 checks both
 #   --launch-app      MU-14 (3-S design v3, V-7): no export and no helper; copies the given .app (a user's form,
 #                     e.g. from a git URL install) to the VM, opens it, and passes when it still runs 10 s later with
 #                     no crash report. Such an app has no VM guard: it is opened in the VM only, never on this Mac
@@ -69,7 +71,7 @@ LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchS
 fail() { echo "Error: $*" >&2; exit 1; }
 H() { python3 -I -B "$ROOT/scripts/mac_vm_harness.py" "$@"; }
 
-LAUNCH_APP=""; WHERE=""; STEPS="$DEFAULT_STEPS"; KEEP_VM_RUN=0; RUN_LIMIT=900; BUILD_ONLY=0; WRONG_COPY=0; THEN=(); BACKEND=mono
+LAUNCH_APP=""; WHERE=""; STEPS="$DEFAULT_STEPS"; KEEP_VM_RUN=0; RUN_LIMIT=900; BUILD_ONLY=0; WRONG_COPY=0; THEN=(); BACKEND=mono; HARDENED=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --where) WHERE="${2:-}"; shift 2 ;;
@@ -82,6 +84,7 @@ while [ $# -gt 0 ]; do
     --backend) BACKEND="${2:-}"; shift 2 ;;
     --profile) PROFILE_NAME="${2:-}"; shift 2 ;;
     --launch-app) LAUNCH_APP="${2:-}"; shift 2 ;;
+    --hardened-runtime) HARDENED="${2:-}"; shift 2 ;;
     *) fail "unknown option $1 (see the header of scripts/verify_unity_mac.sh)" ;;
   esac
 done
@@ -92,6 +95,7 @@ case "$WHERE" in
 esac
 [[ "$RUN_LIMIT" =~ ^[1-9][0-9]{1,4}$ ]] || fail "--run-limit must be seconds"
 case "$BACKEND" in mono|il2cpp) ;; *) fail "--backend must be mono or il2cpp" ;; esac
+case "$HARDENED" in ""|jit|nojit) ;; *) fail "--hardened-runtime must be jit or nojit" ;; esac
 PROFILE="Assets/Settings/Build Profiles/$PROFILE_NAME.asset"
 [ -f "$ROOT/$PROFILE" ] || fail "no build profile $PROFILE"
 # MS-14 chooses Copy in the picker, which only 26's picker has; it runs last, after the background items
@@ -472,10 +476,18 @@ restore_plugins
 [ "$(git -C "$ROOT" status --porcelain -- "${SETTINGS_PATHS[@]}")" == "$SETTINGS_BEFORE" ] \
   || fail "the export changed ProjectSettings or a build profile (the Player Settings it sets must be restored)"
 
-echo "[build] xcodebuild (Xcode 26.6, the team's signing, sandbox + network.server + user-selected)"
+RUNTIME=NO
+if [ -n "$HARDENED" ]; then
+  RUNTIME=YES
+  if [ "$HARDENED" = jit ]; then
+    /usr/libexec/PlistBuddy -c "Add :com.apple.security.cs.allow-jit bool true" "$EXPORT/ntk-harness.entitlements" >/dev/null 2>&1 \
+      || fail "could not add allow-jit"
+  fi
+fi
+echo "[build] xcodebuild (Xcode 26.6, the team's signing, sandbox + network.server + user-selected, hardened runtime: ${HARDENED:-no})"
 select_team || fail "no signing team"
 SIGNING=(CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_ENTITLEMENTS="$EXPORT/ntk-harness.entitlements"
-  ENABLE_APP_SANDBOX=YES ENABLE_HARDENED_RUNTIME=NO)
+  ENABLE_APP_SANDBOX=YES ENABLE_HARDENED_RUNTIME="$RUNTIME")
 if [ "$BACKEND" = mono ]; then
   BUILD=(xcodebuild -project "$EXPORT/export.xcodeproj" -target "$PRODUCT" -configuration Release
     SYMROOT="$EXPORT/build" OBJROOT="$EXPORT/obj")
@@ -499,6 +511,13 @@ APP="$PRODUCTS_DIR/$PRODUCT.app"
 echo "[layer 0] the .app"
 [ -d "$APP" ] || fail "no $PRODUCT.app"
 codesign --verify --deep --strict "$APP" 2>/dev/null || fail "codesign --verify failed"
+# 3-E: the runtime flag and allow-jit as asked, and nothing else changed.
+FLAGS="$(codesign -dv "$APP" 2>&1 | sed -n 's/.*flags=\(0x[0-9a-f]*\)(\([^)]*\)).*/\2/p' | head -1)"
+if [ -n "$HARDENED" ]; then [[ "$FLAGS" == *runtime* ]] || fail "no hardened runtime flag ($FLAGS)"
+else [[ "$FLAGS" != *runtime* ]] || fail "an unexpected hardened runtime flag ($FLAGS)"; fi
+JIT="$(codesign -d --entitlements - --xml "$APP" 2>/dev/null | plutil -convert json -o - - | python3 -I -c 'import json,sys; print(1 if json.load(sys.stdin).get("com.apple.security.cs.allow-jit") is True else 0)')"
+[ "$JIT" = "$([ "$HARDENED" = jit ] && echo 1 || echo 0)" ] || fail "allow-jit is $JIT for --hardened-runtime ${HARDENED:-none}"
+echo "  code signature flags: ${FLAGS:-none}, allow-jit: $JIT"
 codesign -d --entitlements - --xml "$APP" 2>/dev/null | plutil -convert json -o - - | python3 -I -c '
 import json, sys
 e = json.load(sys.stdin)
