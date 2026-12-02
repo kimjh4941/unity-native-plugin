@@ -44,3 +44,8 @@
 - 同じフレームの再開始と利用者の `CheckForegroundChange`（設計 v5 の 3 章の既知の差分。VM の項目にしていない）
 - 移行の注（段 4）: 設計 v5 の 6 章（67587 の番号、列挙に無いパターンの番号、固定の文言）と、名前の U+0000 の 1505
 - JSON の Builder は段 4 まで残す（D-11）。Parser は `TryParseDetectedValues` のほか使わなくなった
+
+## 5. 後の確かめ
+
+- 実装レビュー v1 の直し（[対応](../reviews/2026-12-02-macos-clipboard-implementation-review-v1-response.md)）: VM の 15 の Mono・26 の IL2CPP で通った
+- native-toolkit が R-5（列挙した型の U+0000）を直した dist `a9e44211` に差し替え（`24e8a80`）: VM の 15 の Mono（123）・26 の IL2CPP（124）で Dialog・Share・Clipboard の全項目が通った
