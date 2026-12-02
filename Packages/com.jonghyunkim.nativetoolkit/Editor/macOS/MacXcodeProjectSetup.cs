@@ -46,9 +46,9 @@ namespace JonghyunKim.NativeToolkit.Editor.macOS
     /// <remarks>
     /// With NATIVETOOLKIT_MACOS_SKIP_NOTIFICATION_INSTALL the installer is not added, and one an earlier export
     /// added is removed. Everything is idempotent, so an export appended to the same folder ends with one copy
-    /// of each. A project that still references native-toolkit 1.x stops the build (a 1.x export patched from
-    /// the menu; an export again rewrites the project). <c>MacFrameworkPatcher</c> (the menu) runs
-    /// <see cref="Apply"/> too. It runs in every macOS build of a project that has the package, outside the
+    /// of each. A project that still references native-toolkit 1.x stops the build (a 1.x export; an export
+    /// again rewrites the project). Stage 4 removed the Tools menu that applied this to an earlier export: export
+    /// again instead. It runs in every macOS build of a project that has the package, outside the
     /// NATIVETOOLKIT_ENABLE_BUILD_STEPS assembly; the paths go through <see cref="Path.GetFullPath(string)"/>,
     /// so the package also works from Library/PackageCache (git URL).
     /// </remarks>

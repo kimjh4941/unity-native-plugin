@@ -108,7 +108,7 @@ namespace JonghyunKim.NativeToolkit.Tests
             Assert.That(pin.ResolveIn(tempDir, isDevelopmentBuild: true), Is.EqualTo(new[] { "unity-mac-native-toolkit-1.3.0.xcframework" }));
         }
 
-        // What MacXcodeProjectSetup and MacFrameworkPatcher read: the form the last build left in Plugins/macOS.
+        // What MacXcodeProjectSetup reads: the form the last build left in Plugins/macOS.
         // They used to look for the -debug one only (the build step, in a development build) or ignore it
         // (the menu).
         [TestCase("mac-native-toolkit-2.0.0", "mac-native-toolkit-2.0.0.xcframework")]

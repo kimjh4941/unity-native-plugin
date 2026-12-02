@@ -15,8 +15,7 @@ namespace JonghyunKim.NativeToolkit.Editor
     /// </summary>
     /// <remarks>
     /// The places that pick the XCFrameworks - <c>PreBuildProcessor</c> (dist to Plugins/iOS and
-    /// Plugins/macOS), <c>PostBuildProcessor</c> and <c>MacFrameworkPatcher</c> (Plugins/macOS to the
-    /// exported Xcode project) and <c>IosXcodeProjectSetup</c> (the check after an iOS export) - used to
+    /// Plugins/macOS), <c>MacXcodeProjectSetup</c> (Plugins/macOS to the exported Xcode project) and <c>IosXcodeProjectSetup</c> (the check after an iOS export) - used to
     /// take the highest-sorting folder whose name starts with a prefix such as <c>ios-native-toolkit-</c> or
     /// <c>unity-mac-native-toolkit-</c>. A prefix also matches the C ABI's
     /// <c>ios-native-toolkit-capi-2.0.0.xcframework</c>, which sorts after

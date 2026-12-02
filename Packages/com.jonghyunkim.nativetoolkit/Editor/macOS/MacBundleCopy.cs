@@ -22,7 +22,7 @@ namespace JonghyunKim.NativeToolkit.Editor.macOS
     /// <para>
     /// Used by every copy on the macOS path: <c>PreBuildProcessor</c> (dist to Plugins/macOS) and
     /// <see cref="MacXcodeProjectFrameworks"/> (Plugins/macOS to the exported Xcode project, for
-    /// <c>PostBuildProcessor</c> and <c>MacFrameworkPatcher</c>). Links that were already lost before the
+    /// <c>MacXcodeProjectSetup</c>). Links that were already lost before the
     /// copy (native-toolkit's dist up to 1.14.0, or the Package Manager's copy of a git package) are put
     /// back by <c>MacFrameworkLinks</c> in the Xcode project's copy.
     /// </para>
