@@ -506,11 +506,7 @@ public Awaitable<IosShareResult> ShareAsync(IosShareContentPayload? payload)
 | `Tests/Runtime/ShareChooserActionCallbackCoordinatorTests` | `AndroidShareChooserActionCallbackCoordinatorTests` |
 | `Tests/Runtime/ShareResultTests` | `AndroidShareResultTests` ＋ `IosShareResultTests`（`IosShareResult` の 6 件を分離） |
 
-原因は「その機能を最初に実装したプラットフォームが接頭辞を付けなかった」ことで、2 番目のプラットフォームを追加する際に付け直す手順が無かったためである。
-
-- **これらを他プラットフォームから使わないこと**
-- **これらを見て「接頭辞なしは共通の意味」と読まないこと。** `Common/` 配下だけが共通である
-- 改名は破壊的変更（すべて `public`）になるため別課題として扱う。詳細と対応案: `artifact/topics/os-prefix-violations/README.md`
+Runtime・Tests の逸脱の原因は「その機能を最初に実装したプラットフォームが接頭辞を付けなかった」ことで、2 番目のプラットフォームを追加する際に付け直す手順が無かったためである。新しい型には最初から接頭辞を付ける。古い文書に残る接頭辞の無い名前を見て「接頭辞なしは共通の意味」と読まないこと（`Common/` 配下だけが共通である）。経緯: `artifact/topics/os-prefix-violations/README.md`
 
 ---
 

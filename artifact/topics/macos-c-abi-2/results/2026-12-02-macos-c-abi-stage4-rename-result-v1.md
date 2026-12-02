@@ -29,7 +29,7 @@
 
 | 設計 | 変えたこと | 理由 |
 |---|---|---|
-| D-7 の旧名の検査で除くもの | 除くのは「D-11 の文言とその期待値」ではなく、**すべてのコメントと文字列・文字のリテラル**（と `Documentation~`、試し自身） | 7 型の `[MovedFrom]` の引数（`sourceClassName: "DialogButton"` ほか）は旧名を書くのが役目で、移したファイルのコメントは「どこから来たか」を旧名で書く。D-11 の文言だけを除く形では、この 2 つを個別に並べることになる。コードの識別子としての旧名が戻ることは同じく捕まえる。コメントとリテラルを外す処理そのものも試した（`CodeOnlyDropsCommentsAndStringsButKeepsLines`） |
+| D-7 の旧名の検査で除くもの | 除くのは「D-11 の文言とその期待値」ではなく、**コメントと、文字列・文字のリテラルの中身**（と `Documentation~`、試し自身）。ただし補間の文字列の `{…}` の中の式と、コメントの中の `cref="…"` の値はコードとして残す（実装レビュー v1 の R-1・C-1 で直した。最初の実装はこの 2 つも消していた） | 7 型の `[MovedFrom]` の引数（`sourceClassName: "DialogButton"` ほか）は旧名を書くのが役目で、移したファイルのコメントは「どこから来たか」を旧名で書く。D-11 の文言だけを除く形では、この 2 つを個別に並べることになる。文字列の中の旧名（`Type.GetType("…")` の類）は捕まえない（今は無い）。外す処理そのものも試した（`CodeOnly` の自己テスト） |
 | D-10 の holder の置き場所 | `Tests/Runtime/MacLegacySerializeReferenceHolder.cs`（`public sealed class … : ScriptableObject`、GUID `67c7b668aa3743c29feb5b0492860224`）。YAML の `m_Script` がこの GUID を指す | 設計は「一時の場所に YAML と holder を書く」とした。holder のスクリプトを試しの中で書くとコンパイルを待つことになるので、holder は試しの assembly に置き、YAML だけを試しの中で `Assets/__MacMovedFromTests/` に書いて読み、消す |
 
 ## 3. 旧い形の YAML の作り方（D-10）
@@ -40,11 +40,13 @@
 
 | # | 何を | 結果 |
 |---|---|---|
-| V-1 | EditMode（Test macOS Profile） | 1851 件中 1850 件が通った（1 件は前からの skip）。`MacMovedFromTests` の 13 件を含む。旧名で保存した 5 つの値が `Mac` の型として読めた |
-| V-1 | PlayMode（Test macOS Profile） | （流している） |
-| V-1 | EditMode（Test iOS Profile・Test Android Profile） | （流している） |
-| V-1b | `scripts/verify_unity_mac.sh --where vm --build-only` | （これから） |
-| V-2 | VM の 15 の Mono で Dialog の全項目と Notification の `NA` | （これから） |
+| V-1 | EditMode（Test macOS Profile） | 1851 件中 1850 件が通った（1 件は前からの skip）。`MacMovedFromTests` の 13 件を含む。旧名で保存した 5 つの値が `Mac` の型として読めた。実装レビューの直しの後は 1862 件中 1861 件（自己テストが 12 件になった） |
+| V-1 | PlayMode（Test macOS Profile） | 432 件すべて通った |
+| V-1 | EditMode（Test iOS Profile・Test Android Profile） | どちらも 1851 件中 1850 件（`MacMovedFromTests` の 13 件を含む） |
+| V-1b | `scripts/verify_unity_mac.sh --where vm --build-only` | 通った（Mono の書き出しと xcodebuild、層 0。サンプルと `Assets/Scripts` の Player の側が組めた） |
+| V-2 | VM の 15 の Mono で Dialog の全項目と Notification の `NA` | どちらも門を通った。Dialog 35 項目、Notification は 4 回で 34 項目（許可の前後・コールドスタート・`--then`） |
+
+V-1b・V-2 は `3bce213` で流した。実装レビューの直し（試しのファイル、`MacDialogCApi` の XML の説明、`Assets/Scripts` の using の 1 行）は Player の経路の振る舞いに触れないので流し直していない。`Assets/Scripts` の using の確かめは macOS の Player のビルドで組めたことまでで、iOS・Android の Player は組んでいない（名前空間の目印は `#if` が無く、Editor の 3 つの Profile では組めている）。
 
 ## 5. 移行ガイドに送るもの
 

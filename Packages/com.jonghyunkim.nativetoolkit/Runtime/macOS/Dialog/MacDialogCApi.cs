@@ -364,10 +364,10 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
             return shown.ToArray();
         }
 
-        /// <summary>The style of <see cref="DialogOptions.AlertStyle"/>: the same order as <c>ntk_dialog_style</c>.</summary>
+        /// <summary>The style of <see cref="MacDialogOptions.AlertStyle"/>: the same order as <c>ntk_dialog_style</c>.</summary>
         internal static int Style(MacDialogOptions.AlertStyle style) => (int)style;
 
-        /// <summary>The <c>ntk_dialog_icon_kind</c> of an icon type: <see cref="IconConfiguration.IconType"/> in order from 1 (D-17).</summary>
+        /// <summary>The <c>ntk_dialog_icon_kind</c> of an icon type: <see cref="MacIconConfiguration.IconType"/> in order from 1 (D-17).</summary>
         internal static int IconKind(MacIconConfiguration.IconType type) => (int)type + 1;
 
         /// <summary>An optional enum value in order from 1, or 0 (the default) for null (D-17).</summary>

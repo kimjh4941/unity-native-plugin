@@ -111,14 +111,16 @@ namespace JonghyunKim.NativeToolkit.Tests
         }
 
         /// <summary>
-        /// The code of the package and of Assets names none of the nine old types. Comments and string literals are
-        /// left out: the [MovedFrom] arguments, the 1.x "IconConfiguration" messages (D-11) and their expectations
-        /// name old types on purpose, and comments tell where a type came from.
+        /// The code of the package and of Assets names none of the nine old types. Comments and the text of string
+        /// literals are left out: the [MovedFrom] arguments, the 1.x "IconConfiguration" messages (D-11) and their
+        /// expectations name old types on purpose, and comments tell where a type came from. The holes of
+        /// interpolated strings and the cref values of comments stay, as they are code.
         /// </summary>
         [Test]
         public void NoSourceNamesAnOldType()
         {
-            var oldName = new Regex(@"(?<![A-Za-z0-9_])(" + string.Join("|", OldNames) + @")(?![A-Za-z0-9_])");
+            // "_" is not a boundary: a test method named DialogButton_Shows still names the old type (common.md).
+            var oldName = new Regex(@"(?<![A-Za-z0-9])(" + string.Join("|", OldNames) + @")(?![A-Za-z0-9])");
             var hits = new List<string>();
             foreach (string root in new[] { PackageRoot, "Assets" })
             {
@@ -126,7 +128,12 @@ namespace JonghyunKim.NativeToolkit.Tests
                 {
                     string path = file.Replace('\\', '/');
                     if (path.Contains("/Documentation~/") || path.EndsWith("/MacMovedFromTests.cs", StringComparison.Ordinal)) continue;
-                    string code = CodeOnly(File.ReadAllText(file));
+                    string source = File.ReadAllText(file);
+                    string code = CodeOnly(source);
+                    if (code.Count(c => c == '\n') != source.Count(c => c == '\n'))
+                    {
+                        hits.Add($"{path}: CodeOnly lost the line count, so the line numbers below would be wrong");
+                    }
                     string[] lines = code.Split('\n');
                     for (int i = 0; i < lines.Length; i++)
                     {
@@ -138,11 +145,21 @@ namespace JonghyunKim.NativeToolkit.Tests
             CollectionAssert.IsEmpty(hits);
         }
 
-        [Test]
-        public void CodeOnlyDropsCommentsAndStringsButKeepsLines()
+        [TestCase("a // DialogButton\nb /* IconConfiguration\n */ c \"Dialog\\\"Options\" @\"x\"\"y\" 'q' DialogOptions\n", "a \nb \n c \"\" \"\" '' DialogOptions\n")]
+        [TestCase("$\"{typeof(DialogOptions)}\"", " typeof(DialogOptions) \"\"")]
+        [TestCase("$\"a{(x ? \"it's\" : \"b\")}c\" DialogButton\nz", " (x ? \"\" : \"\") \"\" DialogButton\nz")]
+        [TestCase("$\"{{DialogButton}}\"", "\"\"")]
+        [TestCase("$@\"x{Foo}\"\"y\n\"", " Foo \n\"\"")]
+        [TestCase("/// <see cref=\"IconConfiguration.IconType\"/>\nx", " IconConfiguration.IconType \nx")]
+        [TestCase("\"\"\"\nDialogButton\n\"\"\" x", "\n\n\"\" x")]
+        [TestCase("$$\"\"\"{x}{{DialogButton}}\"\"\"", " DialogButton \"\"")]
+        [TestCase("'\"' DialogButton", "'' DialogButton")]
+        [TestCase("'\\'' a", "'' a")]
+        [TestCase("\"\" DialogButton", "\"\" DialogButton")]
+        [TestCase("$\"{x:N2}\"", " x:N2 \"\"")]
+        public void CodeOnlyKeepsCodeHolesAndCrefsButDropsCommentsAndStringText(string source, string code)
         {
-            string code = CodeOnly("a // DialogButton\nb /* IconConfiguration\n */ c \"Dialog\\\"Options\" @\"x\"\"y\" $\"{z}\" 'q' DialogOptions\n");
-            Assert.AreEqual("a \nb \n c \"\" \"\" \"\" '' DialogOptions\n", code);
+            Assert.AreEqual(code, CodeOnly(source));
         }
 
         /// <summary>
@@ -162,7 +179,7 @@ namespace JonghyunKim.NativeToolkit.Tests
                 File.WriteAllText(path, LegacyYaml, new UTF8Encoding(false));
                 AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
                 var holder = AssetDatabase.LoadAssetAtPath<MacLegacySerializeReferenceHolder>(path);
-                Assert.IsNotNull(holder);
+                Assert.IsNotNull(holder, "the holder did not load: its script must keep the GUID the YAML names (67c7b668aa3743c29feb5b0492860224)");
                 Assert.AreEqual(5, holder.values.Count);
 
                 var icon = holder.values[0] as MacIconConfiguration;
@@ -211,57 +228,59 @@ namespace JonghyunKim.NativeToolkit.Tests
 
         private static string Describe(object? value) => value == null ? "null (the old type name was not moved)" : value.GetType().FullName!;
 
-        /// <summary>The source with comments and the contents of string and char literals removed; line breaks stay.</summary>
+        private static readonly Regex Cref = new Regex("cref\\s*=\\s*\"([^\"]*)\"");
+
+        /// <summary>
+        /// The code of a C# source: comments and the text of string and char literals removed, line breaks kept. The
+        /// expressions in the holes of interpolated strings stay (they are code), and so do the cref values of the
+        /// comments (they name types).
+        /// </summary>
         internal static string CodeOnly(string source)
         {
             var code = new StringBuilder(source.Length);
             int i = 0;
-            while (i < source.Length)
+            ScanCode(source, ref i, code, 0);
+            return code.ToString();
+        }
+
+        // Code up to the end, or (holeBraces > 0) up to the holeBraces '}' that close the hole it is in.
+        private static void ScanCode(string s, ref int i, StringBuilder code, int holeBraces)
+        {
+            int depth = 0;
+            while (i < s.Length)
             {
-                char c = source[i];
-                char next = i + 1 < source.Length ? source[i + 1] : '\0';
+                char c = s[i];
+                char next = i + 1 < s.Length ? s[i + 1] : '\0';
+                if (holeBraces > 0 && c == '}' && depth == 0 && Repeats(s, i, '}', holeBraces)) return;
+                if (c == '{') depth++;
+                if (c == '}') depth--;
                 if (c == '/' && next == '/')
                 {
-                    while (i < source.Length && source[i] != '\n') i++;
+                    int end = s.IndexOf('\n', i);
+                    if (end < 0) end = s.Length;
+                    Crefs(s.Substring(i, end - i), code);
+                    i = end;
                 }
                 else if (c == '/' && next == '*')
                 {
-                    int end = source.IndexOf("*/", i + 2, StringComparison.Ordinal);
-                    end = end < 0 ? source.Length : end + 2;
-                    code.Append('\n', source.Substring(i, end - i).Count(ch => ch == '\n'));
+                    int end = s.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                    end = end < 0 ? s.Length : end + 2;
+                    string comment = s.Substring(i, end - i);
+                    Crefs(comment, code);
+                    code.Append('\n', comment.Count(ch => ch == '\n'));
                     i = end;
                 }
-                else if (c == '"' || ((c == '@' || c == '$') && (next == '"' || next == '@' || next == '$')))
+                else if (c == '"' || ((c == '$' || c == '@') && StartsString(s, i)))
                 {
-                    bool verbatim = false;
-                    while (source[i] != '"')
-                    {
-                        if (source[i] == '@') verbatim = true;
-                        i++;
-                    }
-                    i++;
-                    while (i < source.Length)
-                    {
-                        if (source[i] == '\n') code.Append('\n');
-                        if (!verbatim && source[i] == '\\') { i += 2; continue; }
-                        if (source[i] == '"')
-                        {
-                            if (verbatim && i + 1 < source.Length && source[i + 1] == '"') { i += 2; continue; }
-                            i++;
-                            break;
-                        }
-                        i++;
-                    }
-                    code.Append("\"\"");
+                    ScanString(s, ref i, code);
                 }
                 else if (c == '\'')
                 {
                     i++;
-                    while (i < source.Length && source[i] != '\'' && source[i] != '\n')
-                    {
-                        i += source[i] == '\\' ? 2 : 1;
-                    }
-                    i++;
+                    if (i < s.Length && s[i] == '\\') i += 2;
+                    else i++;
+                    while (i < s.Length && s[i] != '\'' && s[i] != '\n') i++;
+                    if (i < s.Length && s[i] == '\'') i++;
                     code.Append("''");
                 }
                 else
@@ -270,7 +289,85 @@ namespace JonghyunKim.NativeToolkit.Tests
                     i++;
                 }
             }
-            return code.ToString();
+        }
+
+        private static bool StartsString(string s, int i)
+        {
+            while (i < s.Length && (s[i] == '$' || s[i] == '@')) i++;
+            return i < s.Length && s[i] == '"';
+        }
+
+        private static bool Repeats(string s, int i, char c, int count)
+        {
+            for (int k = 0; k < count; k++)
+            {
+                if (i + k >= s.Length || s[i + k] != c) return false;
+            }
+            return true;
+        }
+
+        private static void Crefs(string comment, StringBuilder code)
+        {
+            foreach (Match m in Cref.Matches(comment)) code.Append(' ').Append(m.Groups[1].Value).Append(' ');
+        }
+
+        private static void ScanString(string s, ref int i, StringBuilder code)
+        {
+            int dollars = 0;
+            bool verbatim = false;
+            while (s[i] != '"')
+            {
+                if (s[i] == '$') dollars++;
+                else verbatim = true;
+                i++;
+            }
+            int quotes = 0;
+            while (i + quotes < s.Length && s[i + quotes] == '"') quotes++;
+            bool raw = quotes >= 3;
+            if (!raw && quotes == 2)
+            {
+                // The empty string "" (or $"", @"").
+                i += 2;
+                code.Append("\"\"");
+                return;
+            }
+            i += raw ? quotes : 1;
+            int holeBraces = raw ? Math.Max(dollars, 1) : 1;
+            while (i < s.Length)
+            {
+                char c = s[i];
+                if (c == '\n') code.Append('\n');
+                if (raw)
+                {
+                    if (c == '"' && Repeats(s, i, '"', quotes)) { i += quotes; break; }
+                }
+                else
+                {
+                    if (!verbatim && c == '\\') { i += 2; continue; }
+                    if (c == '"')
+                    {
+                        if (verbatim && i + 1 < s.Length && s[i + 1] == '"') { i += 2; continue; }
+                        i++;
+                        break;
+                    }
+                    if (c == '\n' && !verbatim) { i++; break; }
+                }
+                if (dollars > 0 && c == '{')
+                {
+                    if (!raw && i + 1 < s.Length && s[i + 1] == '{') { i += 2; continue; }
+                    if (Repeats(s, i, '{', holeBraces))
+                    {
+                        i += holeBraces;
+                        code.Append(' ');
+                        ScanCode(s, ref i, code, holeBraces);
+                        code.Append(' ');
+                        i += holeBraces;
+                        continue;
+                    }
+                }
+                i++;
+            }
+            code.Append("\"\"");
         }
 
         // Saved on 2026-12-02 by MacLegacySerializeReferenceHolder with the types as 1.14.0 had them (before the
