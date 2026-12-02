@@ -1,0 +1,83 @@
+# macOS Clipboard の C ABI `2.0.0` への写し方の設計 v2
+
+## 0. v1 からの変更（レビュー v1）
+
+[サブエージェント](../reviews/2026-12-02-macos-clipboard-cabi-design-review-v1-subagent.md)（A1 3、A2 1、B 11、C 11）、[Codex](../reviews/2026-12-02-macos-clipboard-cabi-design-review-v1-codex.md)（A1 3、B 2）。
+
+- A1: 後で出す失敗は、積んだフレームより後の `Update` で出す（同じ `Update` で回り続けない。R-1、D-5）。null の要素は 1.x と同じ 9002（R-2、D-4）。`DetectPatterns` の結果は 1.x の生の名前の順（R-3、D-7）。内容の確かめは 1.x と同じ項目の順で、型の確かめも C# で（Codex C-1・C-2、D-4）。同じ scope の差し替えでは基準を今の count に戻す（Codex C-3・R-7、D-8）
+- A2: 絞らない Snapshot の一致は全部の項目（R-4、D-7）
+- B: 古い受け手は新しい `done` の中で外す、世代は `user_data`（R-5、D-2・D-8）。破棄の時の受け手（R-6、D-8）。文言は番号ごとの固定で、1.x の値入りの文とは違う（R-8、3 章）。67587 は 3 つの検出すべて（R-9、3 章）。コールバックの例外と解放と印（R-10、Codex C-5、D-9）。32 MiB を超える読み取り（R-11、D-7）。名前と型の U+0000（R-12、D-4）。後で出すものも破棄の後は捨てる（R-13、D-5）。試しの差し替え口（R-14、D-10）。D-3 の試しは表から写さない（R-15、4 章）
+- C: 数と F-3、検出の完了の `request_id`、Clear は `WRITE_REJECTED` を返さない、Copy・Append・Clear の結果の行、MC-31 は 1 回に決める（R-16〜26 のうち実装に効くもの）
+
+## 基本情報
+
+| 項目 | 内容 |
+|---|---|
+| 親 | [artifact/topics/macos-c-abi-2](../../../topics/macos-c-abi-2/README.md) の段 3 の 3 つ目 |
+| 目的 | `MacClipboardManager` を native-toolkit の C ABI `2.0.0`（`Clipboard.h`）の呼び出しに替える。公開の API（15 の操作、イベント、結果の型、`MacClipboardErrorCodes` の番号）は変えない |
+| 一次ソース | `Clipboard.h`。native-toolkit（`31514fd5`）の `mac/MacLibraryCApi/MacLibraryCApi/Clipboard/*.swift`（エラーの表は `ClipboardMapping.swift` 269〜288 行）、`mac/MacLibrary/MacLibrary/Clipboard/`、`StructLayoutTests.m`。1.x は native-toolkit `8f06a8a1`（`ClipboardContentValidator.swift`・`ClipboardTypeIdentifierValidator.swift`・`ClipboardChangeMonitor.swift`） |
+| 1.x の記録 | [項目の表 v4](2026-12-02-macos-clipboard-vm-test-plan-v4.md) の 7 章 |
+| 手本 | iOS の Clipboard の写し方 [v5](../../ios/clipboard/designs/2026-11-15-ios-clipboard-cabi-design-v5.md)（特に D-12 の後で配る仕組み）、macOS の Dialog・Share の写し方 v3 と実装レビュー |
+
+## 1. C ABI の要点
+
+| # | 事実 | 出典 |
+|---|---|---|
+| F-1 | 関数 16、結果の読み 17、完了の型 11（done、change count、read、bytes、snapshot、scope、patterns、values、metadata、access behavior、bool）と受け手の change。**検出の 3 つの完了は 2 つ目の引数に `request_id`** | `Clipboard.h` |
+| F-2 | エラーの値は 1.x の番号から写される。多対一: 1509・1510 → `WRITE_REJECTED`、1512・1523 → `INVALID_PARAMETER` | `ClipboardMapping.swift` 269〜288 行 |
+| F-3 | 入口の拒み（完了なし）: NULL の要求・コールバック、`struct_size`・予約、内容の項目 0（`EMPTY_CONTENT`）、表現 0（`EMPTY_ITEMS`）、パターン 0（`EMPTY_PATTERNS`）、知らないビット、NULL の型、空の絞り、配列の NULL の要素、間隔の負・NaN・60 超、不正な UTF-8（`INVALID_PARAMETER`）。**内容は全部の項目の形を見てから**型の確かめに進む | `Clipboard.h`、`ClipboardMapping.swift` 114〜134 行 |
+| F-4 | 検出のビットは iOS の順。1.x の C# の列挙と違う | `Clipboard.h` 99〜111 行 |
+| F-5 | `detect_values` の JSON は 1.x のブリッジの形 | `ClipboardValuesJson.swift` |
+| F-6 | 受け手の `done` は受け付けた登録に 1 回、最初のイベントより前。`listener_remove` は受け付けた登録ごとに**ちょうど 1 回**（2 回目は解放後の読み）。同じ scope の受け手と前面の変化の確かめは基準を共有し、**受け手を足しても基準は今の count に戻らない**（1.x の再開始は戻した） | `Clipboard.h`、`ClipboardChangeHub.swift` 74〜110 行、1.x `ClipboardChangeMonitor.swift` 78〜85 行 |
+| F-7 | 書く・消すの完了は change count、`append` は ownership。Clear は `WRITE_REJECTED` を返さない | `Clipboard.h`、`ClipboardReceiver.swift` |
+| F-8 | `not_local_only` は 0 がこの Mac の中だけ | `Clipboard.h` |
+| F-9 | 2.0.0 の監視も背景では止まり、前面に戻った時に 1 回比べる（1.x と同じ） | `ClipboardChangeMonitor.swift` |
+
+## 2. 決めること
+
+| # | 決定 | 理由 |
+|---|---|---|
+| D-1 | **今の Manager の骨組みはそのまま使う**: 主スレッド（9003）、破棄（9004）、操作ごとの単一の実行（9001）、`TryPassGuards`、`DispatchRejectedResult`、`InvokeNative`、`Fire*Result`。`IsBridgeAvailable()` は Player で `MacNativeToolkitCApi.IsAvailable` | 1.x の記録を保つ。iOS の D-1 |
+| D-2 | **静的なコールバックは操作ごとに 1 つ**（Copy・Append・Clear、Read、ReadData、Snapshot、CreatePasteboard、RemovePasteboard、DetectPatterns・DetectValues・DetectMetadata、AccessBehavior、CheckForegroundChange、受け手の done・change）。delegate は静的な欄。操作の完了の `user_data` は 0（単一の実行で 1 つ）。**受け手の `user_data` は登録の世代**（0 でない番号）で、今の世代でないイベントと `done` は捨てる | 単一の実行で同じ操作の完了は 1 つ。受け手は差し替えの間に 2 つありうる（R-5） |
+| D-3 | **エラーの写し方（C → 1.x の番号）**: `EMPTY_CONTENT` 1501、`EMPTY_ITEMS` 1502、`EMPTY_PATTERNS` 1503、`INVALID_TYPE` 1504、`INVALID_NAME` 1505、`CONTENT_TOO_LARGE` 1506、`UNAVAILABLE` 1507、`CANNOT_REMOVE_GENERAL` 1508、`WRITE_REJECTED` は Copy で 1509・Append で 1510、`OWNERSHIP_LOST` 1511、`NOT_SUPPORTED` 1513、`READ_NOT_ALLOWED` 1514、`DETECTION_FAILED` 1515、`LOAD_FAILED` 1521、`TIMED_OUT` 1522、`CANCELED` 1524、`INVALID_PARAMETER` は Snapshot で 1512・StartObserving で 1523・ほか 1599、`UNKNOWN` とほか 1599。文言は番号ごとの固定の文（`MacLibrary` の `ClipboardError` の説明から、入力の値を除いたもの） | F-2 の逆。1.x の記録は番号で照らす |
+| D-4 | **C# の先の確かめ（1.x の番号と順）**: (a) Copy・Append の内容は 1.x の `ClipboardContentValidator` と同じ順で: 項目 0 → 1501、**項目の順に**、その項目の表現 0 → 1502、その項目の型が 1.x の `ClipboardTypeIdentifierValidator` の規則（空、空白、**U+0000**、許されない文字など。C# に写す）に合わない → 1504。(b) 内容・型の配列・表現のバイト列の **null の要素は 9002**（1.x はビルダーが投げ、印を取る前に 9002。R-2）。(c) Snapshot の空の絞り 1512、StartObserving の間隔（0 以下・NaN・60 超）1523、ReadData の null・空の型 1302、DetectPatterns・DetectValues の空のパターン 1503、列挙に無いパターン 9005。(d) 貼り付け板の名前の U+0000 は 1505（R-12）。(e) 32 MiB の要求の上限（9007）は今のまま | 1.x の番号と、複数の誤りのときの順（Codex C-1）を保つ。C の入口は形を先に見るので、C# が先に確かめる |
+| D-5 | **後で出す経路**（iOS の D-12 と同じ）: C の入口の拒み（`NONE` 以外）と、D-4 のうち 1.x が完了で返したもの（1501・1502・1503・1504・1512・1523・1302）は、**単一の実行の印を持ったまま、積んだフレームの番号を付けて Manager の外の静的な列**に入れる。ディスパッチャーの GameObject に付ける常駐の部品（`MacClipboardLaterPump`）の `Update` が、**積んだフレームより後の**ものだけを取り出して `Fire*Result`（印を外し、イベントを積む）。破棄の後とリセットの後は捨てる（R-13）。受け手の中から同じ失敗を呼び直しても、次のフレームに回る（R-1） | 1.x は Swift の Task で後の回に返した。dispatcher は空になるまで回すので、そのまま積むと回り続ける |
+| D-6 | **要求の写し方**: 内容は項目ごとに `representation` の配列。`options` は `not_local_only = localOnly ? 0 : 1`（null の options は NULL。EditMode の必須の試し 3 つ: null → NULL、`PrivacyPreservingDefault`・`Create(true)` → 0、`Create(false)` → 1）。scope は General → NULL、RemovePasteboard だけ `kind = GENERAL` の構造体（1508 を保つ）。ownership は scope と change count。作る要求は Named（名前）・Unique（NULL）。パターンは表で写す（`1u << (int)pattern` にしない） | F-4・F-8 |
+| D-7 | **結果の写し方**: Copy → `OwnershipChanged`・受け手に ownership（scope と change count）。Append → ownership（前の change count のまま。MC-2）。Clear → change count。Read → 項目ごとの型と、型ごとのバイト列（`read_result_data`）。**表現 1 つが 32 MiB（`MaxResponseBytesPerRepresentation`）を超えたら 9006**（1.x と同じ番号。R-11）。ReadData → NULL は `Data = null`、サイズ 0 は空の配列（MC-16）。Snapshot → change count、項目ごとの型、**一致の添字（絞らないときは全部の項目。1.x と同じ。R-4）**。CreatePasteboard → 要求の種類と名前。DetectPatterns → ビットを表で列挙に戻し、**1.x の生の名前（`MacClipboardPayloads.cs` 446 行の表）の ordinal の順に並べる**（R-3）。DetectValues → `TryParseDetectedValues`（読めなければ 9006）。DetectMetadata → `CONTENT_TYPE` のビットと型。AccessBehavior → 0〜4 をそのまま。CheckForegroundChange → `changed != 0`。変化 → scope と change count | 1.x の結果の型と順をそのまま作る |
+| D-8 | **監視**: StartObserving は新しい受け手を足す（世代 +1）。**その `done` の中で**: 成功なら、`check_foreground_change_async` を同じ scope で 1 回呼んで**基準を今の count に戻し**（結果は捨てる。1.x の再開始と同じ。Codex C-3）、それから前の受け手を外して成功を出す。失敗なら新しい受け手を外し、前の受け手はそのまま（MC-33b）。StopObserving は受け手を外し、成功を後で出す経路（D-5）で出す。**破棄**では、今の受け手と `done` を待っている受け手を、それぞれ一度だけ外す（ハンドルは外したらすぐ 0 に。2 回外さない。R-6） | 1.x の監視は 1 つ、再開始は基準を戻した（MC-32・33b・34・38） |
+| D-9 | **コールバックの約束**（R-10、Codex C-5）: 本体全体を `try/catch`（C へ出さない）。結果のハンドルは `finally` で必ず解放（破棄の後に捨てる経路でも）。読みが投げたら 1599 で完了し、単一の実行の印を外す。`NONE` なのにハンドルが NULL（ReadData を除く）も 1599 | `Clipboard.h` 38 行。Dialog・Share の実装レビュー |
+| D-10 | 宣言と変換は `Runtime/macOS/Clipboard/MacClipboardCApi.cs`（`#if UNITY_STANDALONE_OSX \|\| UNITY_EDITOR`）。**純粋な部分**（エラーの写し、D-4 の確かめ、型の規則、要求の組み立て、パターンの表と順、ハンドルから取った値から結果を作る部分）と、**コールバックの本体の生の値を受ける internal の関数**（Share の `CompleteFromNative` と同じ。R-14）は Editor でも組み、EditMode・Editor の PlayMode で照らす | 3-S の決まり |
+| D-11 | JSON の Builder は段 4 まで残す。Parser は `TryParseDetectedValues` を使う | 計画 MU-8 |
+
+## 3. 振る舞いの対応
+
+| 場面 | 1.x（記録） | `2.0.0`（この設計） | 区分 |
+|---|---|---|---|
+| MC-1〜16、20、21、23〜27、30、32〜38、40〜49 | 記録の行 | 同じ番号と結果 | 同じ |
+| MC-31（背景で 2 回書いて前面へ） | 1 回 | 1 回（F-9） | 同じ |
+| 検出の 67587（MC-22 と、ほかの 2 つの検出） | 1515 | 1514（C ABI が denied に写す） | 既知の差分 |
+| 列挙に無いパターン | 9002 | 9005 | 既知の差分 |
+| エラーの文言 | 値を含む文（項目の番号、型、名前） | 番号ごとの固定の文 | 既知の差分（記録は番号で照らす） |
+| 同じフレームの MC-14b の届く順 | 1.x の Task の順 | 後で出す経路の順（同じフレームの 2 回目の 9001 は保つ） | 記録 |
+
+## 4. 変えるもの
+
+| もの | 中身 |
+|---|---|
+| `MacClipboardCApi.cs`（新） | 定数、構造体、12 の delegate、宣言、D-3・D-4・D-6・D-7 |
+| `MacClipboardLaterPump.cs`（新） | D-5 |
+| `MacClipboardManager.cs` | `IsBridgeAvailable`、`InvokeNative` の呼び出し、コールバック（D-2・D-9）、監視（D-8）、`OnDestroy` |
+| `Tests/Runtime`（EditMode） | 構造体と定数、**D-3 の全行を表から写さずに書いた期待で**（R-15）、D-4（項目の順の複合の入力、型の規則、U+0000、null の要素）、D-6（`not_local_only` の 3 つ、General、パターンの全 11）、D-7（パターンの順、32 MiB、一致の添字）、宣言と署名 |
+| `Tests/PlayMode`（Editor） | D-5（同じフレームの 2 回目が 9001、積んだフレームより後に 1 回、受け手の中から呼び直しても回り続けない、破棄の後は捨てる）、D-8（差し替えの順、失敗の差し替え、破棄で一度だけ外す。偽の C ABI は D-10 の生の値の関数で） |
+| VM のハーネス | `NTK_MAC_CABI_2_CLIPBOARD`。各手順を項目の表 v5 の 2.0.0 の全文と照らす |
+
+## 5. 確かめ
+
+| # | 確かめること | どこで |
+|---|---|---|
+| V-1 | EditMode と Editor の PlayMode。iOS・Android の Profile でも純粋な関数と宣言のテスト | この Mac |
+| V-2 | VM の 15 と 26、Mono と IL2CPP で Clipboard の全項目、Dialog・Share の全項目も | VM |
+
+## 6. 段 4 に送るもの
+
+67587 の番号、列挙に無いパターンの番号、文言が固定になること。
