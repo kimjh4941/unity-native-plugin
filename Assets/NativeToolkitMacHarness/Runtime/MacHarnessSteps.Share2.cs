@@ -7,7 +7,7 @@ namespace JonghyunKim.NativeToolkit.MacHarness
 {
     /// <summary>
     /// Share on native-toolkit 2.0.0 (artifact/macos/share, C ABI design v3, 4; item table v5): the expected `detail` of
-    /// every item, compared in full (MS-11e only records: the dialog waits for the picker). Each step that shows
+    /// every item, compared in full. Each step that shows
     /// something brings the player to the front first.
     /// </summary>
     internal static partial class MacHarnessSteps
@@ -37,6 +37,9 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             ["ms-11b"] = $"[event {Failed(InProgressText)} [call-service {Failed(InProgressText)} picker-closing [event {Closed} [call-share {Closed}",
             ["ms-11c"] = $"[event {Failed("No shareable items were provided.")} [call2 {Failed("No shareable items were provided.")} picker-closing [event {Closed} [call-share {Closed}",
             ["ms-11d"] = $"[event {Failed(InProgressText)} [call2 {Failed(InProgressText)} picker-closing [event {Closed} [call-share {Closed}",
+            // A dialog asked while the picker is open waits for it (Share design v3, F-8; implementation review v1,
+            // Codex C-4): no alert while the picker is shown, the share's result first, then the dialog's.
+            ["ms-11e"] = $"alert-while-picker=absent [share {Closed} dialog[title=OK index=0 suppression=0 help=0 success=1 error=<null>]",
             ["ms-12"] = Both(Failed("No key window available to anchor the sharing picker.")),
             ["ms-13"] = Both(Failed("Sharing service unavailable: com.example.unknown.")),
             ["ms-14"] = Both("success=1 completed=1 service=Copy error=<null>]"),

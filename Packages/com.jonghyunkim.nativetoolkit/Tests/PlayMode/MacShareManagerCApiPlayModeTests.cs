@@ -101,6 +101,59 @@ namespace JonghyunKim.NativeToolkit.Tests
             }, got.ToArray());
         }
 
+        // A result that cannot be read, and NONE without a result, still report once as UNKNOWN and leave the table
+        // (implementation review v1, Codex C-1, R-1, R-2).
+        [UnityTest]
+        public IEnumerator CompleteFromNative_AnUnreadableResultIsUnknown()
+        {
+            var got = new List<string>();
+            int before = MacShareManager.Calls.Count;
+            long first = MacShareManager.Calls.Add(MacShareManager.OperationShare, null, r => got.Add(Entry("call", r)));
+            long second = MacShareManager.Calls.Add(MacShareManager.OperationShare, null, r => got.Add(Entry("call", r)));
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("Could not read a share result: boom"));
+            MacShareManager.CompleteFromNative(first, 0, true, () => throw new InvalidOperationException("boom"));
+            MacShareManager.CompleteFromNative(second, 0, false, () => (true, "never read"));
+            Assert.AreEqual(before, MacShareManager.Calls.Count);
+            yield return Frames();
+            Assert.AreEqual(new[] { "call share False False <null> Failed to share: UNKNOWN.", "call share False False <null> Failed to share: UNKNOWN." }, got.ToArray());
+        }
+
+        // An accepted share waits in the table and reports nothing until its completion (review R-3).
+        [UnityTest]
+        public IEnumerator Submit_AcceptedWaitsForTheCompletion()
+        {
+            var got = new List<string>();
+            int before = MacShareManager.Calls.Count;
+            long number = 0;
+            MacShareManager.Submit(MacShareManager.OperationShare, null, r => got.Add(Entry("call", r)), (_, userData) =>
+            {
+                number = userData.ToInt64();
+                return MacShareCApi.ErrorNone;
+            });
+            yield return Frames();
+            Assert.AreEqual(0, got.Count);
+            Assert.AreEqual(before + 1, MacShareManager.Calls.Count);
+            MacShareManager.Complete(number, 0, false, null);
+            yield return Frames();
+            Assert.AreEqual(new[] { "call share True False <null> <null>" }, got.ToArray());
+        }
+
+        // A second manager destroys itself in Awake; that must not drop the callbacks of the shares in flight
+        // (review R-4: the table must not be cleared too much).
+        [UnityTest]
+        public IEnumerator ASecondManagerDestroyedDoesNotDropCallbacks()
+        {
+            var got = new List<string>();
+            _ = MacShareManager.Instance;
+            long number = MacShareManager.Calls.Add(MacShareManager.OperationShare, null, r => got.Add(Entry("call", r)));
+            var second = new GameObject("second").AddComponent<MacShareManager>();
+            yield return null;
+            if (second != null) UnityEngine.Object.DestroyImmediate(second.gameObject);
+            MacShareManager.Complete(number, 0, true, null);
+            yield return Frames();
+            Assert.AreEqual(new[] { "call share True True <null> <null>" }, got.ToArray());
+        }
+
         [Test]
         public void Complete_AnUnknownNumberIsDropped()
         {

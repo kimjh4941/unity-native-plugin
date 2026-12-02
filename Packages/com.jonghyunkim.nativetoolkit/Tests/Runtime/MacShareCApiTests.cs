@@ -127,6 +127,8 @@ namespace JonghyunKim.NativeToolkit.Tests
                 MacShareCApi.Request request = MacShareCApi.BuildRequest(items, new[] { "Mail" }, allocated);
                 Assert.AreEqual(40u, request.StructSize);
                 Assert.AreEqual(2u, request.ItemCount.ToUInt32());
+                var first = Marshal.PtrToStructure<MacShareCApi.Item>(request.Items);
+                Assert.AreEqual((24u, 0, "t"), (first.StructSize, first.Kind, Utf8(first.Value)), "the text itself (review C-5)");
                 var second = Marshal.PtrToStructure<MacShareCApi.Item>(request.Items + 24);
                 Assert.AreEqual(24u, second.StructSize);
                 Assert.AreEqual(3, second.Kind);
@@ -152,6 +154,68 @@ namespace JonghyunKim.NativeToolkit.Tests
                 Assert.AreEqual(IntPtr.Zero, request.Recipients);
                 Assert.AreEqual(0u, request.RecipientCount.ToUInt32());
                 Assert.AreEqual(IntPtr.Zero, request.Subject);
+            }
+            finally
+            {
+                MacNativeToolkitCApi.FreeAll(allocated);
+            }
+        }
+
+        [Test]
+        public void BuildServiceRequest_WritesRecipientsAndSubject()
+        {
+            var allocated = new List<IntPtr>();
+            try
+            {
+                MacShareCApi.ServiceRequest request = MacShareCApi.BuildServiceRequest(
+                    new List<(int, string)> { (0, "本文") }, new[] { "a@example.com", "b@example.com" }, "件名", allocated);
+                Assert.AreEqual(2u, request.RecipientCount.ToUInt32());
+                Assert.AreEqual("b@example.com", Utf8(Marshal.ReadIntPtr(request.Recipients, IntPtr.Size)));
+                Assert.AreEqual("件名", Utf8(request.Subject));
+                Assert.AreEqual("本文", Utf8(Marshal.PtrToStructure<MacShareCApi.Item>(request.Items).Value));
+            }
+            finally
+            {
+                MacNativeToolkitCApi.FreeAll(allocated);
+            }
+        }
+
+        // MacNativeToolkitCApi's UTF-8 helpers (Dialog implementation review v1, R-4; Share review R-8).
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase("ascii")]
+        [TestCase("日本語と絵文字😀")]
+        public void Utf8_RoundTrip(string? text)
+        {
+            var allocated = new List<IntPtr>();
+            try
+            {
+                IntPtr pointer = MacNativeToolkitCApi.AllocUtf8(text, allocated);
+                if (text == null)
+                {
+                    Assert.AreEqual(IntPtr.Zero, pointer);
+                    return;
+                }
+                int size = System.Text.Encoding.UTF8.GetByteCount(text);
+                Assert.AreEqual(text, MacNativeToolkitCApi.ReadUtf8OrNull(pointer, new UIntPtr((uint)size)));
+                Assert.AreEqual(0, Marshal.ReadByte(pointer, size), "NUL-terminated");
+            }
+            finally
+            {
+                MacNativeToolkitCApi.FreeAll(allocated);
+            }
+            Assert.AreEqual(0, allocated.Count);
+        }
+
+        [Test]
+        public void ReadUtf8OrNull_NullIsNullAndZeroSizeIsEmpty()
+        {
+            Assert.IsNull(MacNativeToolkitCApi.ReadUtf8OrNull(IntPtr.Zero, UIntPtr.Zero));
+            var allocated = new List<IntPtr>();
+            try
+            {
+                IntPtr pointer = MacNativeToolkitCApi.AllocUtf8("x", allocated);
+                Assert.AreEqual("", MacNativeToolkitCApi.ReadUtf8OrNull(pointer, UIntPtr.Zero));
             }
             finally
             {

@@ -83,6 +83,24 @@ namespace JonghyunKim.NativeToolkit.Tests
 
             Assert.IsTrue(commonInvoked, "Common event must have already fired before the per-call callback threw.");
         }
+
+        // A ShareCompleted subscriber that throws does not take the call's own callback with it (exactly once;
+        // Share implementation review v1, Codex C-2).
+        [Test]
+        public void InvokeInOrder_CommonThrows_PerCallStillInvoked()
+        {
+            var result = MacShareResult.Success("share", completed: true, serviceName: null);
+            bool perCallInvoked = false;
+
+            LogAssert.Expect(UnityEngine.LogType.Error, new System.Text.RegularExpressions.Regex(".*InvokeInOrder.*"));
+
+            Assert.DoesNotThrow(() => MacShareManager.InvokeInOrder(
+                result,
+                common: r => throw new System.InvalidOperationException("boom"),
+                perCall: r => perCallInvoked = true));
+
+            Assert.IsTrue(perCallInvoked);
+        }
     }
 }
 #endif

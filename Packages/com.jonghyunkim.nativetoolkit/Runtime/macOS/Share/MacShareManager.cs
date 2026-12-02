@@ -20,8 +20,9 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Share
     /// </summary>
     /// <remarks>
     /// Calls native-toolkit's C ABI 2.0.0 (<c>Share.h</c>; artifact/macos/share, C ABI design v3). Every call
-    /// reports exactly once, on a later Update: <see cref="ShareCompleted"/> first, then the call's own callback
-    /// (each call keeps its own; 1.x kept the last one only). The content is cleaned the way 1.x did (null items,
+    /// reports exactly once, through UnityMainThreadDispatcher: <see cref="ShareCompleted"/> first, then the call's own
+    /// callback (each call keeps its own; 1.x kept the last one only). A call made inside a callback whose result
+    /// C# decides (a failed check) reports in the same dispatcher run, as in 1.x. The content is cleaned the way 1.x did (null items,
     /// unknown types, null values and lists holding null are dropped, with a warning).
     /// </remarks>
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, sourceNamespace: "JonghyunKim.NativeToolkit.Runtime.Share")]
@@ -271,6 +272,37 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Share
         /// <summary>The shares waiting for their completion (tests).</summary>
         internal static MacShareCalls Calls => s_calls;
 
+        /// <summary>
+        /// What the C ABI's completion brings, before <see cref="Complete"/>: NONE without a result, and a result that
+        /// cannot be read, are UNKNOWN, so the share is still reported and taken out of the table (D-7; implementation
+        /// review v1, Codex C-1, R-1, R-2). Internal so that EditMode checks it without the C ABI.
+        /// </summary>
+        internal static void CompleteFromNative(long number, int error, bool hasResult, Func<(bool Completed, string? Service)> read)
+        {
+            bool completed = false;
+            string? service = null;
+            if (error == MacShareCApi.ErrorNone)
+            {
+                if (!hasResult)
+                {
+                    error = MacShareCApi.ErrorUnknown;
+                }
+                else
+                {
+                    try
+                    {
+                        (completed, service) = read();
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.LogError($"[{LogTag}] Could not read a share result: {ex.Message}");
+                        error = MacShareCApi.ErrorUnknown;
+                    }
+                }
+            }
+            Complete(number, error, completed, service);
+        }
+
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
         /// <summary><c>ntk_share_result_fn</c>, on the main thread: reads, frees, and passes the values on (D-7).</summary>
         [MonoPInvokeCallback(typeof(MacShareCApi.ResultCallback))]
@@ -278,21 +310,12 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Share
         {
             try
             {
-                bool completed = false;
-                string? service = null;
-                if (error == MacShareCApi.ErrorNone)
+                CompleteFromNative(userData.ToInt64(), error, result != IntPtr.Zero, () =>
                 {
-                    if (result == IntPtr.Zero)
-                    {
-                        error = MacShareCApi.ErrorUnknown;
-                    }
-                    else
-                    {
-                        completed = MacShareCApi.ntk_share_result_completed(result) == 1;
-                        service = MacNativeToolkitCApi.ReadUtf8OrNull(MacShareCApi.ntk_share_result_service_name(result, out UIntPtr size), size);
-                    }
-                }
-                Complete(userData.ToInt64(), error, completed, service);
+                    bool completed = MacShareCApi.ntk_share_result_completed(result) == 1;
+                    string? service = MacNativeToolkitCApi.ReadUtf8OrNull(MacShareCApi.ntk_share_result_service_name(result, out UIntPtr size), size);
+                    return (completed, service);
+                });
             }
             catch (Exception ex)
             {
@@ -315,9 +338,18 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Share
         /// <param name="perCall">Per-call callback snapshot (invoked second).</param>
         internal static void InvokeInOrder(MacShareResult result, Action<MacShareResult>? common, Action<MacShareResult>? perCall)
         {
+            // Each in its own try: a ShareCompleted subscriber that throws no longer takes the call's own callback
+            // with it, so every call reports exactly once (1.x skipped it; implementation review v1, Codex C-2).
             try
             {
                 common?.Invoke(result);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[{LogTag}][{nameof(InvokeInOrder)}] {ex.Message}");
+            }
+            try
+            {
                 perCall?.Invoke(result);
             }
             catch (Exception ex)
