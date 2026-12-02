@@ -8,6 +8,7 @@
 #   scripts/verify_unity_mac.sh --where vm|vm26 [--steps <steps>] [--then <steps>]... [--wrong-copy]
 #                               [--keep-vm-run] [--run-limit <seconds>] [--build-only]
 #                               [--backend mono|il2cpp] [--profile <name>] [--hardened-runtime jit|nojit]
+#                               [--arch arm64|x86_64]
 #   scripts/verify_unity_mac.sh --where vm|vm26 --launch-app <path to .app>
 #
 #   --where vm        the macOS 15 VM (ntk-macos-15-new); vm26: the macOS 26 VM (ntk-macos-26)
@@ -25,6 +26,9 @@
 #                     again and fail on a .o.tmp rename in stage 1), into a derived data folder of this run
 #   --hardened-runtime  3-E (2c plan v2, F-9): signs with the Hardened Runtime; jit also gives the app
 #                     com.apple.security.cs.allow-jit (what Mono needs), nojit does not. Layer 0 checks both
+#   --arch            stage 4 item 5 (the matrix, G-2): the architecture of the export (default arm64, what the
+#                     profile has). x86_64 exports an Intel-only player, which the VM runs under Rosetta; layer 0
+#                     checks that the app's executable, UnityPlayer.dylib (or GameAssembly.dylib) have that slice
 #   --launch-app      MU-14 (3-S design v3, V-7): no export and no helper; copies the given .app (a user's form,
 #                     e.g. from a git URL install) to the VM, opens it, and passes when it still runs 10 s later with
 #                     no crash report. Such an app has no VM guard: it is opened in the VM only, never on this Mac
@@ -71,7 +75,7 @@ LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchS
 fail() { echo "Error: $*" >&2; exit 1; }
 H() { python3 -I -B "$ROOT/scripts/mac_vm_harness.py" "$@"; }
 
-LAUNCH_APP=""; WHERE=""; STEPS="$DEFAULT_STEPS"; KEEP_VM_RUN=0; RUN_LIMIT=900; BUILD_ONLY=0; WRONG_COPY=0; THEN=(); BACKEND=mono; HARDENED=""
+LAUNCH_APP=""; WHERE=""; STEPS="$DEFAULT_STEPS"; KEEP_VM_RUN=0; RUN_LIMIT=900; BUILD_ONLY=0; WRONG_COPY=0; THEN=(); BACKEND=mono; HARDENED=""; ARCH=arm64
 while [ $# -gt 0 ]; do
   case "$1" in
     --where) WHERE="${2:-}"; shift 2 ;;
@@ -85,6 +89,7 @@ while [ $# -gt 0 ]; do
     --profile) PROFILE_NAME="${2:-}"; shift 2 ;;
     --launch-app) LAUNCH_APP="${2:-}"; shift 2 ;;
     --hardened-runtime) HARDENED="${2:-}"; shift 2 ;;
+    --arch) ARCH="${2:-}"; shift 2 ;;
     *) fail "unknown option $1 (see the header of scripts/verify_unity_mac.sh)" ;;
   esac
 done
@@ -96,6 +101,7 @@ esac
 [[ "$RUN_LIMIT" =~ ^[1-9][0-9]{1,4}$ ]] || fail "--run-limit must be seconds"
 case "$BACKEND" in mono|il2cpp) ;; *) fail "--backend must be mono or il2cpp" ;; esac
 case "$HARDENED" in ""|jit|nojit) ;; *) fail "--hardened-runtime must be jit or nojit" ;; esac
+case "$ARCH" in arm64|x86_64) ;; *) fail "--arch must be arm64 or x86_64" ;; esac
 PROFILE="Assets/Settings/Build Profiles/$PROFILE_NAME.asset"
 [ -f "$ROOT/$PROFILE" ] || fail "no build profile $PROFILE"
 # MS-14 chooses Copy in the picker, which only 26's picker has; it runs last, after the background items
@@ -438,7 +444,7 @@ fi
 
 # --- This Mac: export, build, layer 0 -----------------------------------------------------------
 
-echo "[run] $STAMP ($WHERE) backend=$BACKEND profile=$PROFILE_NAME steps=$STEPS"
+echo "[run] $STAMP ($WHERE) backend=$BACKEND arch=$ARCH profile=$PROFILE_NAME steps=$STEPS"
 # The Player Settings the export sets live in ProjectSettings and in the active profile's override; both must come
 # back as they were (review v1, R-2).
 SETTINGS_PATHS=(ProjectSettings "Assets/Settings/Build Profiles")
@@ -446,12 +452,12 @@ SETTINGS_BEFORE="$(git -C "$ROOT" status --porcelain -- "${SETTINGS_PATHS[@]}")"
 [ -z "$(git -C "$ROOT" status --porcelain -- "$PLUGINS")" ] \
   || fail "$PLUGINS has local changes; the export's build steps would overwrite them (commit or stash them first)"
 EXPORT="$OUT/export"
-echo "[export] Unity ($BACKEND)"
+echo "[export] Unity ($BACKEND, $ARCH)"
 EXPORT_TOUCHED=1
 run_limited mac-export 3600 900 "$PRIVATE/export.log" "$PRIVATE/export.console.log" "$UNITY_EXE" -batchmode \
   -projectPath "$ROOT" -activeBuildProfile "$PROFILE" \
   -executeMethod JonghyunKim.NativeToolkit.MacHarness.Editor.MacHarnessBuild.Export \
-  -ntkHarnessOut "$EXPORT" -ntkHarnessToken "$TOKEN" -ntkHarnessBackend "$BACKEND" -logFile "$PRIVATE/export.log" \
+  -ntkHarnessOut "$EXPORT" -ntkHarnessToken "$TOKEN" -ntkHarnessBackend "$BACKEND" -ntkHarnessArch "$ARCH" -logFile "$PRIVATE/export.log" \
   || { grep -E 'error CS|NTK-MAC-HARNESS-BUILD' "$PRIVATE/export.log" | sed "s#$ACCOUNT_HOME#~#g" | head -5; fail "the export failed"; }
 # The export log names this Mac's paths: only its harness lines, with the home as ~, are kept (review v1, R-12).
 grep -E 'NTK-MAC-HARNESS|\[NativeToolkit\]\[macOS\]|error CS|warning CS' "$PRIVATE/export.log" | sed "s#$ACCOUNT_HOME#~#g" > "$OUT/export-lines.txt" || true
@@ -545,6 +551,20 @@ for fw in MacLibrary MacLibraryCApi; do
     || fail "$fw.framework in the .app lost its symbolic links"
 done
 [ ! -e "$APP/Contents/Frameworks/UnityMacPlugin.framework" ] || fail "the .app still has 1.x's UnityMacPlugin.framework"
+# The architecture asked for (stage 4 item 5, G-2): the executable has exactly that slice, and the engine and the
+# two frameworks have it (the frameworks are universal).
+EXE_ARCHS="$(lipo -archs "$APP/Contents/MacOS/$PRODUCT")"
+[ "$EXE_ARCHS" = "$ARCH" ] || fail "the executable's architectures are '$EXE_ARCHS', not $ARCH"
+ARCH_FILES=("$APP/Contents/Frameworks/UnityPlayer.dylib" "$APP/Contents/Frameworks/MacLibrary.framework/MacLibrary"
+  "$APP/Contents/Frameworks/MacLibraryCApi.framework/MacLibraryCApi")
+[ "$BACKEND" = il2cpp ] && ARCH_FILES+=("$APP/Contents/Frameworks/GameAssembly.dylib")
+ARCH_LINE="executable $EXE_ARCHS"
+for f in "${ARCH_FILES[@]}"; do
+  [ -f "$f" ] || fail "no $(basename "$f") in the .app"
+  [[ " $(lipo -archs "$f") " == *" $ARCH "* ]] || fail "$(basename "$f") has no $ARCH slice ($(lipo -archs "$f"))"
+  ARCH_LINE="$ARCH_LINE, $(basename "$f") $(lipo -archs "$f")"
+done
+echo "  architecture: $ARCH_LINE"
 # What the export actually compiled, not the profile's name (implementation review v1, Codex C-4).
 case "$SETUP_LINE" in
   *"(skip: True)"*) SKIP_INSTALL=1 ;;

@@ -64,6 +64,10 @@ namespace JonghyunKim.NativeToolkit.MacHarness.Editor
             if (!MacHarnessProtocol.IsHex32(token)) throw new ArgumentException("-ntkHarnessToken must be 32 lower-case hex digits");
             string backend = Argument("-ntkHarnessBackend") ?? "mono";
             if (backend != "mono" && backend != "il2cpp") throw new ArgumentException("-ntkHarnessBackend must be mono or il2cpp");
+            // Stage 4 item 5 (the matrix, G-2): arm64 is what the profiles have; x86_64 is the Intel-only player the
+            // VM runs under Rosetta.
+            string arch = Argument("-ntkHarnessArch") ?? "arm64";
+            if (arch != "arm64" && arch != "x86_64") throw new ArgumentException("-ntkHarnessArch must be arm64 or x86_64");
             if (!File.Exists(Scene)) throw new FileNotFoundException("The harness scene is missing", Scene);
 
             var target = NamedBuildTarget.Standalone;
@@ -76,6 +80,7 @@ namespace JonghyunKim.NativeToolkit.MacHarness.Editor
             bool oldBackground = PlayerSettings.runInBackground;
             ScriptingImplementation oldBackend = PlayerSettings.GetScriptingBackend(target);
             bool oldXcode = UnityEditor.OSXStandalone.UserBuildSettings.createXcodeProject;
+            OSArchitecture oldArch = UnityEditor.OSXStandalone.UserBuildSettings.architecture;
             BuildReport report;
             try
             {
@@ -88,6 +93,7 @@ namespace JonghyunKim.NativeToolkit.MacHarness.Editor
                 PlayerSettings.runInBackground = true;
                 PlayerSettings.SetScriptingBackend(target, backend == "il2cpp" ? ScriptingImplementation.IL2CPP : ScriptingImplementation.Mono2x);
                 UnityEditor.OSXStandalone.UserBuildSettings.createXcodeProject = true;
+                UnityEditor.OSXStandalone.UserBuildSettings.architecture = arch == "x86_64" ? OSArchitecture.x64 : OSArchitecture.ARM64;
                 report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
                 {
                     scenes = new[] { Scene },
@@ -110,6 +116,7 @@ namespace JonghyunKim.NativeToolkit.MacHarness.Editor
                 PlayerSettings.runInBackground = oldBackground;
                 PlayerSettings.SetScriptingBackend(target, oldBackend);
                 UnityEditor.OSXStandalone.UserBuildSettings.createXcodeProject = oldXcode;
+                UnityEditor.OSXStandalone.UserBuildSettings.architecture = oldArch;
             }
             if (report.summary.result != BuildResult.Succeeded)
             {
@@ -138,7 +145,7 @@ namespace JonghyunKim.NativeToolkit.MacHarness.Editor
                 "</dict></plist>",
                 ""));
 
-            Debug.Log($"{LogTag} result=Succeeded backend={backend}");
+            Debug.Log($"{LogTag} result=Succeeded backend={backend} arch={arch}");
             return true;
         }
 
