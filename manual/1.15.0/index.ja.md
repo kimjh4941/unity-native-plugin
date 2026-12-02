@@ -4,11 +4,11 @@
 
 - Unity6 以降でネイティブ機能を提供するツールキットです。
 - パッケージには Android/iOS/Windows/macOS 用のネイティブプラグインとサンプルシーンが含まれ、ダイアログ・通知・共有などのネイティブ機能をシングルトン API で扱えます。
-- Android では、ネイティブライブラリと、その Gradle の依存をビルドが自動で追加します。iOS では、ネイティブライブラリのリンクと埋め込みを Unity が自動で行います。macOS では、Editor 用ウィンドウから、ビルドした Xcode プロジェクトにネイティブライブラリを追加できます。
+- Android では、ネイティブライブラリと、その Gradle の依存をビルドが自動で追加します。iOS では、ネイティブライブラリのリンクと埋め込みを Unity が自動で行います。macOS では、書き出した Xcode プロジェクトに、ビルドがネイティブライブラリのリンクと埋め込みを自動で行います。
 
 # バージョン
 
-## 1.14.0
+## 1.15.0
 
 # 対応 OS バージョン
 
@@ -39,6 +39,22 @@
 ## 1.14.0 での変更（iOS）
 
 1.14.0 から、iOS のすべての機能が native-toolkit の C ABI 2.0.0 で動きます。iOS の型は `JonghyunKim.NativeToolkit.Runtime.<Feature>` から `JonghyunKim.NativeToolkit.Runtime.iOS.<Feature>` に移り、接頭辞の無かった通知の 5 つのペイロードの型は、iOS では `Ios` の付いた型に替わりました。`IosShareJsonBuilder` と `IosClipboardJsonBuilder`、`IosDialogManager` の中の使われていない 6 つのデリゲートの型、1.x のネイティブライブラリ、iOS の「Configure Xcode Project」は無くなりました。Unity はスクリプトを自動では直しません。機能ごとの直し方: [ダイアログ](dialog.ja.md#1140-での変更)、[通知](notification.ja.md#1140-での変更)、[共有](share.ja.md#1140-での変更)、[クリップボード](clipboard.ja.md#1140-での変更)
+
+## macOS の要件
+
+- 最小の macOS: 15.0。Player Settings > Other Settings > Minimum macOS Version（または有効な Build Profile の同じ項目）を 15.0 以上にしてください。それより低いと、ビルドは最初にメッセージを出して止まります。
+- Create Xcode Project: 必須です。Build Profiles > macOS の Create Xcode Project を有効にして書き出し、書き出した Xcode プロジェクトから Xcode でアプリを組んでください。無効のままだと、ビルドは最初にメッセージを出して止まります。macOS の機能を使わないアプリでも同じです。
+- macOS の Editor でビルドしてください。書き出しの後の処理は macOS の Editor でだけ動きます。Windows の Editor で書き出すと、ネイティブライブラリの入っていないプロジェクトになります。
+- Xcode プロジェクト: 設定は要りません。書き出しのたびに、ビルドの後の処理が `mac-native-toolkit-2.0.0.xcframework` と `mac-native-toolkit-capi-2.0.0.xcframework` をリンクしてアプリに埋め込み、`Main.cpp` に通知の準備を足します（IL2CPP では、`GameAssembly` のリンクにライブラリを渡す指定も足します）。1.14.0 以前で書き出した、1.x のライブラリを参照したままのプロジェクトに「Append」でビルドすると止まるので、「Replace」でビルドしてください。
+- 通知: `Main.cpp` に足す処理は、アプリの起動時に通知の delegate を入れます（画面には何も出ません）。外し方と、ほかの通知パッケージとの併用: [通知](notification.ja.md)。
+- 署名と Hardened Runtime: Hardened Runtime を有効にするなら、アプリと 2 つのライブラリを同じ Team の証明書で署名してください。そのとき `com.apple.security.cs.disable-library-validation` は要りません。ad-hoc の署名のまま Hardened Runtime を有効にすると、`disable-library-validation` が無ければライブラリを読み込めず、アプリは起動の直後に終わります。Mono のビルドは `com.apple.security.cs.allow-jit` が要ります（IL2CPP は要りません）。
+- App Sandbox: ファイルの選択・保存のダイアログ（[ダイアログ](dialog.ja.md)）を使うなら、`com.apple.security.files.user-selected.read-write`（Xcode の Signing & Capabilities > App Sandbox > User Selected File）を付けてください。
+- アーキテクチャ: 2 つのライブラリは Apple silicon と Intel の両方を含みます。アプリのアーキテクチャは Build Profile の Architecture に従います（パッケージは変えません）。
+- Unity: 6000.0 以降。
+
+## 1.15.0 での変更（macOS）
+
+1.15.0 から、macOS のすべての機能が native-toolkit の C ABI 2.0.0 で動きます。macOS の型は `JonghyunKim.NativeToolkit.Runtime.<Feature>` から `JonghyunKim.NativeToolkit.Runtime.macOS.<Feature>` に移りました。接頭辞の無かった macOS の型（`DialogButton`、`DialogOptions`、`IconConfiguration` と、通知の 4 つのペイロードの型）は、あわせて `Mac` の付いた名前になりました。古い名前空間は残っているので、古い `using` の行が残っていてもコンパイルできますが、型はそこにはありません。`DialogButtonsWrapper`、`LocationTriggerPayload`、`MacShareJsonBuilder`、`MacClipboardJsonBuilder`、1.x のネイティブライブラリ（`UnityMacPlugin.framework`）、macOS の「Configure Xcode Project」は無くなりました。macOS のビルドには Create Xcode Project と macOS 15.0 以降が要ります（[macOS の要件](#macos-の要件)）。Unity はスクリプトを自動では直しません。機能ごとの直し方: [ダイアログ](dialog.ja.md#1150-での変更)、[通知](notification.ja.md#1150-での変更)、[共有](share.ja.md#1150-での変更)、[クリップボード](clipboard.ja.md#1150-での変更)。
 
 # 機能一覧
 
@@ -186,7 +202,7 @@
 - Window → Package Manager を選択します。
 - Unity Package Manager → install from Git URL... を選択します。
 - Native Toolkit パッケージの Git URL を入力します。
-  - Git URL: https://github.com/kimjh4941/unity-native-plugin.git?path=/Packages/com.jonghyunkim.nativetoolkit#1.14.0
+  - Git URL: https://github.com/kimjh4941/unity-native-plugin.git?path=/Packages/com.jonghyunkim.nativetoolkit#1.15.0
 - install をクリックします。
 - 必要条件:
   - Unity 6 以降（Android は 6000.0.61f1、6000.3.1f1、6000.4.1f1 以降）
@@ -221,15 +237,8 @@
 
 - Mac サンプル
   - 「Game ビュー」にサンプル画面が表示されます。
-  - 「Build Profiles」から「macOS Profile」→ Build を実行します。
-  - Tools → Native Toolkit → macOS → Configue Xcode Project を選択します。
-  <p align="center">
-    <img src="images/editor/MacConfigureXcodeProject.png" alt="MacConfigureXcodeProject" width="720" />
-  </p>
-
-  - 「Browse」ボタンを押下して、Build した macOS Project を指定します。
-  - 「Run: Add UnityMacNativeToolkit.xcframework」ボタンを押下して、NativeToolkit ライブラリを追加します。
-  - Xcode からサンプルアプリをインストールしてください。
+  - 「Build Profiles」から「macOS Profile」→ Build を実行します（Create Xcode Project が有効になっています）。Build した Xcode プロジェクトには、NativeToolkit ライブラリがリンクされ、埋め込まれています。
+  - Xcode でサンプルアプリを組んで実行してください。
     - <a href="https://developer.apple.com/jp/xcode" target="_blank" rel="noopener noreferrer">参考サイト</a>
 
 # API 使用方法

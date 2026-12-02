@@ -22,6 +22,7 @@
   - [1.12.0 변경 사항](#1120-변경-사항)
   - [WindowsDialogManager](#windowsdialogmanager)
 - [macOS](#macos)
+  - [1.15.0 변경 사항](#1150-변경-사항)
   - [MacDialogManager](#macdialogmanager)
 
 ---
@@ -1308,6 +1309,76 @@ private void OnSaveFileDialogResult(
 
 ## macOS
 
+### 1.15.0 변경 사항
+
+1.15.0부터 macOS 다이얼로그는 1.x의 Unity용 브리지가 아니라 native-toolkit의 C ABI 2.0.0(`mac-native-toolkit-capi-2.0.0.xcframework`)으로 동작합니다. 메서드와 이벤트, 인수의 순서와 기본값은 바뀌지 않았습니다. 네임스페이스와 인수로 쓰는 타입의 이름은 바뀌었습니다. 1.14.0과 다른 점은 다음과 같습니다.
+
+#### 코드 수정 방법
+
+- macOS 코드의 `using JonghyunKim.NativeToolkit.Runtime.Dialog;`를 `using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;`로 바꿔 주세요. `MacDialogManager`는 1.15.0에서 `JonghyunKim.NativeToolkit.Runtime.macOS.Dialog`로 옮겨졌습니다. 아이콘 때문에 `using JonghyunKim.NativeToolkit.Runtime.Common;`을 써 두었다면, `MacIconConfiguration`도 같은 `JonghyunKim.NativeToolkit.Runtime.macOS.Dialog`에 있으므로 다이얼로그를 위해서는 그 줄이 필요 없습니다.
+- 다음 타입의 이름이 바뀌었습니다. 필드, 생성자, 중첩 enum(`MacDialogOptions.AlertStyle`, `MacIconConfiguration.IconType` 등), 기본값은 바뀌지 않았습니다.
+
+  | 1.14.0 | 1.15.0 |
+  | --- | --- |
+  | `JonghyunKim.NativeToolkit.Runtime.Dialog.DialogButton` | `JonghyunKim.NativeToolkit.Runtime.macOS.Dialog.MacDialogButton` |
+  | `JonghyunKim.NativeToolkit.Runtime.Dialog.DialogOptions` | `JonghyunKim.NativeToolkit.Runtime.macOS.Dialog.MacDialogOptions` |
+  | `JonghyunKim.NativeToolkit.Runtime.Common.IconConfiguration` | `JonghyunKim.NativeToolkit.Runtime.macOS.Dialog.MacIconConfiguration` |
+
+- `DialogButtonsWrapper`(1.x 브리지에 버튼을 JSON으로 넘기기 위한 타입)는 제거되었습니다. macOS에서 쓰는 곳이 없었습니다.
+- 이전 네임스페이스 `JonghyunKim.NativeToolkit.Runtime.Dialog`는 (내용이 없는 채로) 남아 있으므로, 이전 `using` 줄이 남아 있어도 모든 OS에서 컴파일됩니다. 다만 그 네임스페이스에는 이제 타입이 없으므로 `MacDialogManager`를 포함한 타입을 찾을 수 없습니다. 고쳐야 하는 것은 위의 `using` 줄과 타입 이름입니다. Unity는 자동으로 고쳐 주지 않습니다. API Updater는 이 패키지의 타입에 대한 참조를 다시 쓰지 않으므로, 1.14.0의 타입 이름을 그대로 쓰는 스크립트는 컴파일에 실패합니다. 이 페이지의 예처럼 `#if UNITY_STANDALONE_OSX && !UNITY_EDITOR` 안에 작성한 코드는 macOS Player를 빌드할 때만 컴파일되므로, 오류도 그때 처음 나타납니다.
+- `[SerializeReference]` 필드에 `IconConfiguration`으로 저장한 값은 `MacIconConfiguration`으로 읽힙니다.
+- 오류 메시지 중 "IconConfiguration ..."으로 시작하는 것과 `MacIconConfiguration.ToString()`은 1.14.0과 마찬가지로 "IconConfiguration" 그대로입니다.
+
+#### macOS 전체 기능에 공통인 호환성이 깨지는 변경
+
+- **1.x 네이티브 라이브러리를 더 이상 포함하지 않습니다.** `UnityMacPlugin.framework`(1.x의 Unity용 브리지)를 제거했습니다. 패키지에 포함된 것은 `mac-native-toolkit-2.0.0.xcframework`와 `mac-native-toolkit-capi-2.0.0.xcframework`(native-toolkit의 C ABI 2.0.0)입니다. 1.x 브리지를 직접 호출하던 코드는 동작하지 않습니다. 1.14.0으로 내보낸 Xcode 프로젝트에는 덧붙여 내보낼(Append) 수 없습니다. 1.x 라이브러리를 계속 참조하는 프로젝트에서는 빌드가 중단되므로, 새 폴더로 내보내 주세요(Replace).
+- **"Configure Xcode Project"가 없어졌습니다.** 메뉴 Tools > Native Toolkit > macOS > Configure Xcode Project와 그 창, 공개 `MacFrameworkPatcher`를 삭제했습니다. 내보낼 때마다 빌드 후 처리가 두 라이브러리의 링크와 임베드, 알림 준비(`Main.cpp`)를 합니다.
+- **"Create Xcode Project"가 필요합니다.** macOS 빌드는 Build Profile(또는 Build Settings)의 Create Xcode Project를 켜고, 내보낸 Xcode 프로젝트에서 앱을 빌드해 주세요. 꺼져 있으면 macOS 기능을 쓰지 않는 앱이라도 빌드가 가장 먼저 메시지를 표시하고 중단됩니다.
+- **macOS 15.0 이상이 필요합니다.** Player Settings > Other Settings > Minimum macOS Version(또는 사용 중인 빌드 프로필의 같은 설정)이 15.0보다 낮으면 빌드는 메시지를 표시하고 중단됩니다. [macOS 요구 사항](index.ko.md#macos-요구-사항)을 참고해 주세요.
+
+#### 1.14.0과의 동작 차이
+
+| 상황 | 1.14.0 | 1.15.0 |
+| --- | --- | --- |
+| 앱이 전면에 없을 때(활성 상태가 아니거나, 창이 모두 최소화되었거나 다른 Space에 있음) 호출 | 다이얼로그가 표시되었음 | 다이얼로그는 표시되지 않고, `"Failed to <method>: the app is not in the foreground."` 이벤트가 1회 발생합니다. 전면인지는 호출할 때가 아니라 다이얼로그를 표시할 때 확인합니다. 따라서 앞의 다이얼로그가 표시된 동안 다른 앱으로 옮기면, 이어서 호출한 다이얼로그도 이렇게 됩니다. 백그라운드에서 호출한 경우는 확인했습니다. 창을 최소화한 경우와 다른 Space의 경우는 확인하지 않았습니다 |
+| `keyEquivalent`가 `null`인 버튼에서 Escape·Return을 누름 | 동작하지 않았음(`null`을 `""`로 바꿔 넘겼음) | macOS 기본값대로 동작합니다. 제목이 `Cancel`인 버튼은 Escape로 눌리고, 기본 버튼이 없으면 첫 번째 버튼이 Return으로 눌립니다. 기본 버튼(`isDefault: true`)이 Return을 갖는 것은 1.14.0과 같습니다. 키를 붙이고 싶지 않은 버튼에는 `keyEquivalent: ""`를 넘겨 주세요 |
+| 도움말 버튼을 눌렀을 때의 `suppressionState` | 눌렀을 때의 체크박스 상태 | 항상 `false` |
+| 같은 프레임에서 `ShowDialog` 다음에 패널(`ShowFileDialog` 등)을 호출 | 얼럿(alert)은 다음 `Update`에서 표시했으므로 패널이 먼저 표시되었음 | 호출한 순서대로 표시됩니다(얼럿이 먼저). 확인하지 않았습니다 |
+| `buttons`가 `null` | `NullReferenceException`이 호출한 쪽으로 전달되고, 이벤트는 발생하지 않았음 | 바로 `"No buttons provided for the dialog."`가 1회 |
+| `buttons`에 `null` 요소가 있음 | `NullReferenceException`이 호출한 쪽으로 전달되었음 | 그 요소를 건너뛰고 표시합니다. 제목이 `null`인 버튼과 마찬가지로 `buttonIndex`는 건너뛴 뒤의 순서로 셉니다 |
+| `options`가 `null` | 바로 `"No options provided for the dialog."`가 발생한 뒤, 기본 설정의 얼럿이 표시되고 누른 버튼으로 이벤트가 한 번 더 발생했음 | 바로 `"No options provided for the dialog."`가 1회 발생할 뿐이고, 얼럿은 표시되지 않습니다 |
+| 아이콘 검사에 실패함(`SystemSymbol`인데 `value`가 비어 있음 등) | 바로 검사 메시지가 발생한 뒤, `ShowDialog`가 반환된 다음 `"Invalid dialog configuration: <같은 메시지>"`가 한 번 더 발생했음 | 바로 검사 메시지가 1회 발생할 뿐입니다 |
+| 아이콘의 `colors`에 `null` 요소가 있음 | 색을 모두 버렸음(Palette에서는 나중에 실패했음) | `null` 요소만 버립니다. Palette 색의 수(1~3)는 버린 뒤의 수로 검사합니다 |
+| `alertStyle`, 아이콘의 `type`·`mode`·`weight`·`scale`이 enum에 없는 값(캐스트로 만든 값), 아이콘의 `size`가 음수이거나 유한하지 않음 | 확인하지 않았습니다 | 바로 실패 이벤트가 1회 발생합니다(메시지는 아래 표) |
+| 메시지(6개 메서드 모두)나 `ShowSaveFileDialog`의 `defaultFileName`이 `null`(패널의 `message`와 `defaultFileName`의 기본값은 `null`) | 앱이 종료되었음 | 종료되지 않습니다. 메시지나 이름 없이 표시됩니다 |
+| 다이얼로그가 표시된 동안 가비지 컬렉션이 실행됨 | 결과 이벤트가 사라지는 경우가 있었음 | 사라지지 않습니다 |
+| 앱의 다른 코드가 `NSApp.abortModal()`이나 `stopModal()`로 다이얼로그를 닫음 | 얼럿은 첫 번째 버튼을 누른 것과 같은 성공, 패널은 취소 | `"Failed to <method>: the dialog was closed by the system."`이 1회. 확인하지 않았습니다 |
+| Editor에서 호출 | 빌드 타깃이 macOS일 때 네이티브 함수를 찾지 못하는 예외가 발생했음(얼럿은 이벤트가 발생하지 않고, 패널은 `"Internal error: <예외 메시지>"`). 다른 타깃에서는 `MacDialogManager`가 없어 참조하는 코드가 컴파일되지 않았음 | 빌드 타깃과 관계없이 컴파일되며, 바로 `"Failed to <method>: the native library is not available."`가 1회 발생합니다 |
+
+`errorMessage`의 문구는 다음과 같습니다. `<method>`에는 `showDialog`, `showFileDialog`, `showMultiFileDialog`, `showFolderDialog`, `showMultiFolderDialog`, `showSaveFileDialog` 중 하나가 들어갑니다. "바로"는 `Show*` 메서드가 반환되기 전에, "나중"은 반환된 뒤에 이벤트가 발생한다는 뜻입니다.
+
+| 원인 | 시점 | `errorMessage` |
+| --- | --- | --- |
+| 제목이 비어 있음(변경 없음) | 바로 | `"Title cannot be null or empty."` |
+| `buttons`가 `null`이거나 비어 있음, 또는 제목이 있는 버튼이 없음 | 바로 | `"No buttons provided for the dialog."` |
+| 기본 버튼이 2개 이상(변경 없음) | 바로 | `"Multiple default buttons provided for the dialog."` |
+| `options`가 `null`(변경 없음) | 바로 | `"No options provided for the dialog."` |
+| 아이콘 설정이 부족함(변경 없음) | 바로 | `"IconConfiguration of type <type> requires a non-empty value."`, `"IconConfiguration of type SystemSymbol requires a rendering mode."`, `"IconConfiguration of type SystemSymbol with Palette mode requires at least one color."`, `"IconConfiguration of type SystemSymbol with Palette mode requires at most three colors."` |
+| `alertStyle`이 enum에 없는 값 | 바로 | `"Unknown alert style."` |
+| 아이콘의 enum 필드가 enum에 없는 값 | 바로 | `"IconConfiguration has an undefined <field> value."`(`<field>`는 `type`, `mode`, `weight`, `scale` 중 하나) |
+| 아이콘의 `size`가 음수이거나 유한하지 않음 | 바로 | `"IconConfiguration size must be a positive number."` |
+| `allowedContentTypes`에 `null` 요소가 있음(변경 없음) | 바로 | `"Internal error: <예외 메시지>"`(메시지에 `allowedContentTypes[<번호>] is null.`이 들어갑니다) |
+| 네이티브 라이브러리를 사용할 수 없음(Editor 등) | 바로 | `"Failed to <method>: the native library is not available."` |
+| 라이브러리가 요청을 거부함(이 패키지의 결함) | 바로 | `"Failed to <method>: the request was rejected (<name>)."`(`<name>`은 오류 이름. `INVALID_PARAMETER` 등) |
+| 요청을 만드는 도중의 C# 예외 | 바로 | `"Internal error: <예외 메시지>"` |
+| 앱이 전면에 없음 | 나중 | `"Failed to <method>: the app is not in the foreground."` |
+| 다이얼로그를 표시할 수 없음 | 나중 | `"Failed to <method>: the dialog could not be shown."` |
+| 다른 코드가 다이얼로그를 닫음 | 나중 | `"Failed to <method>: the dialog was closed by the system."` |
+| 라이브러리가 요청 내용을 잘못되었다고 판단함 | 나중 | `"Failed to <method>: the request was invalid."` |
+| 호출이 받아들여진 뒤의 그 밖의 실패 | 나중 | `"Failed to <method>: <name>."` |
+
+바뀌지 않은 것: 메서드, 이벤트와 그 인수, 기본값. 얼럿은 누른 버튼의 제목과 번호를 돌려주는 것(제목이 `null`인 버튼은 표시하지 않으며, 번호는 그것을 뺀 순서로 셉니다). 도움말 버튼을 눌러도 얼럿은 닫히지 않고, 누를 때마다 `AlertDialogResult`가 `helpButtonPressed`를 `true`, `buttonTitle`을 `null`, `buttonIndex`를 `-1`로 하여 발생하는 것. `showsSuppressionButton`이 `false`이면 `suppressionButtonTitle`은 무시되는 것. 패널을 선택하지 않고 닫으면 `isCancelled`가 `true`, 경로와 `directoryURL`이 `null`, 수가 `-1`이 되는 것. `allowedContentTypes`는 파일 이름의 확장자(`"txt"` 등)라는 것(1.x API 설명에 있던 "UTI"는 잘못이었습니다). 빈 `directoryPath`는 `null`과 마찬가지로 기본 위치에서 열리는 것. 다이얼로그가 표시된 동안 호출하면 앞의 다이얼로그가 닫힌 뒤에 표시되는 것. 응답한 다이얼로그는 응답한 뒤의 `Update`에서 이벤트를 1회 발생시키는 것. 나중에 도착하는 결과의 핸들러가 예외를 던지면 `"<이벤트 이름> callback error: <예외 메시지>"`(예: `AlertDialogResult callback error: ...`)로 오류 로그에 출력되는 것.
+
 ### MacDialogManager
 
 #### ShowDialog - 기본 다이얼로그
@@ -1317,7 +1388,7 @@ private void OnSaveFileDialogResult(
 ```csharp
 // 가드: macOS (Player)만. Editor에서는 네이티브 호출을 피합니다.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1340,18 +1411,18 @@ string title = "Hello from Unity";
 // 메시지 (선택)
 string message = "This is a native macOS dialog!";
 // 버튼 (최소 1개 필요)
-DialogButton[] buttons = {
+MacDialogButton[] buttons = {
   // title: 버튼 제목 (필수)
   // isDefault: 기본 버튼 지정 (하나만 가능)
-  // keyEquivalent: 단축키 (옵션, 기본 버튼은 Enter 사용)
-  new DialogButton(title: "OK", isDefault: true),
-  new DialogButton(title: "Cancel", keyEquivalent: ""),
-  new DialogButton(title: "Delete", keyEquivalent: "d")
+  // keyEquivalent: 단축키 (옵션. null이면 macOS 기본값을 따름: 제목이 Cancel인 버튼은 Escape, 기본 버튼이 없으면 첫 번째 버튼이 Return. ""이면 단축키 없음. 기본 버튼은 Enter 사용)
+  new MacDialogButton(title: "OK", isDefault: true),
+  new MacDialogButton(title: "Cancel", keyEquivalent: "\u001b"),
+  new MacDialogButton(title: "Delete", keyEquivalent: "d")
 };
 // 옵션 (필수)
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   // alertStyle: 다이얼로그 스타일 (필수)
-  alertStyle: DialogOptions.AlertStyle.Informational,
+  alertStyle: MacDialogOptions.AlertStyle.Informational,
   // showsHelp: 도움말 버튼 표시
   showsHelp: true,
   // showsSuppressionButton: 서프레션 체크박스 표시
@@ -1359,70 +1430,70 @@ DialogOptions options = new DialogOptions(
   // suppressionButtonTitle: 서프레션 체크박스 타이틀 (옵션)
   suppressionButtonTitle: "Don't show this again",
   // icon: 아이콘 설정
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // 아이콘 타입별 예시는 아래 참고.
     ...
   )
 );
 
 // 예시: 시스템 심볼 아이콘
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: 시스템 심볼 아이콘 (필수)
-    type: IconConfiguration.IconType.SystemSymbol,
+    type: MacIconConfiguration.IconType.SystemSymbol,
     // value: 심볼 이름 (필수)
     value: "info.square.fill",
     // mode: 렌더링 모드 (필수)
-    mode: IconConfiguration.RenderingMode.Palette,
+    mode: MacIconConfiguration.RenderingMode.Palette,
     // colors: Palette는 1~3색, Hierarchical은 1색
     colors: new List<string> { "white", "systemblue", "systemblue" },
     // size: 포인트 크기 (다이얼로그에서는 무시됨)
     size: 64f,
     // weight: 심볼 두께
-    weight: IconConfiguration.Weight.Regular,
+    weight: MacIconConfiguration.Weight.Regular,
     // scale: 심볼 스케일 (다이얼로그에서는 무시됨)
-    scale: IconConfiguration.Scale.Medium
+    scale: MacIconConfiguration.Scale.Medium
   )
 );
 
 // 예시: 파일 경로 아이콘
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: 파일 경로 아이콘 (필수)
-    type: IconConfiguration.IconType.FilePath,
+    type: MacIconConfiguration.IconType.FilePath,
     // value: 파일 경로 (필수)
     value: "/Users/user/Downloads/test.png"
   )
 );
 
 // 예시: 이름 지정 이미지 아이콘
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: 이름 지정 이미지 아이콘 (필수)
-    type: IconConfiguration.IconType.NamedImage,
+    type: MacIconConfiguration.IconType.NamedImage,
     // value: 이미지 이름 (필수)
     value: "test-image"
   )
 );
 
 // 예시: 앱 아이콘
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: 앱 아이콘 (필수)
-    type: IconConfiguration.IconType.AppIcon
+    type: MacIconConfiguration.IconType.AppIcon
   )
 );
 
 // 예시: 시스템 이미지 아이콘
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: 시스템 이미지 아이콘 (필수)
-    type: IconConfiguration.IconType.SystemImage,
+    type: MacIconConfiguration.IconType.SystemImage,
     // value: 시스템 이미지 이름 (필수)
     value: "cautionName"
   )
@@ -1446,6 +1517,7 @@ MacDialogManager.Instance.ShowDialog(
 // buttonTitle: 누른 버튼 제목. 오류 시 null.
 // buttonIndex: 누른 버튼 index.
 // suppressionState: 서프레션 체크박스 상태.
+// helpButtonPressed: 도움말 버튼을 누르면 true. 이때 다이얼로그는 닫히지 않으며 buttonTitle은 null, buttonIndex는 -1.
 // isSuccess: 성공 시 true.
 // errorMessage: 오류 메시지 (성공 시 null).
 
@@ -1453,6 +1525,7 @@ private void OnAlertDialogResult(
   string? buttonTitle,
   int buttonIndex,
   bool suppressionState,
+  bool helpButtonPressed,
   bool isSuccess,
   string? errorMessage
 )
@@ -1465,7 +1538,7 @@ private void OnAlertDialogResult(
 ```csharp
 // 가드: macOS (Player)만. Editor에서는 네이티브 호출을 피합니다.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1506,9 +1579,9 @@ MacDialogManager.Instance.ShowFileDialog(
 - 결과는 이벤트로 받습니다.
 
 ```csharp
-// filePaths: 선택된 파일 경로. 오류 시 null.
-// fileCount: 반환된 파일 수 (취소 시 0).
-// directoryURL: 선택에 사용된 디렉터리 URL. 오류 시 null.
+// filePaths: 선택된 파일 경로. 취소/오류 시 null.
+// fileCount: 반환된 파일 수 (취소/오류 시 -1).
+// directoryURL: 선택에 사용된 디렉터리 URL. 취소/오류 시 null.
 // isCancelled: 사용자가 취소했는지 여부.
 // isSuccess: 성공 시 true.
 // errorMessage: 오류 메시지 (성공 시 null).
@@ -1530,7 +1603,7 @@ private void OnFileDialogResult(
 ```csharp
 // 가드: macOS (Player)만. Editor에서는 네이티브 호출을 피합니다.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1571,9 +1644,9 @@ MacDialogManager.Instance.ShowMultiFileDialog(
 - 결과는 이벤트로 받습니다.
 
 ```csharp
-// filePaths: 선택된 파일 경로. 오류 시 null.
-// fileCount: 반환된 파일 수 (취소 시 0).
-// directoryURL: 선택에 사용된 디렉터리 URL. 오류 시 null.
+// filePaths: 선택된 파일 경로. 취소/오류 시 null.
+// fileCount: 반환된 파일 수 (취소/오류 시 -1).
+// directoryURL: 선택에 사용된 디렉터리 URL. 취소/오류 시 null.
 // isCancelled: 사용자가 취소했는지 여부.
 // isSuccess: 성공 시 true.
 // errorMessage: 오류 메시지 (성공 시 null).
@@ -1595,7 +1668,7 @@ private void OnMultiFileDialogResult(
 ```csharp
 // 가드: macOS (Player)만. Editor에서는 네이티브 호출을 피합니다.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1633,9 +1706,9 @@ MacDialogManager.Instance.ShowFolderDialog(
 - 결과는 이벤트로 받습니다.
 
 ```csharp
-// folderPaths: 선택된 폴더 경로. 오류 시 null.
-// folderCount: 반환된 폴더 수 (취소 시 0).
-// directoryURL: 선택에 사용된 디렉터리 URL. 오류 시 null.
+// folderPaths: 선택된 폴더 경로. 취소/오류 시 null.
+// folderCount: 반환된 폴더 수 (취소/오류 시 -1).
+// directoryURL: 선택에 사용된 디렉터리 URL. 취소/오류 시 null.
 // isCancelled: 사용자가 취소했는지 여부.
 // isSuccess: 성공 시 true.
 // errorMessage: 오류 메시지 (성공 시 null).
@@ -1657,7 +1730,7 @@ private void OnFolderDialogResult(
 ```csharp
 // 가드: macOS (Player)만. Editor에서는 네이티브 호출을 피합니다.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1695,9 +1768,9 @@ MacDialogManager.Instance.ShowMultiFolderDialog(
 - 결과는 이벤트로 받습니다.
 
 ```csharp
-// folderPaths: 선택된 폴더 경로. 오류 시 null.
-// folderCount: 반환된 폴더 수 (취소 시 0).
-// directoryURL: 선택에 사용된 디렉터리 URL. 오류 시 null.
+// folderPaths: 선택된 폴더 경로. 취소/오류 시 null.
+// folderCount: 반환된 폴더 수 (취소/오류 시 -1).
+// directoryURL: 선택에 사용된 디렉터리 URL. 취소/오류 시 null.
 // isCancelled: 사용자가 취소했는지 여부.
 // isSuccess: 성공 시 true.
 // errorMessage: 오류 메시지 (성공 시 null).
@@ -1719,7 +1792,7 @@ private void OnMultiFolderDialogResult(
 ```csharp
 // 가드: macOS (Player)만. Editor에서는 네이티브 호출을 피합니다.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1742,7 +1815,7 @@ string title = "Save File";
 // 메시지 (선택)
 string message = "Choose a destination";
 // 기본 파일명 (기본값: OS 규정)
-string defaultFileName = "default";
+string defaultFileName = "default.txt";
 // 허용 확장자 (기본값: OS 규정)
 string[] allowedContentTypes = { "txt" };
 // 초기 디렉터리 (기본값: OS 규정)
@@ -1764,8 +1837,8 @@ MacDialogManager.Instance.ShowSaveFileDialog(
 
 ```csharp
 // filePath: 저장된 파일 경로. 취소/실패 시 null.
-// fileCount: 반환된 경로 수 (성공 시 1, 취소 시 0).
-// directoryURL: 저장에 사용된 디렉터리 URL. 오류 시 null.
+// fileCount: 반환된 경로 수 (성공 시 1, 취소/오류 시 -1).
+// directoryURL: 저장에 사용된 디렉터리 URL. 취소/오류 시 null.
 // isCancelled: 사용자가 취소했는지 여부.
 // isSuccess: 성공 시 true.
 // errorMessage: 오류 메시지 (성공 시 null).

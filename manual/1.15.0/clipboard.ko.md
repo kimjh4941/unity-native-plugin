@@ -62,6 +62,7 @@
   - [이벤트 수신](#이벤트-수신-1)
   - [에러 처리](#에러-처리-1)
 - [macOS](#macos)
+  - [1.15.0 변경 사항](#1150-변경-사항)
   - [설정](#설정-2)
   - [페이스트보드 스코프](#페이스트보드-스코프-1)
   - [일반 텍스트 복사](#일반-텍스트-복사-2)
@@ -1540,15 +1541,72 @@ Unity 측에서 네이티브 호출 전에 또는 대신 반환되는 코드:
 
 ## macOS
 
+### 1.15.0 변경 사항
+
+1.15.0부터 macOS 클립보드는 1.x의 Unity용 브리지가 아니라 native-toolkit의 C ABI 2.0.0(`mac-native-toolkit-capi-2.0.0.xcframework`)으로 동작합니다. 타입 이름, `MacClipboardManager`의 메서드와 이벤트, 인자와 기본값, 내용·스코프·옵션·결과 타입, `MacClipboardErrorCodes`의 번호는 바뀌지 않았습니다. 타입의 네임스페이스는 바뀌었습니다. 고쳐야 할 부분과 1.14.0과 동작이 다른 부분은 다음과 같습니다.
+
+#### 코드 수정 방법
+
+- macOS 코드의 `using JonghyunKim.NativeToolkit.Runtime.Clipboard;`를 `using JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard;`로 바꿔 주세요. 전체 이름(정규화된 이름)으로 쓴 곳도 같은 방식으로 고쳐 주세요. 타입 이름(`MacClipboardManager`, `MacClipboardContent` 등)은 바뀌지 않습니다.
+- 이전 네임스페이스 `JonghyunKim.NativeToolkit.Runtime.Clipboard`는 남아 있으므로, 이전 `using` 줄은 어느 OS에서든 그대로 컴파일됩니다. 다만 그 안에 macOS 클립보드 타입은 더 이상 없습니다. 이전 줄만으로 `Mac*` 타입을 사용하는 곳은 컴파일에 실패하므로 새 줄을 추가해 주세요(이전 줄은 지워도 됩니다). 1.13.0과 1.14.0의 안내에 따라 Android·iOS·Windows 줄과 함께 macOS를 위해 남겨 둔 줄도 마찬가지입니다.
+- **`MacClipboardJsonBuilder`를 삭제했습니다.** 1.14.0의 Manager는 이 빌더로 브리지에 보낼 JSON을 만들었습니다. 1.15.0의 Manager는 내용·스코프·옵션을 그대로 C ABI에 전달합니다. 이 빌더(`BuildContentJson`, `BuildScopeJson` 등)를 호출하던 코드는 같은 `MacClipboardContent`, `MacPasteboardScope`, `MacClipboardCopyOptions`, `MacPasteboardOwnership`, `MacPasteboardCreationRequest`, 타입 목록, `MacClipboardDetectionPattern`을 대응하는 `MacClipboardManager` 메서드에 전달하도록 고쳐 주세요. JSON 문자열을 반환하는 대체 API는 없습니다.
+- Unity는 자동으로 고쳐 주지 않습니다. API Updater는 이 패키지의 타입에 대한 참조를 다시 쓰지 않으므로, 1.14.0의 네임스페이스를 그대로 쓰는 스크립트는 컴파일에 실패합니다. 이 페이지의 예처럼 `#if UNITY_STANDALONE_OSX || UNITY_EDITOR` 안에 작성한 코드는 Editor에서도 컴파일되므로, 오류는 Unity가 스크립트를 컴파일하는 시점에 바로 나타납니다. `#if UNITY_STANDALONE_OSX && !UNITY_EDITOR` 안에 작성한 코드는 macOS Player를 빌드할 때만 컴파일되므로, 오류도 그때만 나타납니다.
+
+#### macOS 전체 기능에 공통인 호환성이 깨지는 변경
+
+- **1.x 네이티브 라이브러리를 더 이상 포함하지 않습니다.** `UnityMacPlugin.framework`(1.x의 Unity용 브리지)를 제거했습니다. 패키지에 포함된 것은 `mac-native-toolkit-2.0.0.xcframework`와 `mac-native-toolkit-capi-2.0.0.xcframework`(native-toolkit의 C ABI 2.0.0)입니다. 1.x 브리지를 직접 호출하던 코드는 동작하지 않습니다. 1.14.0으로 내보낸 Xcode 프로젝트에는 덧붙여 내보낼(Append) 수 없습니다. 1.x 라이브러리를 계속 참조하는 프로젝트에서는 빌드가 중단되므로, 새 폴더로 내보내 주세요(Replace).
+- **"Configure Xcode Project"가 없어졌습니다.** 메뉴 Tools > Native Toolkit > macOS > Configure Xcode Project와 그 창, 공개 `MacFrameworkPatcher`를 삭제했습니다. 내보낼 때마다 빌드 후 처리가 두 라이브러리의 링크와 임베드, 알림 준비(`Main.cpp`)를 합니다.
+- **"Create Xcode Project"가 필요합니다.** macOS 빌드는 Build Profile(또는 Build Settings)의 Create Xcode Project를 켜고, 내보낸 Xcode 프로젝트에서 앱을 빌드해 주세요. 꺼져 있으면 macOS 기능을 쓰지 않는 앱이라도 빌드는 처음에 메시지를 표시하고 중단됩니다.
+- **macOS 15.0 이상이 필요합니다.** Player Settings > Other Settings > Minimum macOS Version(또는 사용 중인 빌드 프로필의 같은 설정)이 15.0보다 낮으면 빌드는 메시지를 표시하고 중단됩니다. [macOS 요구 사항](index.ko.md#macos-요구-사항)을 참고해 주세요.
+
+#### 1.14.0과 다른 동작
+
+| 상황 | 1.14.0 | 1.15.0 |
+| --- | --- | --- |
+| 시스템이 내용을 감지하지 못했을 때(예: 일반 텍스트의 `DetectMetadata`) | `DetectionFailed`(1515)로 실패함 | `DetectionDenied`(1514)로 실패합니다. 사용자가 거부하지 않았어도 1514입니다. `DetectPatterns`와 `DetectValues`가 같은 이유로 실패했을 때도 1514가 되지만, 확인한 것은 일반 텍스트의 `DetectMetadata`뿐입니다 |
+| `DetectPatterns`·`DetectValues`에 `MacClipboardDetectionPattern`에 없는 값(`(MacClipboardDetectionPattern)99` 등)을 전달했을 때 | `BridgeUnavailable`(9002)로 실패함 | `InvalidRequest`(9005)로 실패합니다. 1.14.0과 같이 네이티브 라이브러리를 호출하지 않으며, 같은 작업이 실행 중인 것으로 취급되지도 않습니다 |
+| 페이스트보드 이름에 U+0000이 있을 때(`MacPasteboardScope.Named("a\0b")` 같은 스코프를 전달한 작업과, `MacPasteboardCreationRequest.Named("a\0b")`의 `CreatePasteboard`) | U+0000 뒤까지 포함한 이름 그대로 받아들임 | `InvalidPasteboardName`(1505)으로 실패합니다. 네이티브 라이브러리를 호출하지 않으며, 같은 작업이 실행 중인 것으로 취급되지도 않습니다 |
+| `Snapshot`의 `matchingTypes`에 U+0000을 포함한 타입이 있을 때 | 확인하지 않았습니다 | 그 타입을 빼고 필터링합니다. 남은 타입이 없으면 필터 없이 조사하며, `ItemTypes`와 `ChangeCount`는 반환되지만 `MatchingItemIndexes`는 비어 있습니다 |
+| 실패의 `Message`(1501~1599) | 네이티브 라이브러리가 만든 문장으로, 항목 번호, 타입 식별자, 페이스트보드 이름 같은 값을 포함할 수 있었음 | 번호마다 정해진 영어 문장입니다(아래 표). 값은 포함하지 않습니다. `Code`는 1.14.0과 같으므로 분기에는 `Code`를 사용해 주세요 |
+| 같은 프레임에서 같은 스코프의 관찰을 `StartObserving`으로 다시 시작하고, 이어서 `CheckForegroundChange`를 호출했을 때 | 다시 시작이 먼저 기준 changeCount를 현재 값으로 되돌리므로 `Changed`는 `false`였음 | 다시 시작 안의 확인이 나중에 실행되므로, 이전 기준 이후에 변경이 있었다면 `Changed`가 `true`가 될 수 있습니다. 1.14.0과 1.15.0 모두 실제로 실행해 확인하지는 않았습니다 |
+
+1.15.0의 `Message`는 다음과 같습니다.
+
+| `Code` | `Message` |
+| --- | --- |
+| 1302 | `Bridge contract violation: A required argument was missing.`(1.14.0과 같음) |
+| 1501 | `No clipboard content was provided.` |
+| 1502 | `A clipboard item has no representations.` |
+| 1503 | `No detection patterns were specified.` |
+| 1504 | `Invalid uniform type identifier.` |
+| 1505 | `Invalid pasteboard name.` |
+| 1506 | `Clipboard content is too large.` |
+| 1507 | `Pasteboard is unavailable.` |
+| 1508 | `Standard pasteboard cannot be released.` |
+| 1509 | `The pasteboard rejected the write operation.` |
+| 1510 | `The pasteboard rejected the append operation.` |
+| 1511 | `Pasteboard ownership was lost. Append is only possible while this app owns the pasteboard.` |
+| 1512 | `The type filter must not be empty. Pass nil to disable filtering.` |
+| 1513 | `Pasteboard detection requires macOS 15.4 or later.` |
+| 1514 | `The user denied access to the pasteboard contents.`(사용자가 거부하지 않았을 때도 이 문장입니다) |
+| 1515 | `Pasteboard detection failed.` |
+| 1523 | `Invalid configuration.` |
+| 1599 | `An unknown clipboard error occurred.` |
+| 9005(패턴에 없는 값) | `patterns contain a value outside MacClipboardDetectionPattern.` |
+
+처음 `StartObserving`을 호출할 때와 다른 스코프로 다시 시작할 때는, 시작 결과가 도착하기 전에 일어난 변경이 `ClipboardChanged`에 나오지 않습니다. 1.14.0도 이를 보장하지 않았습니다.
+
+바뀌지 않은 것: 패키지의 테스트가 macOS 15와 26의 가상 머신에서 확인하는, 각 작업의 결과와 이벤트의 값·횟수·순서(changeCount 값과 위 표의 항목은 제외). 예를 들어 `Append`가 성공해도 changeCount가 바뀌지 않는 점, 해제한 페이스트보드의 `Read`가 항목 0개로 성공하는 점, 없는 타입이나 올바르지 않은 타입의 `ReadData`가 `Data == null`로 성공하는 점, 빈 `matchingTypes`의 1512, 범위를 벗어난 관찰 간격(0 포함)의 1523, 실패한 다시 시작 뒤에도 이전 관찰이 계속되는 점. 실행 중인 작업을 다시 호출했을 때의 `Busy`(9001. 항목 0개의 `Copy`처럼 내용 확인에서 실패하는 호출도 결과가 도착할 때까지는 실행 중으로 취급됩니다). Unity 메인 스레드에서만 호출할 수 있다는 점(9003). Editor에서의 `BridgeUnavailable`(9002). 32 MiB 상한(9007·9006). `ReadData`의 타입을 첫 U+0000 앞까지로 다루는 점. 9001~9007의 `Message`. 1.15.0에서 확인하지 않은 것: 다른 앱이 32 MiB를 넘게 올린 내용의 `Read`(9006이 되는 경로는 Editor 테스트로 확인했습니다)와 Universal Clipboard를 통한 전달(`localOnly`를 C ABI에 넘기는 방향은 Editor 테스트로 확인했습니다).
+
 ### 설정
 
 #### 네임스페이스 가져오기
 
-`MacClipboardManager`는 macOS 스탠드얼론 빌드 타깃이 선택되어 있으면 에디터를 포함해 항상 컴파일됩니다. 에디터에서 호출해도 크래시가 나지 않습니다. 모든 작업이 네이티브 브리지에 닿지 않고 즉시 `BridgeUnavailable`(9002) 실패를 돌려주므로, 에디터에서도 실행되는 씬에 같은 코드를 그대로 둘 수 있습니다.
+`MacClipboardManager`는 macOS 스탠드얼론 빌드 타깃이 선택되어 있으면 에디터를 포함해 항상 컴파일됩니다. 에디터에서 호출해도 크래시가 나지 않습니다. 모든 작업이 네이티브 라이브러리에 닿지 않고 즉시 `BridgeUnavailable`(9002) 실패를 돌려주므로, 에디터에서도 실행되는 씬에 같은 코드를 그대로 둘 수 있습니다.
 
 ```csharp
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Clipboard;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard;
 #endif
 ```
 
@@ -1600,7 +1658,7 @@ macOS에는 동기 API가 없습니다. 각 호출은 선택적인 콜백을 받
 | Named | `MacPasteboardScope.Named(name)` | 앱이 이름을 정하는 페이스트보드. `CreatePasteboard`로 한 번 생성합니다. |
 | Unique | `MacPasteboardScope.Unique(name)` | 이름을 시스템이 생성하는 페이스트보드. 이름은 `CreatePasteboard`의 결과로 받습니다. |
 
-`Named`와 `Unique`는 이름이 비어 있거나 공백뿐일 때 `ArgumentException`을 던집니다. 네이티브 계층은 그런 이름도 그대로 받아들여 의도하지 않은 페이스트보드를 조작하므로, 이 검사는 C# 쪽에만 있습니다. 스코프를 만들기 전에 입력을 검증하십시오.
+`Named`와 `Unique`는 이름이 비어 있거나 공백뿐일 때 `ArgumentException`을 던집니다. 네이티브 계층은 그런 이름도 그대로 받아들여 의도하지 않은 페이스트보드를 조작하므로, 이 검사는 C# 쪽에만 있습니다. 스코프를 만들기 전에 입력을 검증하십시오. 이름에 U+0000이 있는 스코프는 예외가 아니라 `InvalidPasteboardName`(1505) 실패가 됩니다.
 
 ```csharp
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR
@@ -1783,7 +1841,7 @@ MacClipboardManager.Instance.Copy(
 | `MacClipboardCopyOptions.Create(false)` | 같은 Apple 계정으로 로그인한 가까운 기기에 전달됩니다. |
 | `null` | 시스템 기본값을 따릅니다. |
 
-두 동작 모두 실제 기기에서 확인했습니다. `localOnly: false`에서는 다른 기기에 텍스트가 나타나고, `localOnly: true`에서는 그 기기의 내용이 그대로 유지됩니다.
+두 동작 모두 1.14.0의 실제 기기에서 확인했습니다. `localOnly: false`에서는 다른 기기에 텍스트가 나타나고, `localOnly: true`에서는 그 기기의 내용이 그대로 유지됩니다. 1.15.0에서는 다른 기기로 확인하지 않았습니다.
 
 ```csharp
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR
@@ -1904,7 +1962,7 @@ MacClipboardManager.Instance.ReadData(MacClipboardTypes.PlainText, _scope, resul
     <img src="images/mac/clipboard/Example_MacClipboardManager_ReadData.png" alt="Example_MacClipboardManager_ReadData" width="800" />
 </p>
 
-빈 문자열 `utType`은 다릅니다. 네이티브 계층이 `ContractViolation`(1302)으로 거부합니다.
+빈 문자열 `utType`은 다릅니다. `ContractViolation`(1302)으로 실패합니다.
 
 ---
 
@@ -2021,7 +2079,7 @@ MacClipboardManager.Instance.DetectValues(
     <img src="images/mac/clipboard/Example_MacClipboardManager_DetectValues.png" alt="Example_MacClipboardManager_DetectValues" width="800" />
 </p>
 
-값을 읽을 때 사용자 허가가 필요할 수 있습니다. 거부되면 `DetectionDenied`(1514)로 실패합니다. 확인한 기기에서는 접근 설정이 `AlwaysAllow`여서 대화상자가 나타나지 않았지만, 일어나지 않는다고 가정하지 말고 1514를 받아도 문제없도록 작성하십시오.
+값을 읽을 때 사용자 허가가 필요할 수 있습니다. 거부되면 `DetectionDenied`(1514)로 실패합니다. 1.15.0에서는 시스템이 내용을 감지하지 못했을 때도 1514가 됩니다([메타데이터 감지](#메타데이터-감지)). 확인한 기기에서는 접근 설정이 `AlwaysAllow`여서 대화상자가 나타나지 않았지만, 일어나지 않는다고 가정하지 말고 1514를 받아도 문제없도록 작성하십시오.
 
 ---
 
@@ -2029,7 +2087,7 @@ MacClipboardManager.Instance.DetectValues(
 
 `DetectMetadata`는 페이로드를 읽지 않고 내용의 종류를 보고합니다.
 
-**일반 텍스트에서는 `DetectionFailed`(1515)로 실패합니다.** 네이티브 계층은 "보고할 것이 없음"과 "보고를 만들지 못함"을 구분할 수 없어, 가장 흔한 일반 텍스트 페이스트보드에서는 항상 실패 경로를 지납니다. 1515는 드러낼 오류가 아니라 "메타데이터 없음"으로 다루십시오.
+**일반 텍스트에서는 `DetectionDenied`(1514)로 실패합니다**(1.14.0에서는 `DetectionFailed`(1515)였습니다). 네이티브 계층은 "보고할 것이 없음"과 "보고를 만들지 못함"을 구분할 수 없어, 가장 흔한 일반 텍스트 페이스트보드에서는 항상 실패 경로를 지납니다. 사용자가 거부하지 않았어도 1514입니다. 여기서의 1514는 드러낼 오류가 아니라 "메타데이터 없음"으로 다루십시오.
 
 ```csharp
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR
@@ -2037,7 +2095,7 @@ MacClipboardManager.Instance.DetectMetadata(_scope, result =>
 {
     if (!result.IsSuccess || result.Metadata == null)
     {
-        // 일반 텍스트에서는 1515, macOS 15.4 미만에서는 1513.
+        // 일반 텍스트에서는 1514, macOS 15.4 미만에서는 1513.
         return;
     }
 
@@ -2120,10 +2178,10 @@ MacClipboardManager.Instance.StopObserving(result =>
 #endif
 ```
 
-macOS 고유의 동작이 두 가지 있으며, 둘 다 실제 기기에서 확인했습니다.
+macOS 고유의 동작이 두 가지 있습니다(macOS 15·26 VM에서 확인했습니다).
 
 - **앱이 맨 앞에 있지 않은 동안에는 폴링이 멈추고, 돌아올 때 밀린 만큼 따라잡습니다.** 다른 앱에서 일어난 변경은 그 순간이 아니라 사용자가 돌아왔을 때 보고됩니다.
-- **따라잡기는 하나로 합쳐지지 않습니다.** 백그라운드에 있는 동안 세 번 변경되었다면 changeCount 오름차순으로 세 개의 이벤트가 도착합니다. 클립보드 기록 같은 기능에서도 항목을 놓치지 않습니다.
+- **따라잡기는 하나로 합쳐집니다.** 백그라운드에 있는 동안 몇 번 변경되든, 돌아왔을 때 도착하는 이벤트는 하나이고 changeCount는 마지막 변경의 값입니다. 중간의 내용은 읽을 수 없으므로, 클립보드 기록 같은 기능에서는 앞에 있지 않은 동안의 변경 중 마지막 하나만 얻을 수 있습니다.
 
 > **참고:** 재시작에 실패해도 이전 감시는 계속 동작합니다. `StartObserving`은 기존 감시를 건드리기 전에 간격을 검증하고 스코프를 해석하므로, 1523으로 실패한 호출은 아무것도 멈추지 않았습니다.
 
@@ -2248,13 +2306,13 @@ private void OnClipboardChanged(MacClipboardChangeEvent change)
 
 | 코드 | 상수 | 발생 조건 |
 | --- | --- | --- |
-| 1301 | `ParseFailed` | 네이티브 계층이 요청을 해석하지 못했습니다. |
+| 1301 | `ParseFailed` | 1.15.0에서는 반환되지 않습니다(1.x 브리지가 JSON 요청을 해석하지 못했을 때의 번호). |
 | 1302 | `ContractViolation` | 빈 `utType`처럼 필수 네이티브 인자가 비었습니다. |
 | 1501 | `EmptyContent` | 내용에 항목이 없었습니다. |
 | 1502 | `EmptyRepresentations` | 항목에 표현이 없었습니다. |
 | 1503 | `EmptyDetectionPatterns` | 빈 패턴 컬렉션을 넘겼습니다. |
 | 1504 | `InvalidTypeIdentifier` | uniform type identifier가 거부되었습니다. |
-| 1505 | `InvalidPasteboardName` | 페이스트보드 이름이 거부되었습니다. |
+| 1505 | `InvalidPasteboardName` | 페이스트보드 이름이 거부되었습니다. 이름에 U+0000이 있을 때를 포함합니다. |
 | 1506 | `ContentTooLarge` | 네이티브 계층이 페이로드 크기를 거부했습니다. |
 | 1507 | `PasteboardUnavailable` | 페이스트보드를 읽지 못했습니다. |
 | 1508 | `CannotReleaseStandardPasteboard` | `general`, `font`, `ruler`, `find`, `drag`를 `RemovePasteboard`에 넘겼습니다. |
@@ -2263,15 +2321,15 @@ private void OnClipboardChanged(MacClipboardChangeEvent change)
 | 1511 | `OwnershipLost` | 추가 전에 다른 앱이 페이스트보드를 가져갔습니다. |
 | 1512 | `EmptyTypeFilter` | `Snapshot`에 빈 배열을 넘겼습니다. |
 | 1513 | `DetectionUnavailable` | macOS가 15.4 미만입니다. |
-| 1514 | `DetectionDenied` | 사용자가 읽기를 거부했습니다. |
-| 1515 | `DetectionFailed` | 감지가 아무것도 만들지 못했습니다. 일반 텍스트의 메타데이터를 포함합니다. |
+| 1514 | `DetectionDenied` | 사용자가 읽기를 거부했습니다. 시스템이 내용을 감지하지 못했을 때(일반 텍스트의 메타데이터 등)를 포함합니다. |
+| 1515 | `DetectionFailed` | 감지가 그 밖의 이유로 실패했습니다. 일반 텍스트의 메타데이터는 1.15.0에서 1514입니다. |
 | 1523 | `InvalidConfiguration` | 감시 간격이 `0 < interval <= 60` 범위를 벗어났습니다. |
 | 1599 | `Unknown` | 분류되지 않은 네이티브 실패. |
 | 9001 | `Busy` | 같은 작업이 이미 실행 중입니다. |
 | 9002 | `BridgeUnavailable` | 에디터 또는 대상 외 플랫폼에서 호출했습니다. |
 | 9003 | `MainThreadRequired` | Unity 메인 스레드가 아닌 곳에서 호출했습니다. |
 | 9004 | `ManagerDestroyed` | 매니저가 파기되었습니다. |
-| 9005 | `InvalidRequest` | 필수 인자가 null이었습니다. |
+| 9005 | `InvalidRequest` | 필수 인자가 null이었습니다. 또는 `MacClipboardDetectionPattern`에 없는 값을 패턴으로 전달했습니다. |
 | 9006 | `ResponseParseFailed` | 응답을 해석하지 못했습니다. 32 MiB를 넘는 표현을 포함합니다. |
 | 9007 | `RequestTooLarge` | 페이로드가 32 MiB를 넘었습니다. |
 
@@ -2300,7 +2358,7 @@ MacClipboardManager.Instance.Read(_scope, result =>
 #endif
 ```
 
-> **참고:** `Error.Message`는 네이티브 계층이 만든 문자열이며 페이스트보드 이름을 담을 수 있습니다. 사용자에게 보일 수 있는 곳에서는 원문 메시지 대신 `Code`와 직접 작성한 문구를 출력하십시오.
+> **참고:** `Error.Message`는 번호마다 정해진 영어 문장이며 페이스트보드 이름 같은 값을 담지 않습니다(1.14.0에서는 네이티브 계층이 만든 문자열이라 값을 담을 수 있었습니다). 분기에는 `Code`를 사용하고, 사용자에게 보일 수 있는 곳에서는 `Code`에 맞춰 직접 작성한 문구를 출력하십시오.
 
 ---
 

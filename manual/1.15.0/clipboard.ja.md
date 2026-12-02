@@ -62,6 +62,7 @@
   - [イベントの受信](#イベントの受信-1)
   - [エラーハンドリング](#エラーハンドリング-1)
 - [macOS](#macos)
+  - [1.15.0 での変更](#1150-での変更)
   - [セットアップ](#セットアップ-2)
   - [ペーストボードのスコープ](#ペーストボードのスコープ-1)
   - [プレーンテキストのコピー](#プレーンテキストのコピー-2)
@@ -1540,15 +1541,72 @@ Unity 側で、ネイティブ呼び出しの前または代わりに返るコ�
 
 ## macOS
 
+### 1.15.0 での変更
+
+1.15.0 から、macOS のクリップボードは 1.x の Unity 向けのブリッジではなく、native-toolkit の C ABI 2.0.0（`mac-native-toolkit-capi-2.0.0.xcframework`）で動きます。型の名前、`MacClipboardManager` のメソッドとイベント、引数と既定値、内容・スコープ・オプション・結果の型、`MacClipboardErrorCodes` の番号は変わりません。型の名前空間は変わりました。直すところと、1.14.0 と動きが違うところは次のとおりです。
+
+#### コードの直し方
+
+- macOS のコードの `using JonghyunKim.NativeToolkit.Runtime.Clipboard;` を `using JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard;` に書き換えてください。完全修飾名で書いたところも同じように直してください。型の名前（`MacClipboardManager`、`MacClipboardContent` など）は変わりません。
+- 古い名前空間 `JonghyunKim.NativeToolkit.Runtime.Clipboard` は残っているので、古い `using` の行はどの OS でもそのままコンパイルされます。ただし、その中に macOS のクリップボードの型はもうありません。古い行だけで `Mac*` の型を使っているところはコンパイルに失敗するので、新しい行を足してください（古い行は消してかまいません）。1.13.0 と 1.14.0 の案内に従って、Android・iOS・Windows の行と一緒に macOS のために残した行も同じです。
+- **`MacClipboardJsonBuilder` を削除しました。** 1.14.0 の Manager は、このビルダーでブリッジに送る JSON を組み立てていました。1.15.0 の Manager は、内容・スコープ・オプションをそのまま C ABI に渡します。このビルダー（`BuildContentJson`、`BuildScopeJson` など）を呼んでいたコードは、同じ `MacClipboardContent`、`MacPasteboardScope`、`MacClipboardCopyOptions`、`MacPasteboardOwnership`、`MacPasteboardCreationRequest`、型の一覧、`MacClipboardDetectionPattern` を、対応する `MacClipboardManager` のメソッドに渡す形に直してください。JSON の文字列を返す代わりの API はありません。
+- Unity は自動では直しません。API Updater はこのパッケージの型への参照を書き換えないので、1.14.0 の名前空間のままのスクリプトはコンパイルに失敗します。このページの例のように `#if UNITY_STANDALONE_OSX || UNITY_EDITOR` の中に書いたコードは Editor でもコンパイルされるので、エラーは Unity がスクリプトをコンパイルした時点で出ます。`#if UNITY_STANDALONE_OSX && !UNITY_EDITOR` の中に書いたコードは macOS の Player をビルドするときにだけコンパイルされるので、エラーもそのときにだけ出ます。
+
+#### macOS の全機能に共通の破壊的変更
+
+- **1.x のネイティブライブラリを同梱しなくなりました。** `UnityMacPlugin.framework`（1.x の Unity 向けブリッジ）を外しました。パッケージに入っているのは `mac-native-toolkit-2.0.0.xcframework` と `mac-native-toolkit-capi-2.0.0.xcframework`（native-toolkit の C ABI 2.0.0）です。1.x のブリッジを直接呼んでいたコードは動きません。1.14.0 で書き出した Xcode プロジェクトには追加の書き出し（Append）ができません。1.x のライブラリを参照したままのプロジェクトではビルドが止まるので、新しいフォルダーに書き出してください（Replace）。
+- **「Configure Xcode Project」は無くなりました。** メニューの Tools > Native Toolkit > macOS > Configure Xcode Project と、そのウィンドウ、公開の `MacFrameworkPatcher` を削除しました。書き出しのたびに、ビルドの後の処理が 2 つのライブラリのリンクと埋め込み、通知の準備（`Main.cpp`）を行います。
+- **「Create Xcode Project」が必要です。** macOS のビルドは、Build Profile（または Build Settings）の Create Xcode Project を有効にして、書き出した Xcode プロジェクトからアプリを組んでください。無効のままだと、macOS の機能を使わないアプリでも、ビルドは最初にメッセージを出して止まります。
+- **macOS 15.0 以降が必要です。** Player Settings > Other Settings > Minimum macOS Version（または使っているビルドプロファイルの同じ設定）が 15.0 より低いと、ビルドはメッセージを出して止まります。[macOS の要件](index.ja.md#macos-の要件)を見てください。
+
+#### 1.14.0 との動作の違い
+
+| 場面 | 1.14.0 | 1.15.0 |
+| --- | --- | --- |
+| システムが内容を検出できなかったとき（たとえばプレーンテキストの `DetectMetadata`） | `DetectionFailed`（1515）で失敗した | `DetectionDenied`（1514）で失敗します。ユーザーが拒否していなくても 1514 です。`DetectPatterns` と `DetectValues` が同じ理由で失敗したときも 1514 になりますが、確かめたのはプレーンテキストの `DetectMetadata` だけです |
+| `DetectPatterns`・`DetectValues` に `MacClipboardDetectionPattern` に無い値（`(MacClipboardDetectionPattern)99` など）を渡したとき | `BridgeUnavailable`（9002）で失敗した | `InvalidRequest`（9005）で失敗します。1.14.0 と同じく、ネイティブライブラリは呼ばず、同じ操作の実行中の扱いにもなりません |
+| ペーストボードの名前に U+0000 があるとき（`MacPasteboardScope.Named("a\0b")` などのスコープを渡した操作と、`MacPasteboardCreationRequest.Named("a\0b")` の `CreatePasteboard`） | U+0000 の後ろも含む名前のまま受け付けた | `InvalidPasteboardName`（1505）で失敗します。ネイティブライブラリは呼ばず、同じ操作の実行中の扱いにもなりません |
+| `Snapshot` の `matchingTypes` に U+0000 を含む型があるとき | 確かめていません | その型を除いて絞ります。残る型が無ければ絞らずに調べ、`ItemTypes` と `ChangeCount` は返りますが、`MatchingItemIndexes` は空になります |
+| 失敗の `Message`（1501〜1599） | ネイティブライブラリが組み立てた文で、項目の番号、型識別子、ペーストボードの名前などの値を含むことがあった | 番号ごとに決まった英語の文です（下の表）。値は含みません。`Code` は 1.14.0 と同じなので、分岐には `Code` を使ってください |
+| 同じフレームで、同じスコープの監視を `StartObserving` で開始し直し、続けて `CheckForegroundChange` を呼んだとき | 開始し直しが先に基準の changeCount を今の値に戻すので、`Changed` は `false` だった | 開始し直しの中の確かめが後に走るので、前の基準の後に変更があれば `Changed` が `true` になることがあります。1.14.0 と 1.15.0 のどちらも、動かして確かめてはいません |
+
+1.15.0 の `Message` は次のとおりです。
+
+| `Code` | `Message` |
+| --- | --- |
+| 1302 | `Bridge contract violation: A required argument was missing.`（1.14.0 と同じ） |
+| 1501 | `No clipboard content was provided.` |
+| 1502 | `A clipboard item has no representations.` |
+| 1503 | `No detection patterns were specified.` |
+| 1504 | `Invalid uniform type identifier.` |
+| 1505 | `Invalid pasteboard name.` |
+| 1506 | `Clipboard content is too large.` |
+| 1507 | `Pasteboard is unavailable.` |
+| 1508 | `Standard pasteboard cannot be released.` |
+| 1509 | `The pasteboard rejected the write operation.` |
+| 1510 | `The pasteboard rejected the append operation.` |
+| 1511 | `Pasteboard ownership was lost. Append is only possible while this app owns the pasteboard.` |
+| 1512 | `The type filter must not be empty. Pass nil to disable filtering.` |
+| 1513 | `Pasteboard detection requires macOS 15.4 or later.` |
+| 1514 | `The user denied access to the pasteboard contents.`（ユーザーが拒否していないときも、この文です） |
+| 1515 | `Pasteboard detection failed.` |
+| 1523 | `Invalid configuration.` |
+| 1599 | `An unknown clipboard error occurred.` |
+| 9005（パターンに無い値） | `patterns contain a value outside MacClipboardDetectionPattern.` |
+
+初めての `StartObserving` と、別のスコープへの開始し直しでは、開始の結果が届く前に起きた変更は `ClipboardChanged` に出ません。1.14.0 もこれを約束していませんでした。
+
+変わらないもの: パッケージのテストが macOS 15 と 26 の仮想マシンで確かめている、各操作の結果とイベントの値・回数・順（changeCount の値と、上の表のものを除く）。たとえば、`Append` の成功で changeCount が変わらないこと、解放したペーストボードの `Read` がアイテム 0 件の成功になること、無い型や正しくない型の `ReadData` が `Data == null` の成功になること、空の `matchingTypes` の 1512、範囲外の監視の間隔（0 を含む）の 1523、失敗した開始し直しの後も前の監視が続くこと。実行中の操作をもう一度呼んだときの `Busy`（9001。項目 0 の `Copy` のように内容の確かめで失敗する呼び出しも、結果が届くまでは実行中の扱いです）。Unity のメインスレッドからしか呼べないこと（9003）。Editor での `BridgeUnavailable`（9002）。32 MiB の上限（9007・9006）。`ReadData` の型を最初の U+0000 の手前までで扱うこと。9001〜9007 の `Message`。1.15.0 で確かめていないもの: ほかのアプリが 32 MiB を超えて置いた内容の `Read`（9006 になる道は Editor のテストで確かめました）と、Universal Clipboard への受け渡し（`localOnly` を C ABI に渡す向きは Editor のテストで確かめました）。
+
 ### セットアップ
 
 #### 名前空間のインポート
 
-`MacClipboardManager` は macOS スタンドアロンのビルドターゲットが選択されていればコンパイルされます。エディタでも同様です。エディタで呼び出してもクラッシュはしません。すべての操作はネイティブブリッジに触れず、その場で `BridgeUnavailable`（9002）の失敗を返すため、エディタでも動くシーンに同じコードを置いたままにできます。
+`MacClipboardManager` は macOS スタンドアロンのビルドターゲットが選択されていればコンパイルされます。エディタでも同様です。エディタで呼び出してもクラッシュはしません。すべての操作はネイティブライブラリに触れず、その場で `BridgeUnavailable`（9002）の失敗を返すため、エディタでも動くシーンに同じコードを置いたままにできます。
 
 ```csharp
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Clipboard;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard;
 #endif
 ```
 
@@ -1600,7 +1658,7 @@ macOS に同期 API はありません。各呼び出しは省略可能なコー
 | Named | `MacPasteboardScope.Named(name)` | アプリが名前を決めるペーストボード。`CreatePasteboard` で一度作成する。 |
 | Unique | `MacPasteboardScope.Unique(name)` | 名前をシステムが生成するペーストボード。名前は `CreatePasteboard` の結果から受け取る。 |
 
-`Named` と `Unique` は名前が空文字または空白のみの場合に `ArgumentException` を投げます。ネイティブ層はそうした名前をそのまま受け入れ、意図しないペーストボードを操作してしまうため、この検査は C# 側にしかありません。スコープを組み立てる前に入力を検証してください。
+`Named` と `Unique` は名前が空文字または空白のみの場合に `ArgumentException` を投げます。ネイティブ層はそうした名前をそのまま受け入れ、意図しないペーストボードを操作してしまうため、この検査は C# 側にしかありません。スコープを組み立てる前に入力を検証してください。名前に U+0000 があるスコープは、例外ではなく `InvalidPasteboardName`（1505）の失敗になります。
 
 ```csharp
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR
@@ -1783,7 +1841,7 @@ MacClipboardManager.Instance.Copy(
 | `MacClipboardCopyOptions.Create(false)` | 同じ Apple アカウントでサインインした近くのデバイスに渡されます。 |
 | `null` | システムの既定に従います。 |
 
-どちらの挙動も実機で確認済みです。`localOnly: false` では別デバイスにテキストが現れ、`localOnly: true` では別デバイスの内容が変わりません。
+どちらの挙動も 1.14.0 の実機で確認済みです。`localOnly: false` では別デバイスにテキストが現れ、`localOnly: true` では別デバイスの内容が変わりません。1.15.0 では別のデバイスでは確かめていません。
 
 ```csharp
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR
@@ -1904,7 +1962,7 @@ MacClipboardManager.Instance.ReadData(MacClipboardTypes.PlainText, _scope, resul
     <img src="images/mac/clipboard/Example_MacClipboardManager_ReadData.png" alt="Example_MacClipboardManager_ReadData" width="800" />
 </p>
 
-空文字の `utType` は別扱いで、ネイティブ層が `ContractViolation`（1302）で拒否します。
+空文字の `utType` は別扱いで、`ContractViolation`（1302）で失敗します。
 
 ---
 
@@ -2021,7 +2079,7 @@ MacClipboardManager.Instance.DetectValues(
     <img src="images/mac/clipboard/Example_MacClipboardManager_DetectValues.png" alt="Example_MacClipboardManager_DetectValues" width="800" />
 </p>
 
-値の読み出しにはユーザーの許可が必要になる場合があります。拒否されたときは `DetectionDenied`（1514）で失敗します。確認した機体ではアクセス設定が `AlwaysAllow` でダイアログは出ませんでしたが、起こらないものとは考えず、1514 を受けても問題ないように書いてください。
+値の読み出しにはユーザーの許可が必要になる場合があります。拒否されたときは `DetectionDenied`（1514）で失敗します。1.15.0 では、システムが内容を検出できなかったときも 1514 になります（[メタデータの検出](#メタデータの検出)）。確認した機体ではアクセス設定が `AlwaysAllow` でダイアログは出ませんでしたが、起こらないものとは考えず、1514 を受けても問題ないように書いてください。
 
 ---
 
@@ -2029,7 +2087,7 @@ MacClipboardManager.Instance.DetectValues(
 
 `DetectMetadata` はペイロードを読まずに内容の種類を報告します。
 
-**プレーンテキストでは `DetectionFailed`（1515）で失敗します。** ネイティブ層は「報告するものが無い」と「報告を作れなかった」を区別できないため、最も一般的なプレーンテキストのペーストボードでは常に失敗の経路を通ります。1515 は表面化させるエラーではなく「メタデータが無い」として扱ってください。
+**プレーンテキストでは `DetectionDenied`（1514）で失敗します**（1.14.0 では `DetectionFailed`（1515）でした）。ネイティブ層は「報告するものが無い」と「報告を作れなかった」を区別できないため、最も一般的なプレーンテキストのペーストボードでは常に失敗の経路を通ります。ユーザーが拒否していなくても 1514 です。ここでの 1514 は表面化させるエラーではなく「メタデータが無い」として扱ってください。
 
 ```csharp
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR
@@ -2037,7 +2095,7 @@ MacClipboardManager.Instance.DetectMetadata(_scope, result =>
 {
     if (!result.IsSuccess || result.Metadata == null)
     {
-        // プレーンテキストでは 1515、macOS 15.4 未満では 1513。
+        // プレーンテキストでは 1514、macOS 15.4 未満では 1513。
         return;
     }
 
@@ -2120,10 +2178,10 @@ MacClipboardManager.Instance.StopObserving(result =>
 #endif
 ```
 
-macOS 固有の挙動が 2 つあり、どちらも実機で確認済みです。
+macOS 固有の挙動が 2 つあります（macOS 15・26 の VM で確かめました）。
 
 - **アプリが最前面でない間はポーリングが止まり、戻ったときに追いつきます。** 他のアプリでの変更は、起きた瞬間ではなくユーザーが戻ってきたときに報告されます。
-- **追いつきは 1 件にまとめられません。** バックグラウンド中に 3 回変更があれば、changeCount の昇順で 3 件のイベントが届きます。クリップボード履歴のような機能でも取りこぼしません。
+- **追いつきは 1 件にまとまります。** バックグラウンド中に何回変更があっても、戻ったときに届くイベントは 1 件で、changeCount は最後の変更の値です。途中の内容は読めないので、クリップボード履歴のような機能では、前面にない間の変更は最後の 1 つしか拾えません。
 
 > **注意:** 再開始に失敗しても、前の監視は動き続けます。`StartObserving` は既存の監視に触れる前に間隔の検証とスコープの解決を行うため、1523 で失敗した呼び出しは何も停止させていません。
 
@@ -2248,13 +2306,13 @@ private void OnClipboardChanged(MacClipboardChangeEvent change)
 
 | コード | 定数 | 発生条件 |
 | --- | --- | --- |
-| 1301 | `ParseFailed` | ネイティブ層がリクエストを解析できなかった。 |
+| 1301 | `ParseFailed` | 1.15.0 では返りません（1.x のブリッジが JSON の要求を解析できなかったときの番号）。 |
 | 1302 | `ContractViolation` | 空の `utType` など、必須のネイティブ引数が空だった。 |
 | 1501 | `EmptyContent` | 内容にアイテムが無かった。 |
 | 1502 | `EmptyRepresentations` | アイテムに表現が無かった。 |
 | 1503 | `EmptyDetectionPatterns` | 空のパターンコレクションを渡した。 |
 | 1504 | `InvalidTypeIdentifier` | uniform type identifier が拒否された。 |
-| 1505 | `InvalidPasteboardName` | ペーストボード名が拒否された。 |
+| 1505 | `InvalidPasteboardName` | ペーストボード名が拒否された。名前に U+0000 があるときを含む。 |
 | 1506 | `ContentTooLarge` | ネイティブ層がペイロードのサイズを拒否した。 |
 | 1507 | `PasteboardUnavailable` | ペーストボードを読めなかった。 |
 | 1508 | `CannotReleaseStandardPasteboard` | `general` / `font` / `ruler` / `find` / `drag` を `RemovePasteboard` に渡した。 |
@@ -2263,15 +2321,15 @@ private void OnClipboardChanged(MacClipboardChangeEvent change)
 | 1511 | `OwnershipLost` | 追記の前に他のアプリがペーストボードを取得した。 |
 | 1512 | `EmptyTypeFilter` | `Snapshot` に空の配列を渡した。 |
 | 1513 | `DetectionUnavailable` | macOS が 15.4 未満。 |
-| 1514 | `DetectionDenied` | ユーザーが読み出しを拒否した。 |
-| 1515 | `DetectionFailed` | 検出が何も生成しなかった。プレーンテキストのメタデータを含む。 |
+| 1514 | `DetectionDenied` | ユーザーが読み出しを拒否した。システムが内容を検出できなかったとき（プレーンテキストのメタデータなど）を含む。 |
+| 1515 | `DetectionFailed` | 検出がそのほかの理由で失敗した。プレーンテキストのメタデータは 1.15.0 では 1514。 |
 | 1523 | `InvalidConfiguration` | 監視間隔が `0 < interval <= 60` の範囲外だった。 |
 | 1599 | `Unknown` | 分類されていないネイティブの失敗。 |
 | 9001 | `Busy` | 同じ操作が既に実行中。 |
 | 9002 | `BridgeUnavailable` | エディタまたは対象外のプラットフォームで呼び出した。 |
 | 9003 | `MainThreadRequired` | Unity のメインスレッド以外から呼び出した。 |
 | 9004 | `ManagerDestroyed` | マネージャーが破棄済み。 |
-| 9005 | `InvalidRequest` | 必須の引数が null だった。 |
+| 9005 | `InvalidRequest` | 必須の引数が null だった。または `MacClipboardDetectionPattern` に無い値をパターンに渡した。 |
 | 9006 | `ResponseParseFailed` | 応答を解析できなかった。32 MiB を超える表現を含む。 |
 | 9007 | `RequestTooLarge` | ペイロードが 32 MiB を超えた。 |
 
@@ -2300,7 +2358,7 @@ MacClipboardManager.Instance.Read(_scope, result =>
 #endif
 ```
 
-> **注意:** `Error.Message` はネイティブ層が組み立てた文字列で、ペーストボード名を含むことがあります。ユーザーの目に触れうる場所では、生のメッセージではなく `Code` と自前の文言を出力してください。
+> **注意:** `Error.Message` は番号ごとに決まった英語の文で、ペーストボード名などの値は含みません（1.14.0 ではネイティブ層が組み立てた文で、値を含むことがありました）。分岐には `Code` を使い、ユーザーの目に触れうる場所では `Code` に応じた自前の文言を出力してください。
 
 ---
 

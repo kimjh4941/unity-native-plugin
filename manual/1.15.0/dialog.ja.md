@@ -22,6 +22,7 @@
   - [1.12.0 での変更](#1120-での変更)
   - [WindowsDialogManager](#windowsdialogmanager)
 - [macOS](#macos)
+  - [1.15.0 での変更](#1150-での変更)
   - [MacDialogManager](#macdialogmanager)
 
 ---
@@ -1308,6 +1309,76 @@ private void OnSaveFileDialogResult(
 
 ## macOS
 
+### 1.15.0 での変更
+
+1.15.0 から、macOS のダイアログは 1.x の Unity 向けブリッジではなく、native-toolkit の C ABI 2.0.0（`mac-native-toolkit-capi-2.0.0.xcframework`）で動きます。メソッドとイベント、その引数の並びと既定値は変わりません。名前空間と、引数に使う型の名前は変わりました。1.14.0 との違いは次のとおりです。
+
+#### コードの直し方
+
+- macOS のコードの `using JonghyunKim.NativeToolkit.Runtime.Dialog;` を `using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;` に書き換えてください。`MacDialogManager` は 1.15.0 で `JonghyunKim.NativeToolkit.Runtime.macOS.Dialog` に移りました。アイコンのために `using JonghyunKim.NativeToolkit.Runtime.Common;` を書いていた場合、`MacIconConfiguration` も同じ `JonghyunKim.NativeToolkit.Runtime.macOS.Dialog` にあるので、ダイアログのためにはその行は要りません。
+- 次の型の名前が変わりました。欄、コンストラクター、入れ子の enum（`MacDialogOptions.AlertStyle`、`MacIconConfiguration.IconType` など）、既定値は変わりません。
+
+  | 1.14.0 | 1.15.0 |
+  | --- | --- |
+  | `JonghyunKim.NativeToolkit.Runtime.Dialog.DialogButton` | `JonghyunKim.NativeToolkit.Runtime.macOS.Dialog.MacDialogButton` |
+  | `JonghyunKim.NativeToolkit.Runtime.Dialog.DialogOptions` | `JonghyunKim.NativeToolkit.Runtime.macOS.Dialog.MacDialogOptions` |
+  | `JonghyunKim.NativeToolkit.Runtime.Common.IconConfiguration` | `JonghyunKim.NativeToolkit.Runtime.macOS.Dialog.MacIconConfiguration` |
+
+- `DialogButtonsWrapper`（1.x のブリッジにボタンを JSON で渡すための型）は無くなりました。macOS で使う場所はありませんでした。
+- 古い名前空間 `JonghyunKim.NativeToolkit.Runtime.Dialog` は（中身の無いまま）残っているので、古い `using` の行が残っていても、どの OS でもコンパイルできます。ただし、その名前空間にはもう型が無いので、`MacDialogManager` も含めて型は見つかりません。直す必要があるのは、上の `using` の行と型の名前です。Unity は自動では直しません。API Updater はこのパッケージの型への参照を書き換えないので、1.14.0 の型の名前のままのスクリプトはコンパイルに失敗します。このページの例のように `#if UNITY_STANDALONE_OSX && !UNITY_EDITOR` の中に書いたコードは macOS の Player をビルドしたときにだけコンパイルされるので、エラーもそのときに初めて出ます。
+- `[SerializeReference]` の欄に `IconConfiguration` として保存した値は、`MacIconConfiguration` として読み込まれます。
+- エラーの文言のうち「IconConfiguration ...」で始まるものと `MacIconConfiguration.ToString()` は、1.14.0 と同じく「IconConfiguration」のままです。
+
+#### macOS の全機能に共通の破壊的変更
+
+- **1.x のネイティブライブラリを同梱しなくなりました。** `UnityMacPlugin.framework`（1.x の Unity 向けブリッジ）を外しました。パッケージに入っているのは `mac-native-toolkit-2.0.0.xcframework` と `mac-native-toolkit-capi-2.0.0.xcframework`（native-toolkit の C ABI 2.0.0）です。1.x のブリッジを直接呼んでいたコードは動きません。1.14.0 で書き出した Xcode プロジェクトには追加の書き出し（Append）ができません。1.x のライブラリを参照したままのプロジェクトではビルドが止まるので、新しいフォルダーに書き出してください（Replace）。
+- **「Configure Xcode Project」は無くなりました。** メニューの Tools > Native Toolkit > macOS > Configure Xcode Project と、そのウィンドウ、公開の `MacFrameworkPatcher` を削除しました。書き出しのたびに、ビルドの後の処理が 2 つのライブラリのリンクと埋め込み、通知の準備（`Main.cpp`）を行います。
+- **「Create Xcode Project」が必要です。** macOS のビルドは、Build Profile（または Build Settings）の Create Xcode Project を有効にして、書き出した Xcode プロジェクトからアプリを組んでください。無効のままだと、macOS の機能を使わないアプリでも、ビルドは最初にメッセージを出して止まります。
+- **macOS 15.0 以降が必要です。** Player Settings > Other Settings > Minimum macOS Version（または使っているビルドプロファイルの同じ設定）が 15.0 より低いと、ビルドはメッセージを出して止まります。[macOS の要件](index.ja.md#macos-の要件)を見てください。
+
+#### 1.14.0 との動作の違い
+
+| 場面 | 1.14.0 | 1.15.0 |
+| --- | --- | --- |
+| アプリが前面にない（アクティブでない、またはウインドウがすべてしまわれているか別の Space にある）ときに呼ぶ | ダイアログが出た | ダイアログは出ず、`"Failed to <method>: the app is not in the foreground."` のイベントが 1 回出ます。前面かどうかは呼んだときではなく、ダイアログを出すときに確かめます。そのため、前のダイアログが出ている間にほかのアプリに移ると、続けて呼んだダイアログもこうなります。バックグラウンドから呼んだ場合は確かめました。ウインドウをしまった場合と別の Space の場合は確かめていません |
+| `keyEquivalent` が `null` のボタンで Escape・Return を押す | 効かなかった（`null` を `""` に変えて渡していた） | macOS の既定のとおりに効きます。タイトルが `Cancel` のボタンは Escape で押され、既定のボタンが無いときは 1 つ目のボタンが Return で押されます。既定のボタン（`isDefault: true`）が Return を持つのは 1.14.0 と同じです。キーを付けたくないボタンには `keyEquivalent: ""` を渡してください |
+| ヘルプボタンを押したときの `suppressionState` | 押したときのチェックボックスの状態 | いつも `false` |
+| 同じフレームで `ShowDialog` の後にパネル（`ShowFileDialog` など）を呼ぶ | アラートは次の `Update` で出すので、パネルが先に出た | 呼んだ順に出ます（アラートが先）。確かめていません |
+| `buttons` が `null` | `NullReferenceException` が呼び出し元に出て、イベントは出なかった | すぐに `"No buttons provided for the dialog."` が 1 回 |
+| `buttons` に `null` の要素がある | `NullReferenceException` が呼び出し元に出た | その要素を飛ばして出します。タイトルが `null` のボタンと同じく、`buttonIndex` は飛ばした後の並びで数えます |
+| `options` が `null` | すぐに `"No options provided for the dialog."` が出た後、既定の設定のアラートが出て、押したボタンでもう 1 回イベントが出た | すぐに `"No options provided for the dialog."` が 1 回出るだけで、アラートは出ません |
+| アイコンの確かめに失敗する（`SystemSymbol` で `value` が空など） | すぐに確かめの文言が出た後、`ShowDialog` が戻った後にもう 1 回 `"Invalid dialog configuration: <同じ文言>"` が出た | すぐに確かめの文言が 1 回出るだけです |
+| アイコンの `colors` に `null` の要素がある | 色をすべて捨てた（Palette では後で失敗した） | `null` の要素だけを捨てます。Palette の色の数（1〜3）は捨てた後の数で確かめます |
+| `alertStyle`、アイコンの `type`・`mode`・`weight`・`scale` が enum に無い値（キャストで作った値）、アイコンの `size` が負か有限でない | 確かめていません | すぐに失敗のイベントが 1 回出ます（文言は下の表） |
+| メッセージ（6 つのメソッドすべて）や `ShowSaveFileDialog` の `defaultFileName` が `null`（パネルの `message` と `defaultFileName` の既定値は `null`） | アプリが落ちた | 落ちません。メッセージや名前なしで出ます |
+| ダイアログを出している間にガベージコレクションが走る | 結果のイベントが失われることがあった | 失われません |
+| アプリのほかのコードが `NSApp.abortModal()` や `stopModal()` でダイアログを閉じた | アラートは 1 つ目のボタンを押したのと同じ成功、パネルは取り消し | `"Failed to <method>: the dialog was closed by the system."` が 1 回。確かめていません |
+| Editor で呼ぶ | ビルドターゲットが macOS のとき、ネイティブの関数が見つからない例外になった（アラートはイベントが出ず、パネルは `"Internal error: <例外の文言>"`）。ほかのターゲットでは `MacDialogManager` が無く、参照するコードはコンパイルできなかった | ビルドターゲットに関わらずコンパイルでき、すぐに `"Failed to <method>: the native library is not available."` が 1 回出ます |
+
+`errorMessage` の文言は次のとおりです。`<method>` には `showDialog`、`showFileDialog`、`showMultiFileDialog`、`showFolderDialog`、`showMultiFolderDialog`、`showSaveFileDialog` のどれかが入ります。「すぐ」は `Show*` メソッドが戻る前に、「後で」は戻った後にイベントが出ることを表します。
+
+| 原因 | 時点 | `errorMessage` |
+| --- | --- | --- |
+| タイトルが空（変更なし） | すぐ | `"Title cannot be null or empty."` |
+| `buttons` が `null` か空、またはタイトルのあるボタンが無い | すぐ | `"No buttons provided for the dialog."` |
+| 既定のボタンが 2 つ以上（変更なし） | すぐ | `"Multiple default buttons provided for the dialog."` |
+| `options` が `null`（変更なし） | すぐ | `"No options provided for the dialog."` |
+| アイコンの設定が足りない（変更なし） | すぐ | `"IconConfiguration of type <type> requires a non-empty value."`、`"IconConfiguration of type SystemSymbol requires a rendering mode."`、`"IconConfiguration of type SystemSymbol with Palette mode requires at least one color."`、`"IconConfiguration of type SystemSymbol with Palette mode requires at most three colors."` |
+| `alertStyle` が enum に無い値 | すぐ | `"Unknown alert style."` |
+| アイコンの enum の欄が enum に無い値 | すぐ | `"IconConfiguration has an undefined <field> value."`（`<field>` は `type`、`mode`、`weight`、`scale` のどれか） |
+| アイコンの `size` が負か有限でない | すぐ | `"IconConfiguration size must be a positive number."` |
+| `allowedContentTypes` に `null` の要素がある（変更なし） | すぐ | `"Internal error: <例外の文言>"`（文言に `allowedContentTypes[<番号>] is null.` が入ります） |
+| ネイティブライブラリが使えない（Editor など） | すぐ | `"Failed to <method>: the native library is not available."` |
+| ライブラリが要求を拒んだ（このパッケージの不具合） | すぐ | `"Failed to <method>: the request was rejected (<name>)."`（`<name>` はエラーの名前。`INVALID_PARAMETER` など） |
+| 要求を組む途中の C# の例外 | すぐ | `"Internal error: <例外の文言>"` |
+| アプリが前面にない | 後で | `"Failed to <method>: the app is not in the foreground."` |
+| ダイアログを出せない | 後で | `"Failed to <method>: the dialog could not be shown."` |
+| ほかのコードがダイアログを閉じた | 後で | `"Failed to <method>: the dialog was closed by the system."` |
+| ライブラリが要求の中身を不正とした | 後で | `"Failed to <method>: the request was invalid."` |
+| 受け付けた後のそのほかの失敗 | 後で | `"Failed to <method>: <name>."` |
+
+変わらないもの: メソッド、イベントとその引数、既定値。アラートは押したボタンのタイトルと番号を返すこと（タイトルが `null` のボタンは出さず、番号はそれを除いた並びで数えます）。ヘルプボタンを押してもアラートは閉じず、押すたびに `AlertDialogResult` が `helpButtonPressed` を `true`、`buttonTitle` を `null`、`buttonIndex` を `-1` にして出ること。`showsSuppressionButton` が `false` なら `suppressionButtonTitle` は無視されること。パネルを選ばずに閉じると `isCancelled` が `true`、パスと `directoryURL` が `null`、数が `-1` になること。`allowedContentTypes` はファイル名の拡張子（`"txt"` など）であること（1.x の API の説明にあった「UTI」は誤りでした）。空の `directoryPath` は `null` と同じく既定の場所で開くこと。ダイアログが出ている間に呼ぶと、前のダイアログを閉じた後に出ること。答えたダイアログは、答えた後の `Update` でイベントを 1 回出すこと。後で届く結果のハンドラーが例外を投げると、`"<イベント名> callback error: <例外の文言>"`（例: `AlertDialogResult callback error: ...`）としてエラーのログに出ること。
+
 ### MacDialogManager
 
 #### ShowDialog - 基本ダイアログ
@@ -1317,7 +1388,7 @@ private void OnSaveFileDialogResult(
 ```csharp
 // 実行ガード: macOS (Player) のみ有効。Editor ではネイティブ呼び出しを行わないようにします。
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1340,18 +1411,18 @@ string title = "Hello from Unity";
 // メッセージを設定します。未設定の場合、表示されません。
 string message = "This is a native macOS dialog!";
 // ボタンを設定します。最低1個のボタンが必要です。
-DialogButton[] buttons = {
+MacDialogButton[] buttons = {
   // title: ボタンのタイトルを設定します。必須項目です。
   // isDefault: デフォルトボタンに設定する場合、true を指定します。省略時は false です。1個のダイアログにつき、1つのデフォルトボタンのみ設定可能です。
-  // keyEquivalent: ボタンのキーショートカットを設定します。省略時は null です。isDefault が true の場合、自動的に Enter キーが割り当てられます。
-  new DialogButton(title: "OK", isDefault: true),
-  new DialogButton(title: "Cancel", keyEquivalent: ""),
-  new DialogButton(title: "Delete", keyEquivalent: "d")
+  // keyEquivalent: ボタンのキーショートカットを設定します。省略時は null で、macOS の既定に従います（タイトルが Cancel のボタンは Escape、既定のボタンが無いときは 1 つ目のボタンが Return）。"" を指定するとショートカットなしになります。isDefault が true の場合、自動的に Enter キーが割り当てられます。
+  new MacDialogButton(title: "OK", isDefault: true),
+  new MacDialogButton(title: "Cancel", keyEquivalent: "\u001b"),
+  new MacDialogButton(title: "Delete", keyEquivalent: "d")
 };
 // オプションを設定します。必須項目です。
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   // alertStyle: ダイアログのスタイルを設定します。必須項目です。
-  alertStyle: DialogOptions.AlertStyle.Informational,
+  alertStyle: MacDialogOptions.AlertStyle.Informational,
   // showsHelp: ヘルプボタンを表示する場合、true を指定します。省略時は false です。
   showsHelp: true,
   // showsSuppressionButton: サプレッションチェックボックスを表示する場合、true を指定します。省略時は false です。
@@ -1359,70 +1430,70 @@ DialogOptions options = new DialogOptions(
   // suppressionButtonTitle: サプレッションチェックボックスのタイトルを設定します。省略時は OSデフォルトのタイトルが使用されます。showsSuppressionButton が false の場合、無視されます。
   suppressionButtonTitle: "Don't show this again",
   // icon: ダイアログに表示するアイコンを設定します。
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // 以下はアイコンのタイプごとの設定方法例です。必要に応じて設定してください。
     ...
   )
 );
 
 // アイコンのタイプがシステムシンボルアイコンの例です。
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: アイコンのタイプがシステムシンボルです。必須項目です。
-    type: IconConfiguration.IconType.SystemSymbol,
+    type: MacIconConfiguration.IconType.SystemSymbol,
     // value: システムシンボルの名前を設定します。必須項目です。
     value: "info.square.fill",
     // mode: アイコンのレンダリングモードを設定します。必須項目です。
-    mode: IconConfiguration.RenderingMode.Palette,
+    mode: MacIconConfiguration.RenderingMode.Palette,
     // colors: アイコンのカラー配列を設定します。レンダリングモードが Palette の場合、1～3色を指定可能で必須です。レンダリングモードが Hierarchical の場合、1色が指定可能です。色は #RRGGBB または colorname 形式で指定します。
     colors: new List<string> { "white", "systemblue", "systemblue" },
     // size: アイコンのサイズをポイント単位で設定します。省略時は OSデフォルト値が使用されます。ダイアログでは制限により設定しても無効です。
     size: 64f,
     // weight: アイコンのウェイトを設定します。省略時は OSデフォルト値が使用されます。
-    weight: IconConfiguration.Weight.Regular,
+    weight: MacIconConfiguration.Weight.Regular,
     // scale: アイコンのスケールを設定します。省略時は OSデフォルト値が使用されます。ダイアログでは制限により設定しても無効です。
-    scale: IconConfiguration.Scale.Medium
+    scale: MacIconConfiguration.Scale.Medium
   )
 );
 
 // アイコンのタイプがファイルパスの場合の例です。
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: アイコンのタイプがファイルパスです。必須項目です。
-    type: IconConfiguration.IconType.FilePath,
+    type: MacIconConfiguration.IconType.FilePath,
     // value: ファイルパスを設定します。必須項目です。
     value: "/Users/user/Downloads/test.png"
   )
 );
 
 // アイコンのタイプが名前付き画像の場合の例です。
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: アイコンのタイプが名前付き画像です。必須項目です。
-    type: IconConfiguration.IconType.NamedImage,
+    type: MacIconConfiguration.IconType.NamedImage,
     // value: 名前付き画像の名前を設定します。必須項目です。
     value: "test-image"
   )
 );
 
 // アイコンのタイプがアプリアイコンの場合の例です。
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: アイコンのタイプがアプリアイコンです。必須項目です。
-    type: IconConfiguration.IconType.AppIcon
+    type: MacIconConfiguration.IconType.AppIcon
   )
 );
 
 // アイコンのタイプがシステム画像の場合の例です。
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: アイコンのタイプがシステム画像です。必須項目です。
-    type: IconConfiguration.IconType.SystemImage,
+    type: MacIconConfiguration.IconType.SystemImage,
     // value: システム画像の名前を設定します。必須項目です。
     value: "cautionName"
   )
@@ -1446,6 +1517,7 @@ MacDialogManager.Instance.ShowDialog(
 // buttonTitle: 押下したボタンのタイトルを取得します。エラーの場合、null を返します。
 // buttonIndex: 押下したボタンの index を取得します。
 // suppressionState: サプレッションチェックボックスの状態を取得します。
+// helpButtonPressed: ヘルプボタンが押された場合、true を返します。このときダイアログは閉じず、buttonTitle は null、buttonIndex は -1 です。
 // isSuccess: ダイアログ表示成功のフラグを取得します。成功の場合、true を返します。
 // errorMessage: エラーが発生した場合、エラー内容を取得します。成功の場合、null を返します。
 
@@ -1453,6 +1525,7 @@ private void OnAlertDialogResult(
   string? buttonTitle,
   int buttonIndex,
   bool suppressionState,
+  bool helpButtonPressed,
   bool isSuccess,
   string? errorMessage
 )
@@ -1465,7 +1538,7 @@ private void OnAlertDialogResult(
 ```csharp
 // 実行ガード: macOS (Player) のみ有効。Editor ではネイティブ呼び出しを行わないようにします。
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1506,9 +1579,9 @@ MacDialogManager.Instance.ShowFileDialog(
 - 選択結果はイベントで受け取ります。
 
 ```csharp
-// filePaths: 選択されたファイルパスの配列を取得します。エラーの場合、null を返します。
-// fileCount: 返却されたファイル数を取得します。キャンセルされた場合は 0 です。
-// directoryURL: 選択が行われたディレクトリ URL を取得します。エラーの場合、null を返します。
+// filePaths: 選択されたファイルパスの配列を取得します。キャンセルとエラーの場合、null を返します。
+// fileCount: 返却されたファイル数を取得します。キャンセルとエラーの場合は -1 です。
+// directoryURL: 選択が行われたディレクトリ URL を取得します。キャンセルとエラーの場合、null を返します。
 // isCancelled: ユーザがダイアログをキャンセルしたかどうかを取得します。
 // isSuccess: ダイアログ表示成功のフラグを取得します。成功の場合、true を返します。
 // errorMessage: エラーが発生した場合、エラー内容を取得します。成功の場合、null を返します。
@@ -1530,7 +1603,7 @@ private void OnFileDialogResult(
 ```csharp
 // 実行ガード: macOS (Player) のみ有効。Editor ではネイティブ呼び出しを行わないようにします。
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1571,9 +1644,9 @@ MacDialogManager.Instance.ShowMultiFileDialog(
 - 選択結果はイベントで受け取ります。
 
 ```csharp
-// filePaths: 選択されたファイルパスの配列を取得します。エラーの場合、null を返します。
-// fileCount: 返却されたファイル数を取得します。キャンセルされた場合は 0 です。
-// directoryURL: 選択が行われたディレクトリ URL を取得します。エラーの場合、null を返します。
+// filePaths: 選択されたファイルパスの配列を取得します。キャンセルとエラーの場合、null を返します。
+// fileCount: 返却されたファイル数を取得します。キャンセルとエラーの場合は -1 です。
+// directoryURL: 選択が行われたディレクトリ URL を取得します。キャンセルとエラーの場合、null を返します。
 // isCancelled: ユーザがダイアログをキャンセルしたかどうかを取得します。
 // isSuccess: ダイアログ表示成功のフラグを取得します。成功の場合、true を返します。
 // errorMessage: エラーが発生した場合、エラー内容を取得します。成功の場合、null を返します。
@@ -1595,7 +1668,7 @@ private void OnMultiFileDialogResult(
 ```csharp
 // 実行ガード: macOS (Player) のみ有効。Editor ではネイティブ呼び出しを行わないようにします。
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1633,9 +1706,9 @@ MacDialogManager.Instance.ShowFolderDialog(
 - 選択結果はイベントで受け取ります。
 
 ```csharp
-// folderPaths: 選択されたフォルダパスの配列を取得します。エラーの場合、null を返します。
-// folderCount: 返却されたフォルダ数を取得します。キャンセルされた場合は 0 です。
-// directoryURL: 選択が行われたディレクトリ URL を取得します。エラーの場合、null を返します。
+// folderPaths: 選択されたフォルダパスの配列を取得します。キャンセルとエラーの場合、null を返します。
+// folderCount: 返却されたフォルダ数を取得します。キャンセルとエラーの場合は -1 です。
+// directoryURL: 選択が行われたディレクトリ URL を取得します。キャンセルとエラーの場合、null を返します。
 // isCancelled: ユーザがダイアログをキャンセルしたかどうかを取得します。
 // isSuccess: ダイアログ表示成功のフラグを取得します。成功の場合、true を返します。
 // errorMessage: エラーが発生した場合、エラー内容を取得します。成功の場合、null を返します。
@@ -1657,7 +1730,7 @@ private void OnFolderDialogResult(
 ```csharp
 // 実行ガード: macOS (Player) のみ有効。Editor ではネイティブ呼び出しを行わないようにします。
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1695,9 +1768,9 @@ MacDialogManager.Instance.ShowMultiFolderDialog(
 - 選択結果はイベントで受け取ります。
 
 ```csharp
-// folderPaths: 選択されたフォルダパスの配列を取得します。エラーの場合、null を返します。
-// folderCount: 返却されたフォルダ数を取得します。キャンセルされた場合は 0 です。
-// directoryURL: 選択が行われたディレクトリ URL を取得します。エラーの場合、null を返します。
+// folderPaths: 選択されたフォルダパスの配列を取得します。キャンセルとエラーの場合、null を返します。
+// folderCount: 返却されたフォルダ数を取得します。キャンセルとエラーの場合は -1 です。
+// directoryURL: 選択が行われたディレクトリ URL を取得します。キャンセルとエラーの場合、null を返します。
 // isCancelled: ユーザがダイアログをキャンセルしたかどうかを取得します。
 // isSuccess: ダイアログ表示成功のフラグを取得します。成功の場合、true を返します。
 // errorMessage: エラーが発生した場合、エラー内容を取得します。成功の場合、null を返します。
@@ -1719,7 +1792,7 @@ private void OnMultiFolderDialogResult(
 ```csharp
 // 実行ガード: macOS (Player) のみ有効。Editor ではネイティブ呼び出しを行わないようにします。
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1742,7 +1815,7 @@ string title = "Save File";
 // メッセージを設定します。未設定の場合、表示されません。
 string message = "Choose a destination";
 // デフォルトのファイル名を設定します。未設定の場合、OS規定の値が使用されます。
-string defaultFileName = "default";
+string defaultFileName = "default.txt";
 // 許可するファイルの拡張子を設定します。未設定の場合、OS規定の値が使用されます。
 string[] allowedContentTypes = { "txt" };
 // 初期ディレクトリを設定します。未設定の場合、OS規定の値が使用されます。
@@ -1764,8 +1837,8 @@ MacDialogManager.Instance.ShowSaveFileDialog(
 
 ```csharp
 // filePath: 保存先のファイルパスを取得します。キャンセルや失敗の場合は null を返します。
-// fileCount: 返却されたパス数を取得します。成功時は 1、キャンセル時は 0 です。
-// directoryURL: 保存が行われたディレクトリ URL を取得します。エラーの場合、null を返します。
+// fileCount: 返却されたパス数を取得します。成功時は 1、キャンセルとエラーの場合は -1 です。
+// directoryURL: 保存が行われたディレクトリ URL を取得します。キャンセルとエラーの場合、null を返します。
 // isCancelled: ユーザがダイアログをキャンセルしたかどうかを取得します。
 // isSuccess: ダイアログ表示成功のフラグを取得します。成功の場合、true を返します。
 // errorMessage: エラーが発生した場合、エラー内容を取得します。成功の場合、null を返します。

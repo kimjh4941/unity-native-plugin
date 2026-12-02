@@ -45,6 +45,7 @@
   - [결과 수신](#결과-수신)
   - [에러 처리](#에러-처리-1)
 - [macOS](#macos)
+  - [1.15.0 변경 사항](#1150-변경-사항)
   - [설정](#설정-2)
   - [텍스트 공유](#텍스트-공유-2)
   - [URL 공유](#url-공유-2)
@@ -893,15 +894,70 @@ macOS 공유 기능은 `MacShareManager`를 통해 제공됩니다. 두 가지 �
 
 > **참고:** `Share`(피커)는 `NSSharingServicePicker.show(...)`가 `mouseDown` 이벤트 컨텍스트를 요구하므로, 버튼 클릭과 같은 사용자 시작 액션에서 호출해야 합니다. `ShareViaService`는 이 제약이 없으며, 결정적인 결과가 필요한 경우(예: 항상 Mail로 공유) 더 안정적인 방법입니다.
 
+### 1.15.0 변경 사항
+
+1.15.0부터 macOS 공유 기능은 1.x의 Unity용 브리지가 아니라 native-toolkit의 C ABI 2.0.0으로 동작합니다. `MacShareManager`의 `Share`·`ShareViaService` 메서드와 `ShareCompleted` 이벤트, 인수, Payload의 필드, `MacShareServiceNames`의 값, 결과의 프로퍼티는 바뀌지 않았습니다. 올바른 입력으로 공유하면 이전과 같은 피커가 열리고, 이름으로 지정한 서비스가 실행됩니다. 고쳐야 할 부분과 1.14.0과 다른 점은 다음과 같습니다.
+
+#### 코드 수정 방법
+
+- macOS 코드의 `using JonghyunKim.NativeToolkit.Runtime.Share;`를 `using JonghyunKim.NativeToolkit.Runtime.macOS.Share;`로 바꿔 주세요. 1.14.0의 iOS 변경 사항에서 "macOS 코드에서는 그대로 두라"고 안내한 줄입니다. `JonghyunKim.NativeToolkit.Runtime.Share` 네임스페이스는 패키지에 남아 있지만, macOS 공유 타입은 더 이상 그 안에 없습니다. Mac 타입을 쓰지 않는 코드(Android, iOS, Windows 코드 등)에 이전 `using` 줄이 남아 있어도 그대로 컴파일됩니다.
+- 타입 이름은 바뀌지 않았습니다. `MacShareManager`, `MacShareContentPayload`, `MacShareItem`, `MacShareResult`, `MacShareServiceNames`는 네임스페이스만 옮겨졌고, 필드, 메서드, 기본값도 같습니다. Unity는 `using`을 자동으로 고쳐 주지 않습니다. API Updater는 이 패키지의 타입에 대한 참조를 다시 쓰지 않으므로, 이전 네임스페이스로 Mac 타입을 쓰는 스크립트는 컴파일에 실패합니다. 이 페이지의 예처럼 `#if UNITY_STANDALONE_OSX || UNITY_EDITOR` 안에 작성한 코드는 Editor에서도 컴파일되므로, 오류는 Unity가 스크립트를 컴파일할 때 바로 나타납니다. `#if UNITY_STANDALONE_OSX && !UNITY_EDITOR` 안에 작성한 코드는 macOS Player를 빌드할 때만 컴파일되므로, 오류도 그때 처음 나타납니다.
+- 이전 네임스페이스로 `[SerializeReference]`에 저장한 데이터는 같은 타입으로 값과 함께 불러와집니다. 옮겨진 타입은 이전 네임스페이스를 `[MovedFrom]`으로 기록하고 있습니다.
+- **`MacShareJsonBuilder`를 삭제했습니다.** 1.14.0에서는 `MacShareManager`가 이 클래스(`BuildShareContentJson`)로 Payload에서 JSON을 만들어 1.x 브리지에 전달했습니다. 이제는 Manager가 Payload를 그대로 네이티브 라이브러리에 전달하므로, 이 JSON을 사용하는 곳이 없습니다. 이 페이지의 예처럼 `MacShareContentPayload`를 `MacShareManager.Share`나 `ShareViaService`에 전달해 주세요. JSON 문자열을 대신하는 것은 없습니다.
+
+#### macOS 전체 기능에 공통인 호환성이 깨지는 변경
+
+- **1.x 네이티브 라이브러리를 더 이상 포함하지 않습니다.** `UnityMacPlugin.framework`(1.x의 Unity용 브리지)를 제거했습니다. 패키지에 포함된 것은 `mac-native-toolkit-2.0.0.xcframework`와 `mac-native-toolkit-capi-2.0.0.xcframework`(native-toolkit의 C ABI 2.0.0)입니다. 1.x 브리지를 직접 호출하던 코드는 동작하지 않습니다. 1.14.0으로 내보낸 Xcode 프로젝트에는 덧붙여 내보낼(Append) 수 없습니다. 1.x 라이브러리를 계속 참조하는 프로젝트에서는 빌드가 중단되므로, 새 폴더로 내보내 주세요(Replace).
+- **"Configure Xcode Project"가 없어졌습니다.** 메뉴 Tools > Native Toolkit > macOS > Configure Xcode Project와 그 창, 공개된 `MacFrameworkPatcher`를 삭제했습니다. 내보낼 때마다 빌드 후 처리가 두 라이브러리의 링크와 임베드, 알림 준비(`Main.cpp`)를 수행합니다.
+- **"Create Xcode Project"가 필요합니다.** macOS 빌드는 Build Profile(또는 Build Settings)의 Create Xcode Project를 활성화하고, 내보낸 Xcode 프로젝트에서 앱을 빌드해 주세요. 비활성인 채로 두면 macOS 기능을 쓰지 않는 앱이라도 빌드는 가장 먼저 메시지를 표시하고 중단됩니다.
+- **macOS 15.0 이상이 필요합니다.** Player Settings > Other Settings > Minimum macOS Version(또는 사용 중인 빌드 프로필의 같은 설정)이 15.0보다 낮으면 빌드는 메시지를 표시하고 중단됩니다. [macOS 요구 사항](index.ko.md#macos-요구-사항)을 참고해 주세요.
+
+#### 1.14.0과 다른 동작
+
+| 상황 | 1.14.0 | 1.15.0 |
+| --- | --- | --- |
+| 이전 결과가 오기 전에 `Share`를 다시 호출 | 나중 호출이 콜백을 바꿔 넣었습니다. 이전 콜백은 호출되지 않았고, 이전 결과는 `ShareCompleted`에만 전달되었습니다 | 각 결과는 해당 호출에서 전달한 콜백에 전달됩니다 |
+| 피커가 표시된 동안 `Share`나 `ShareViaService`를 다시 호출 | 즉시 `A share operation is already in progress.`로 실패했습니다. 아이템의 URL이 올바르지 않으면 먼저 `Invalid URL: <URL>.`로 실패했습니다 | 피커를 닫기 전에 `A share operation is already in progress, or the sharing picker could not be shown.`로 실패합니다. 아이템의 URL이 올바르지 않아도 이 메시지입니다(payload가 null이거나 `items`가 비어 있으면 이전처럼 `No shareable items were provided.`입니다) |
+| 결과를 보고하지 않는 서비스를 사용자가 고른 뒤 | 이후의 `Share`와 `ShareViaService`는 `A share operation is already in progress.`로 실패했습니다 | 이후에도 실패하며, 메시지는 `A share operation is already in progress, or the sharing picker could not be shown.`입니다. 확인하지 않았습니다 |
+| 피커가 표시된 동안 `MacDialogManager.ShowDialog` 호출 | 알림창이 바로 나타났고, 나타날 때 피커가 닫혔습니다. 결과는 다이얼로그, 공유 순으로 전달되었습니다 | 알림창은 피커가 닫힐 때까지 나타나지 않습니다. 결과는 공유, 다이얼로그 순으로 전달됩니다 |
+| 앱이 포그라운드에 없을 때 `ShareViaService` 호출 | 포그라운드인지 보지 않고 서비스를 실행했습니다(없는 서비스면 `Sharing service unavailable: <이름>.`) | `The app is not in the foreground.`로 실패합니다 |
+| 앱이 포그라운드에 있지만 보이는 창이 없을 때 `ShareViaService` 호출 | 창을 보지 않고 서비스를 실행했습니다 | `The app is not in the foreground.`로 실패할 것으로 예상됩니다. 확인하지 않았습니다 |
+| 앱이 포그라운드에 없을 때 올바르지 않은 URL 아이템으로 `Share` 호출 | `Invalid URL: <URL>.` | `No key window available to anchor the sharing picker.`(포그라운드인지를 먼저 확인합니다) |
+| 창을 Dock으로 내렸을 때, 또는 창이 다른 Space에 있을 때 `Share` 호출 | 주 창이 남아 있으면 그 창을 기준으로 피커를 띄우려 했습니다 | 피커는 나타나지 않고 `No key window available to anchor the sharing picker.`로 실패합니다. 확인하지 않았습니다 |
+| 앱 자신의 모달 창이 표시된 동안 `Share` 호출 | 피커를 띄웠습니다 | `A share operation is already in progress, or the sharing picker could not be shown.`로 실패할 것으로 예상됩니다. 확인하지 않았습니다 |
+| `ShareCompleted`의 구독자가 예외를 던짐 | 예외를 로그에 출력하고, 해당 호출의 콜백은 호출되지 않았습니다 | 예외를 로그에 출력하고, 해당 호출의 콜백도 호출합니다 |
+| 모든 아이템이 제외되는 공유(null 아이템만 있는 경우 등)를 호출하고, 결과가 오기 전에 `MacShareManager`를 파기한 뒤 다시 만듦 | 결과는 전달된 시점의 Manager의 `ShareCompleted`에 나왔습니다 | 결과는 호출한 시점의 Manager의 `ShareCompleted`에 나옵니다. 확인하지 않았습니다 |
+| null 아이템, `type`이 `text`·`url`·`image`·`file` 중 어느 것도 아닌 아이템, `value`가 null인 아이템 | 조용히 제외했습니다 | 똑같이 제외하고, 로그에 경고를 출력합니다. 경고에는 아이템의 수와 `type`만 나오고 값은 나오지 않습니다 |
+| null을 포함한 `excludedServiceTitles`나 `recipients` | 목록 전체를 조용히 무시했습니다 | 똑같이 목록 전체를 무시하고, 로그에 경고를 출력합니다 |
+| 아이템의 `value`, `subject`, `excludedServiceTitles`, `recipients`, 서비스 이름에 U+0000이 있음 | 전체가 전달되었습니다 | 그 문자에서 잘리고, 로그에 경고를 출력합니다 |
+
+실패했을 때의 `ErrorMessage` 메시지는 다음과 같이 바뀌었습니다.
+
+| 상황 | 1.14.0 | 1.15.0 |
+| --- | --- | --- |
+| `MacShareItem.Url`이 올바른 URL이 아님 | `Invalid URL: <URL>.` | `Invalid URL.` |
+| `MacShareItem.Image`를 이미지로 불러올 수 없음(파일이 없는 경우 포함) | `Failed to load image at path: <경로>.` | `Failed to load image.` |
+| `MacShareItem.File`의 파일이 없음 | `File not found at path: <경로>.` | `File not found.` |
+| 이전 공유가 끝나지 않았거나 피커를 띄울 수 없음 | `A share operation is already in progress.` | `A share operation is already in progress, or the sharing picker could not be shown.` |
+| 사용자가 고른 서비스가 실패함 | `Failed to share: <이유>` | `Failed to share: the sharing service failed.` |
+| 앱이 포그라운드에 없을 때의 `ShareViaService` | — | `The app is not in the foreground.` |
+| 네이티브 라이브러리가 아이템을 받아들이지 않음 | — | `Invalid share item.` |
+| 네이티브 라이브러리가 요청을 받아들이지 않음 | — | `Failed to share: the request was rejected (<오류 이름>).` |
+| 그 밖의 오류 | — | `Failed to share: <오류 이름>.`(예: `Failed to share: UNKNOWN.`) |
+
+"—"는 1.15.0에서 새로 생긴 메시지입니다. 네이티브 라이브러리는 오류의 종류만 돌려주므로, 전달한 URL이나 경로는 메시지에 들어가지 않습니다. 서비스 이름은 이전처럼 `Sharing service unavailable: <이름>.`에 들어갑니다.
+
+바뀌지 않은 것: payload가 null이거나 `items`가 비어 있으면 `No shareable items were provided.`로 실패하며, 위의 아이템을 제외하고 남는 것이 없을 때도 마찬가지입니다. `ShareViaService`는 서비스 이름이 null이거나 비어 있으면 `Sharing service name must not be empty.`, 없는 서비스면 `Sharing service unavailable: <이름>.`로 실패합니다. 앱이 포그라운드에 없을 때의 `Share`는 `No key window available to anchor the sharing picker.`로 실패합니다. 공백뿐인 `subject`는 생략합니다. Editor에서는 모든 공유가 `macOS share is only available on a macOS Standalone player.`로 실패합니다. 결과는 `Share`나 `ShareViaService`가 반환된 뒤에 `ShareCompleted`, 호출별 콜백 순으로 전달되며, 사용자의 취소는 `Completed = false`, `ServiceName = null`인 성공입니다. 결과가 오기 전에 `MacShareManager`를 파기하면 해당 호출의 콜백은 호출되지 않고, 결과는 전달된 시점의 Manager의 `ShareCompleted`에 나옵니다(Manager가 없으면 나오지 않습니다).
+
 ### 설정
 
 #### 네임스페이스 임포트
 
-`MacShareManager`는 macOS Standalone 빌드 타겟이 선택되어 있는 한 에디터를 포함하여 컴파일됩니다. 에디터나 macOS가 아닌 플레이어에서 `Share` 또는 `ShareViaService`를 호출해도 크래시하지 않고, 즉시 실패 결과를 반환합니다([에러 처리](#에러-처리-2) 참고).
+`MacShareManager`는 macOS Player와 Editor(`UNITY_STANDALONE_OSX || UNITY_EDITOR`)에서 컴파일되므로, 이 페이지의 예는 빌드 타겟과 관계없이 Editor에서도 컴파일할 수 있습니다. Editor에서 `Share`와 `ShareViaService`는 아무것도 표시하지 않고, `macOS share is only available on a macOS Standalone player.` 실패가 전달됩니다([에러 처리](#에러-처리-2) 참고).
 
 ```csharp
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Share;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Share;
 #endif
 ```
 
@@ -1152,21 +1208,21 @@ MacShareManager.Instance.Share(new MacShareContentPayload
 });
 
 // 잘못된 URL 문자열: 네이티브 검증 오류로 실패합니다.
-// ErrorMessage: "Invalid URL: not a valid url."
+// ErrorMessage: "Invalid URL."
 MacShareManager.Instance.Share(new MacShareContentPayload
 {
     items = new[] { MacShareItem.Url("not a valid url") }
 });
 
 // 파일 없음: 네이티브 레이어가 파일을 찾지 못하면 실패합니다.
-// ErrorMessage: "File not found at path: /nonexistent/share-missing.txt."
+// ErrorMessage: "File not found."
 MacShareManager.Instance.Share(new MacShareContentPayload
 {
     items = new[] { MacShareItem.File("/nonexistent/share-missing.txt") }
 });
 
 // 이미지 없음: 네이티브 레이어가 이미지를 로드하지 못하면 실패합니다.
-// ErrorMessage: "Failed to load image at path: /nonexistent/share-missing.png."
+// ErrorMessage: "Failed to load image."
 MacShareManager.Instance.Share(new MacShareContentPayload
 {
     items = new[] { MacShareItem.Image("/nonexistent/share-missing.png") }
