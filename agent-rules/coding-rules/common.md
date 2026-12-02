@@ -142,6 +142,14 @@ Notification も移した（`artifact/android/notification/designs/2026-10-12-an
   - interaction の受け手はプロセスの間 1 つだけ登録し、外さない（外すとライブラリが次の登録まで 32 件抱え、作り直した Manager に古いタップが届く）。settings request の受け手は登録しない（抱えられた要求で後から設定の画面が開く）
   - Awake は受け手の登録だけ。delegate を入れ直すのは公開の `Initialize()` だけ（`NATIVETOOLKIT_IOS_SKIP_NOTIFICATION_INSTALL` を効かせる）
 
+**macOS（native-toolkit の C ABI 2.0.0）**: 移した機能は、`Plugins/macOS` の `mac-native-toolkit-capi-2.0.0.xcframework`（書き出しのフックがアプリに埋め込み、IL2CPP では GameAssembly にも繋ぐ）を `__Internal` で呼ぶ（2026-12-02 の段 3-S で切り替え、Dialog・Share・Clipboard の順に移す。`artifact/topics/macos-c-abi-2`）。iOS と同じ決まりのほか:
+
+- 宣言と変換は `Runtime/macOS/<Feature>/Mac<Feature>CApi.cs`（`#if UNITY_STANDALONE_OSX || UNITY_EDITOR`。`extern` は `!UNITY_EDITOR` の外）。共通の部品（`AllocUtf8`・`ReadUtf8OrNull`・`ReadBytes`、`ntk_string`・`ntk_bytes`）は `MacNativeToolkitCApi`。`MacCApiDeclarationTests` が宣言・署名・コールバックの型をヘッダーと照らす
+- Clipboard（`artifact/macos/clipboard/designs/2026-12-02-macos-clipboard-cabi-design-v5.md`）:
+  - 外へ出す呼び出し（各操作の C の入口、受け手の足し・外し、再開始の内部の確かめ、結果の読みと解放）は差し替えられる表 `MacClipboardNative` を通す。Player のコールバックの入口は値を `MacClipboardManager` の internal な `Complete*` に渡すだけで、読みと解放（`finally`）はそちらに置き、Editor の PlayMode が偽の表で同じコードを動かす
+  - 1.x がネイティブで断った確かめ（1501・1502・1504・1503・1512・1523・1302）と C の入口の拒みは、印を持ったまま `MacClipboardLaterPump`（**自分の GameObject**。ディスパッチャーが壊れても回る。公開の操作の入口で無ければ作り直す）が積んだフレームより後に完了の道で出す。1.x がビルダーで断ったもの（null の要素 9002）と名前の U+0000（1505）、列挙に無いパターン（9005）は印を取らずにすぐ出す
+  - 受け手の `user_data` は登録の世代。再開始は新しい受け手を「待ち」にし、`done` と内部の確かめの後に前の受け手を外す。受け手のハンドルは外す前に 0 にし、2 回外さない
+
 ### Windows（native-toolkit の C ABI）
 
 Windows は native-toolkit の C ABI（ヘッダーは `native-toolkit/dist/<版>/windows/include/NativeToolkitC/`、

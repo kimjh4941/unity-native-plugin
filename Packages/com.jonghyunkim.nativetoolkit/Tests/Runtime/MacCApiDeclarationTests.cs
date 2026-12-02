@@ -49,6 +49,45 @@ namespace JonghyunKim.NativeToolkit.Tests
             "ntk_share_result_completed",
             "ntk_share_result_service_name",
             "ntk_share_result_free",
+            // Common.h values handed over by a completion, and Clipboard (artifact/macos/clipboard, C ABI design v5, D-10).
+            "ntk_string_data",
+            "ntk_string_size",
+            "ntk_string_free",
+            "ntk_bytes_data",
+            "ntk_bytes_size",
+            "ntk_bytes_free",
+            "ntk_clipboard_copy_async",
+            "ntk_clipboard_append_async",
+            "ntk_clipboard_read_async",
+            "ntk_clipboard_read_data_async",
+            "ntk_clipboard_get_snapshot_async",
+            "ntk_clipboard_clear_async",
+            "ntk_clipboard_create_pasteboard_async",
+            "ntk_clipboard_remove_pasteboard_async",
+            "ntk_clipboard_detect_patterns_async",
+            "ntk_clipboard_detect_values_async",
+            "ntk_clipboard_detect_metadata_async",
+            "ntk_clipboard_get_access_behavior_async",
+            "ntk_clipboard_check_foreground_change_async",
+            "ntk_clipboard_add_change_listener_async",
+            "ntk_clipboard_listener_remove",
+            "ntk_clipboard_read_result_change_count",
+            "ntk_clipboard_read_result_item_count",
+            "ntk_clipboard_read_result_item_type_count",
+            "ntk_clipboard_read_result_item_type_at",
+            "ntk_clipboard_read_result_data",
+            "ntk_clipboard_read_result_free",
+            "ntk_clipboard_snapshot_change_count",
+            "ntk_clipboard_snapshot_item_count",
+            "ntk_clipboard_snapshot_item_type_count",
+            "ntk_clipboard_snapshot_item_type_at",
+            "ntk_clipboard_snapshot_matching_count",
+            "ntk_clipboard_snapshot_matching_at",
+            "ntk_clipboard_snapshot_free",
+            "ntk_clipboard_change_scope_kind",
+            "ntk_clipboard_change_scope_name",
+            "ntk_clipboard_change_count",
+            "ntk_clipboard_change_free",
         };
 
         /// <summary>
@@ -75,6 +114,44 @@ namespace JonghyunKim.NativeToolkit.Tests
             ["ntk_share_result_completed"] = "Int32(IntPtr)",
             ["ntk_share_result_service_name"] = "IntPtr(IntPtr, out UIntPtr)",
             ["ntk_share_result_free"] = "Void(IntPtr)",
+            ["ntk_string_data"] = "IntPtr(IntPtr)",
+            ["ntk_string_size"] = "UIntPtr(IntPtr)",
+            ["ntk_string_free"] = "Void(IntPtr)",
+            ["ntk_bytes_data"] = "IntPtr(IntPtr)",
+            ["ntk_bytes_size"] = "UIntPtr(IntPtr)",
+            ["ntk_bytes_free"] = "Void(IntPtr)",
+            ["ntk_clipboard_copy_async"] = "Int32(IntPtr, IntPtr, IntPtr, IntPtr, IntPtr, IntPtr)",
+            ["ntk_clipboard_append_async"] = "Int32(IntPtr, IntPtr, IntPtr, IntPtr, IntPtr)",
+            ["ntk_clipboard_read_async"] = "Int32(IntPtr, IntPtr, IntPtr, IntPtr)",
+            ["ntk_clipboard_read_data_async"] = "Int32(IntPtr, IntPtr, IntPtr, IntPtr, IntPtr)",
+            ["ntk_clipboard_get_snapshot_async"] = "Int32(IntPtr, UIntPtr, IntPtr, IntPtr, IntPtr, IntPtr)",
+            ["ntk_clipboard_clear_async"] = "Int32(IntPtr, IntPtr, IntPtr, IntPtr)",
+            ["ntk_clipboard_create_pasteboard_async"] = "Int32(IntPtr, IntPtr, IntPtr, IntPtr)",
+            ["ntk_clipboard_remove_pasteboard_async"] = "Int32(IntPtr, IntPtr, IntPtr, IntPtr)",
+            ["ntk_clipboard_detect_patterns_async"] = "Int32(UInt32, IntPtr, IntPtr, IntPtr, IntPtr, IntPtr)",
+            ["ntk_clipboard_detect_values_async"] = "Int32(UInt32, IntPtr, IntPtr, IntPtr, IntPtr, IntPtr)",
+            ["ntk_clipboard_detect_metadata_async"] = "Int32(IntPtr, IntPtr, IntPtr, IntPtr, IntPtr)",
+            ["ntk_clipboard_get_access_behavior_async"] = "Int32(IntPtr, IntPtr, IntPtr, IntPtr)",
+            ["ntk_clipboard_check_foreground_change_async"] = "Int32(IntPtr, IntPtr, IntPtr, IntPtr)",
+            ["ntk_clipboard_add_change_listener_async"] = "Int32(IntPtr, Double, IntPtr, IntPtr, IntPtr, IntPtr, out IntPtr)",
+            ["ntk_clipboard_listener_remove"] = "Void(IntPtr)",
+            ["ntk_clipboard_read_result_change_count"] = "Int64(IntPtr)",
+            ["ntk_clipboard_read_result_item_count"] = "UIntPtr(IntPtr)",
+            ["ntk_clipboard_read_result_item_type_count"] = "UIntPtr(IntPtr, UIntPtr)",
+            ["ntk_clipboard_read_result_item_type_at"] = "IntPtr(IntPtr, UIntPtr, UIntPtr, out UIntPtr)",
+            ["ntk_clipboard_read_result_data"] = "IntPtr(IntPtr, UIntPtr, IntPtr, out UIntPtr)",
+            ["ntk_clipboard_read_result_free"] = "Void(IntPtr)",
+            ["ntk_clipboard_snapshot_change_count"] = "Int64(IntPtr)",
+            ["ntk_clipboard_snapshot_item_count"] = "UIntPtr(IntPtr)",
+            ["ntk_clipboard_snapshot_item_type_count"] = "UIntPtr(IntPtr, UIntPtr)",
+            ["ntk_clipboard_snapshot_item_type_at"] = "IntPtr(IntPtr, UIntPtr, UIntPtr, out UIntPtr)",
+            ["ntk_clipboard_snapshot_matching_count"] = "UIntPtr(IntPtr)",
+            ["ntk_clipboard_snapshot_matching_at"] = "Int64(IntPtr, UIntPtr)",
+            ["ntk_clipboard_snapshot_free"] = "Void(IntPtr)",
+            ["ntk_clipboard_change_scope_kind"] = "Int32(IntPtr)",
+            ["ntk_clipboard_change_scope_name"] = "IntPtr(IntPtr, out UIntPtr)",
+            ["ntk_clipboard_change_count"] = "Int64(IntPtr)",
+            ["ntk_clipboard_change_free"] = "Void(IntPtr)",
         };
 
         private static string SignatureOf(MethodInfo method)
@@ -110,6 +187,19 @@ namespace JonghyunKim.NativeToolkit.Tests
         [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Dialog.MacDialogCApi.HelpCallback), "Void(IntPtr, UInt64)")]
         // ntk_share_result_fn: no request ID (Share design v3, D-9).
         [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Share.MacShareCApi.ResultCallback), "Void(IntPtr, Int32, UInt32, IntPtr)")]
+        // The 12 callback types of Clipboard.h: the detections' request ID comes second (F-1).
+        [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard.MacClipboardCApi.DoneCallback), "Void(IntPtr, Int32, UInt32)")]
+        [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard.MacClipboardCApi.ChangeCountCallback), "Void(IntPtr, Int32, UInt32, Int64)")]
+        [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard.MacClipboardCApi.ReadCallback), "Void(IntPtr, Int32, UInt32, IntPtr)")]
+        [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard.MacClipboardCApi.BytesCallback), "Void(IntPtr, Int32, UInt32, IntPtr)")]
+        [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard.MacClipboardCApi.SnapshotCallback), "Void(IntPtr, Int32, UInt32, IntPtr)")]
+        [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard.MacClipboardCApi.ScopeCallback), "Void(IntPtr, Int32, UInt32, Int32, IntPtr)")]
+        [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard.MacClipboardCApi.PatternsCallback), "Void(IntPtr, UInt64, Int32, UInt32, UInt32)")]
+        [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard.MacClipboardCApi.ValuesCallback), "Void(IntPtr, UInt64, Int32, UInt32, IntPtr)")]
+        [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard.MacClipboardCApi.MetadataCallback), "Void(IntPtr, UInt64, Int32, UInt32, UInt32, IntPtr)")]
+        [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard.MacClipboardCApi.AccessBehaviorCallback), "Void(IntPtr, Int32, UInt32, Int32)")]
+        [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard.MacClipboardCApi.BoolCallback), "Void(IntPtr, Int32, UInt32, Int32)")]
+        [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard.MacClipboardCApi.ChangeCallback), "Void(IntPtr, IntPtr)")]
         public void TheDialogCallbacksHaveTheHeadersSignatures(Type callback, string signature)
         {
             Assert.AreEqual(signature, SignatureOf(callback.GetMethod("Invoke")!));

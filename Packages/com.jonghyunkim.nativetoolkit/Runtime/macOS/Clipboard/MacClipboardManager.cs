@@ -5,14 +5,14 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
 {
     using System;
     using System.Collections.Generic;
-    using System.Runtime.InteropServices;
     using System.Threading;
     using JonghyunKim.NativeToolkit.Runtime.Common;
+    using JonghyunKim.NativeToolkit.Runtime.macOS.Common;
     using UnityEngine;
 
     /// <summary>
-    /// Singleton manager for macOS native clipboard operations.
-    /// Unavailable on a player until stage 3 moves it to native-toolkit 2.0.0's C ABI (see the remarks below).
+    /// Singleton manager for macOS native clipboard operations, on native-toolkit 2.0.0's C ABI
+    /// (artifact/macos/clipboard, C ABI design v5).
     /// <para>
     /// <b>Threading.</b> Every member, including <see cref="Instance"/>, must be used from the
     /// Unity main thread. Calling an instance method from another thread is rejected with
@@ -20,11 +20,16 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
     /// itself cannot be guarded, because it may create a GameObject before any check could run.
     /// </para>
     /// <para>
-    /// <b>Concurrency.</b> The native ABI carries no request identifier, so two concurrent calls to
-    /// the same operation would be indistinguishable when their callbacks arrive. Each operation is
-    /// therefore single-flight: a second call while one is pending fails immediately with
-    /// <see cref="MacClipboardErrorCodes.Busy"/> and leaves the pending call untouched. Different
-    /// operations still run concurrently.
+    /// <b>Concurrency.</b> Each operation is single-flight, as in 1.x: a second call while one is
+    /// pending fails immediately with <see cref="MacClipboardErrorCodes.Busy"/> and leaves the
+    /// pending call untouched. Different operations still run concurrently.
+    /// </para>
+    /// <para>
+    /// <b>Results decided during the call.</b> A check that 1.x made in its native layer (an empty
+    /// content, an item without representations, an invalid type, an empty filter or pattern set, an
+    /// interval out of range, a missing <see cref="ReadData"/> type) and a request the C ABI turns away
+    /// are reported on a later frame, through the same path as a completion, and the call keeps its
+    /// single-flight mark until then, as 1.x's did (design D-5).
     /// </para>
     /// <para>
     /// <b>Lifetime.</b> Destroying this Manager is not supported. Once <c>OnDestroy</c> has run,
@@ -34,19 +39,12 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
     /// </para>
     /// <para>
     /// <b>Request size.</b> <see cref="MacClipboardLimits.MaxRequestBytes"/> is the effective limit
-    /// callers see. It is smaller than the native limit and is enforced here, before the content is
-    /// base64 encoded, because the encoded form is a third larger again.
+    /// callers see. It is enforced here, as in 1.x.
     /// </para>
     /// <para>
     /// The class compiles for <c>UNITY_STANDALONE_OSX || UNITY_EDITOR</c> so it can be referenced
-    /// and tested from the Editor regardless of build target.
-    /// </para>
-    /// <para>
-    /// Unavailable on a player until stage 3 of the C ABI migration moves it to native-toolkit 2.0.0
-    /// (artifact/topics/macos-c-abi-2, 3-S design v3, 1.6): the 1.x bridge declarations are gone, and a
-    /// call that passes the argument checks is rejected with
-    /// <see cref="MacClipboardErrorCodes.BridgeUnavailable"/>, as in the Editor. The guard chain and
-    /// the result plumbing below stay for the Editor tests and for stage 3.
+    /// and tested from the Editor regardless of build target. In the Editor every call that passes
+    /// the argument checks is rejected with <see cref="MacClipboardErrorCodes.BridgeUnavailable"/>.
     /// </para>
     /// <para>
     /// Intentional deviation from the "log every parameter" rule in csharp.md: clipboard content
@@ -58,7 +56,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
     /// Two caller-supplied settings are logged by value as an exception: the uniform type
     /// identifier passed to <see cref="ReadData"/> and the interval passed to
     /// <see cref="StartObserving"/>. Neither is clipboard content, and each is the only way to
-    /// tell why the native layer rejected a call.
+    /// tell why a call was rejected.
     /// </para>
     /// <para>
     /// Intentional deviation from the "log on the first line of every method" rule in csharp.md:
@@ -81,6 +79,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
         // Captured on the main thread in Awake so every dispatch can enqueue without touching
         // UnityMainThreadDispatcher.Instance, whose getter creates a GameObject and is main-thread
         // only. The dispatcher owns itself (DontDestroyOnLoad); this is a non-owning reference.
+        // Taken again on the main thread when it was destroyed (design D-5).
         private static UnityMainThreadDispatcher? s_dispatcher;
         private static int s_mainThreadId;
         private static bool s_isTerminated;
@@ -215,31 +214,6 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
         /// </summary>
         public event Action<MacClipboardChangeEvent>? ClipboardChanged;
 
-        // ── Native interop ──────────────────────────────────────────────────────
-
-        // The C header declares isSuccess as Objective-C BOOL (1 byte: _Bool on arm64, signed char
-        // on x86_64). C# marshals a bare bool as a 4-byte Win32 BOOL by default, so the width is
-        // pinned explicitly. (The 1.x bridge's callback shapes; nothing calls them until stage 3.)
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void ClipboardJsonCallback(
-            [MarshalAs(UnmanagedType.I1)] bool isSuccess,
-            string? json,
-            long errorCode,
-            string? errorMessage);
-
-        // Same contract minus the payload, for the operations that return no value.
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void ClipboardCallback(
-            [MarshalAs(UnmanagedType.I1)] bool isSuccess,
-            long errorCode,
-            string? errorMessage);
-
-        // Change notifications carry only a payload: there is no success flag, because the native
-        // layer drops an event it cannot encode rather than reporting a failure.
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void ClipboardChangeCallback(string? eventJson);
-
-
         // ── Per-call callback slots ─────────────────────────────────────────────
         // One slot per operation. Single-flight caps the pending calls per operation at one, so a
         // single slot is enough. Touched only from the Unity main thread.
@@ -260,15 +234,61 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
         private static Action<MacClipboardOperationResult>? s_onStartObserving;
         private static Action<MacClipboardOperationResult>? s_onStopObserving;
 
-        // Change registrations, kept in two slots rather than one (5.6.5). The native layer leaves
-        // an existing observation running when a restart fails, so the previous registration must
-        // stay live until a restart actually succeeds. Only the active slot receives events.
+        // What a completion needs from its call and the C ABI does not hand back (D-7): the scope of the write, how
+        // a snapshot's matches are made, and the kind of pasteboard requested.
+        private static MacPasteboardScope s_copyScope = MacPasteboardScope.General;
+        private static MacPasteboardScope s_appendScope = MacPasteboardScope.General;
+        private static MacClipboardCApi.SnapshotMatch s_snapshotMatch;
+        private static MacPasteboardCreationRequestKind s_createKind;
+
+        // ── Change listeners (design D-2, D-8) ──────────────────────────────────
+        // The current listener delivers events to s_onChanged. A start adds a new listener as pending; it becomes
+        // current once its done and the restart's own foreground check have come, and only then is the previous one
+        // removed, so a failed restart keeps the observation it had (MC-33b). Each listener's user_data is its
+        // generation, never 0; events and completions of any other generation are dropped. A handle is set to zero
+        // before it is removed, so it is never removed twice (F-6).
+
+        private static IntPtr s_currentListener;
+        private static long s_currentGeneration;
         private static Action<MacClipboardChangeEvent>? s_onChanged;
+
+        private static IntPtr s_pendingListener;
+        private static long s_pendingGeneration;
         private static Action<MacClipboardChangeEvent>? s_pendingOnChanged;
+        private static MacPasteboardScope? s_pendingScope;
+
+        private static long s_lastGeneration;
+
+        // Whether the start holding the observation mark has not reported yet (the exception rule of D-8).
+        private static bool s_startResultPending;
 
         // Operations awaiting a native callback. Touched only from the Unity main thread (public
         // API is guarded, native callbacks arrive on the main thread), so no lock is needed.
         private static readonly HashSet<string> s_inFlight = new();
+
+        // ── Results decided during a call (design D-5) ──────────────────────────
+        // Kept in order with the frame they were queued in. MacClipboardLaterPump hands them to the operation's
+        // completion path on a later frame; the call keeps its mark until then. Dropped after destroy or reset.
+
+        private readonly struct Later
+        {
+            internal Later(int frame, int lifetime, string operation, Action fire)
+            {
+                Frame = frame;
+                Lifetime = lifetime;
+                Operation = operation;
+                Fire = fire;
+            }
+
+            internal int Frame { get; }
+            internal int Lifetime { get; }
+            internal string Operation { get; }
+            internal Action Fire { get; }
+        }
+
+        private static readonly List<Later> s_later = new();
+        private static int s_lifetime;
+        private static MacClipboardLaterPump? s_pump;
 
         // ── Lifecycle ───────────────────────────────────────────────────────────
 
@@ -318,23 +338,26 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
         }
 
         /// <summary>
-        /// Stops native observation during teardown, bypassing the guard chain.
-        /// <para>
-        /// Bypassing is safe for managed state: the tombstone is already set, so no new operation
-        /// can start and every arriving callback is discarded. It is <b>not</b> safe for native
-        /// state on its own, because the native start and stop tasks carry no ordering guarantee: a
-        /// start submitted just before teardown can run after this stop and leave the poller
-        /// running. That gap is closed by reissuing this stop when a late successful start arrives
-        /// (see <see cref="HandleObservationControlCallback"/>).
-        /// </para>
+        /// Removes the current listener and the one a restart added, each once (design D-8, R-6), whatever stage
+        /// the restart was in. Their late completions and events are discarded by the tombstone.
         /// </summary>
         private static void StopObservingForTeardown()
         {
-#if UNITY_EDITOR
-            // The P/Invoke below compiles to nothing in the Editor, so the call itself is what
-            // tests observe. Counts every issuance, teardown's own included (see the seam docs).
-            TeardownStopIssueCountForTests++;
-#endif
+            IntPtr current = s_currentListener;
+            IntPtr pending = s_pendingListener;
+            s_currentListener = IntPtr.Zero;
+            s_pendingListener = IntPtr.Zero;
+            s_currentGeneration = 0;
+            s_pendingGeneration = 0;
+            Debug.Log($"[{LogTag}][{nameof(StopObservingForTeardown)}] current: {current != IntPtr.Zero}, pending: {pending != IntPtr.Zero}");
+            try
+            {
+                if (current != IntPtr.Zero) MacClipboardNative.RemoveListener(current);
+            }
+            finally
+            {
+                if (pending != IntPtr.Zero) MacClipboardNative.RemoveListener(pending);
+            }
         }
 
         /// <summary>
@@ -378,13 +401,11 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
 
 #if UNITY_EDITOR
         /// <summary>
-        /// Test-only reset of the lifetime tombstone and all static call state.
+        /// Test-only reset of the lifetime tombstone, all static call state and the native table.
         /// <para>
-        /// Safe in the Editor because no native call is ever issued there (every operation is
-        /// rejected before reaching P/Invoke, unless a test opts in through
-        /// <see cref="BridgeAvailableOverrideForTests"/>, and even then the P/Invoke compiles to
-        /// nothing), so no callback can be outstanding. Compiled out of player builds precisely
-        /// because that reasoning does not hold on device.
+        /// Safe in the Editor because no native call is ever issued there (the native table's
+        /// defaults accept a call without making it), so no callback can be outstanding. Compiled
+        /// out of player builds precisely because that reasoning does not hold on device.
         /// </para>
         /// </summary>
         internal static void ResetForTests() => ResetCore();
@@ -402,10 +423,13 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             s_callbackThreadMismatches = 0;
             s_callbackThreadReported = 0;
             s_callbackMismatchReported = 0;
+            s_currentListener = IntPtr.Zero;
+            s_pendingListener = IntPtr.Zero;
+            s_lastGeneration = 0;
 #if UNITY_EDITOR
             BridgeAvailableOverrideForTests = false;
             MaxRequestBytesOverrideForTests = null;
-            TeardownStopIssueCountForTests = 0;
+            MacClipboardNative.Reset();
 #endif
             ClearAllPendingCallbacks();
         }
@@ -429,6 +453,16 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             s_onStopObserving = null;
             s_onChanged = null;
             s_pendingOnChanged = null;
+            s_pendingScope = null;
+            s_currentGeneration = 0;
+            s_pendingGeneration = 0;
+            s_startResultPending = false;
+            s_copyScope = MacPasteboardScope.General;
+            s_appendScope = MacPasteboardScope.General;
+
+            // The results decided during a call belong to this lifetime (D-5, R-13).
+            s_later.Clear();
+            s_lifetime++;
 
             s_inFlight.Clear();
         }
@@ -456,19 +490,20 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
 
 #if UNITY_EDITOR
         /// <summary>
-        /// Test-only switch that makes the guard chain treat the bridge as reachable, so tests can
+        /// Test-only switch that makes the guard chain treat the C ABI as reachable, so tests can
         /// drive the real pending slots, in-flight set and rejection paths instead of a stand-in
         /// state model.
         /// <para>
-        /// It does not disable any safety guard: the native call compiles to nothing in the Editor,
-        /// so an operation started this way stays pending until a test delivers its result through
-        /// one of the Complete*ForTests seams. Compiled out of player builds.
+        /// It does not disable any safety guard: the native table's Editor defaults accept a call
+        /// without making it, so an operation started this way stays pending until a test delivers
+        /// its result through one of the internal <c>Complete*</c> functions. Compiled out of player
+        /// builds.
         /// </para>
         /// </summary>
         internal static bool BridgeAvailableOverrideForTests { get; set; }
 
         /// <summary>
-        /// Test-only override of the request size limit, so the 
+        /// Test-only override of the request size limit, so the
         /// <see cref="MacClipboardErrorCodes.RequestTooLarge"/> path can be driven with a small
         /// payload. <see cref="MacClipboardLimits.MaxRequestBytes"/> is a const and cannot be
         /// swapped, and allocating the real 32 MiB would make the test needlessly heavy.
@@ -477,18 +512,39 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
 #endif
 
         /// <summary>
-        /// Whether an operation may go on to the native layer. Never on a player until stage 3 of the C ABI
-        /// migration moves Clipboard to native-toolkit 2.0.0 (artifact/topics/macos-c-abi-2, 3-S design v3,
-        /// 1.6): the 1.x bridge is gone, so a player rejects every call that passes the argument checks with
-        /// <see cref="MacClipboardErrorCodes.BridgeUnavailable"/>, as the Editor always did.
+        /// Whether an operation may go on to the C ABI: a macOS player whose native-toolkit speaks
+        /// major version 2 (design D-1). The Editor reads the test switch.
         /// </summary>
         private static bool IsBridgeAvailable()
         {
 #if UNITY_EDITOR
             return BridgeAvailableOverrideForTests;
 #else
-            return false;
+            return MacNativeToolkitCApi.IsAvailable;
 #endif
+        }
+
+        // ── Dispatcher ──────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// The dispatcher to enqueue on. Main thread only: Unity's null operator is used deliberately,
+        /// so a dispatcher whose GameObject was destroyed is detected, and it is taken again (design D-5,
+        /// R3-3). Enqueuing onto a destroyed dispatcher would succeed silently and the result would never
+        /// be flushed by Update.
+        /// </summary>
+        private static UnityMainThreadDispatcher? LiveDispatcher(string caller)
+        {
+            UnityMainThreadDispatcher? dispatcher = s_dispatcher;
+            if (dispatcher != null) return dispatcher;
+            if (!Application.isPlaying)
+            {
+                Debug.LogError($"[{LogTag}][{caller}] No dispatcher; result dropped.");
+                return null;
+            }
+            Debug.LogWarning($"[{LogTag}][{caller}] The dispatcher was destroyed; taking it again.");
+            dispatcher = UnityMainThreadDispatcher.Instance;
+            s_dispatcher = dispatcher;
+            return dispatcher;
         }
 
         // ── Rejection dispatch ──────────────────────────────────────────────────
@@ -507,15 +563,8 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             Action<TResult>? common,
             Action<TResult>? rejectedCallback)
         {
-            // Main-thread path: Unity's null operator is used deliberately, so a dispatcher whose
-            // GameObject was destroyed is detected. Enqueuing onto a destroyed dispatcher would
-            // succeed silently and the result would never be flushed by Update.
-            UnityMainThreadDispatcher? dispatcher = s_dispatcher;
-            if (dispatcher == null)
-            {
-                Debug.LogError($"[{LogTag}][{nameof(DispatchRejectedResult)}] No dispatcher; result dropped.");
-                return;
-            }
+            UnityMainThreadDispatcher? dispatcher = LiveDispatcher(nameof(DispatchRejectedResult));
+            if (dispatcher == null) return;
             dispatcher.Enqueue(() => InvokeInOrder(result, common, rejectedCallback));
         }
 
@@ -603,12 +652,14 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
         private static string RequestTooLargeMessage(long limitBytes) =>
             $"Clipboard content exceeds the {limitBytes} byte request limit.";
 
+        private const string UndefinedPatternMessage = "patterns contain a value outside MacClipboardDetectionPattern.";
+
         /// <summary>
         /// Runs stages 1 to 4 of the guard chain: main thread, tombstone, arguments, platform.
         /// <para>
-        /// It deliberately stops short of the in-flight marker so the caller can build its request
-        /// JSON in between. Building before taking the marker means a failure there cannot strand
-        /// the marker and make the operation permanently busy for the rest of the process.
+        /// It deliberately stops short of the in-flight marker so the caller can check its request
+        /// in between: a failure there cannot strand the marker. After the main-thread check it
+        /// also makes sure the later pump exists (design D-5, C4-1).
         /// </para>
         /// </summary>
         /// <typeparam name="TResult">Result type of the operation.</typeparam>
@@ -638,6 +689,8 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
                     operation);
                 return false;
             }
+
+            EnsurePump();
 
             // 2. Destroyed. Rejected regardless of argument validity.
             if (s_isTerminated)
@@ -680,6 +733,49 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
         }
 
         /// <summary>
+        /// Stage 5: a check of the request that 1.x made before its busy mark, rejected at once without taking
+        /// the marker (design D-4 (b) and (d), and the undefined pattern).
+        /// </summary>
+        private static bool RejectNow<TResult>(
+            string operation,
+            int code,
+            string message,
+            Func<Action<TResult>?> commonSelector,
+            Action<TResult>? onResult,
+            Func<int, string, TResult> failure)
+        {
+            Debug.LogWarning($"[{LogTag}] {operation} rejected: {code}");
+            DispatchRejectedResult(failure(code, message), commonSelector(), onResult);
+            return true;
+        }
+
+        /// <summary>Stage 5 for a scope: a name with U+0000 is 1505 at once (design D-4 (d), a known difference).</summary>
+        private static bool RejectInvalidName<TResult>(
+            string operation,
+            MacPasteboardScope? scope,
+            Func<Action<TResult>?> commonSelector,
+            Action<TResult>? onResult,
+            Func<int, string, TResult> failure) =>
+            MacClipboardCApi.HasInvalidName(scope) && RejectNow(
+                operation, MacClipboardErrorCodes.InvalidPasteboardName,
+                MacClipboardCApi.Message(MacClipboardErrorCodes.InvalidPasteboardName), commonSelector, onResult, failure);
+
+        /// <summary>Stage 6: takes the single-flight marker, or rejects the call as busy.</summary>
+        private static bool TryTakeMarker<TResult>(
+            string operation,
+            string key,
+            string busyMessage,
+            Func<Action<TResult>?> commonSelector,
+            Action<TResult>? onResult,
+            Func<int, string, TResult> failure)
+        {
+            if (TryBeginOperation(s_inFlight, key)) return true;
+            Debug.LogWarning($"[{LogTag}] {operation} rejected: already in progress.");
+            DispatchRejectedResult(failure(MacClipboardErrorCodes.Busy, busyMessage), commonSelector(), onResult);
+            return false;
+        }
+
+        /// <summary>
         /// Effective request size limit. The Editor reads a test override first, because
         /// <see cref="MacClipboardLimits.MaxRequestBytes"/> is a const and cannot be swapped.
         /// </summary>
@@ -701,9 +797,8 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
         /// the public API instead of being returned as a result.
         /// </para>
         /// <para>
-        /// Null items and null representation values count as zero rather than being rejected.
-        /// Throwing here would break the "rejections come back as results" contract, and the
-        /// base64 step later on already turns them into a clean BridgeUnavailable failure.
+        /// Null items and null representation values count as zero rather than being rejected
+        /// here: the next stage reports them, as 1.x did (design D-4 (b)).
         /// </para>
         /// </summary>
         private static (int Code, string Message)? ValidateRequestSize(MacClipboardContent content)
@@ -732,14 +827,9 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
 
         private static void Dispatch<TResult>(TResult result, Action<TResult>? common, Action<TResult>? perCall)
         {
-            // Native callbacks arrive on the main thread, so Unity's null operator applies here too
-            // and catches a destroyed dispatcher (see DispatchRejectedResult).
-            UnityMainThreadDispatcher? dispatcher = s_dispatcher;
-            if (dispatcher == null)
-            {
-                Debug.LogError($"[{LogTag}][{nameof(Dispatch)}] No dispatcher; result dropped.");
-                return;
-            }
+            // Completions arrive on the main thread, so Unity's null operator applies here too.
+            UnityMainThreadDispatcher? dispatcher = LiveDispatcher(nameof(Dispatch));
+            if (dispatcher == null) return;
             dispatcher.Enqueue(() =>
             {
                 // Runs on the main thread, which is where the callback-thread diagnostic may
@@ -814,7 +904,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
                 case MacClipboardOperations.RemovePasteboard:
                     { var cb = s_onRemovePasteboard; s_onRemovePasteboard = null; return cb; }
                 case MacClipboardOperations.StartObserving:
-                    { var cb = s_onStartObserving; s_onStartObserving = null; return cb; }
+                    { var cb = s_onStartObserving; s_onStartObserving = null; s_startResultPending = false; return cb; }
                 case MacClipboardOperations.StopObserving:
                     { var cb = s_onStopObserving; s_onStopObserving = null; return cb; }
                 default: return null;
@@ -887,10 +977,76 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
         /// <summary>
         /// Delivers a change event. Unlike the operation results this owns no in-flight marker and
         /// clears no slot: a registration serves every event until observation is replaced or
-        /// stopped. Only the active registration is used, never the pending one.
+        /// stopped. Only the current registration is used, never the pending one.
         /// </summary>
         private static void FireClipboardChanged(MacClipboardChangeEvent changeEvent) =>
             Dispatch(changeEvent, _instance?.ClipboardChanged, s_onChanged);
+
+        // ── Results decided during a call (design D-5) ──────────────────────────
+
+        /// <summary>
+        /// The pump on a GameObject of its own, created when there is none (also after it was destroyed). Main
+        /// thread only; nothing in edit mode, where no frame runs.
+        /// </summary>
+        private static void EnsurePump()
+        {
+            if (s_pump != null || !Application.isPlaying) return;
+            Debug.Log($"[{LogTag}][{nameof(EnsurePump)}] Creating the later pump.");
+            var go = new GameObject(nameof(MacClipboardLaterPump));
+            DontDestroyOnLoad(go);
+            s_pump = go.AddComponent<MacClipboardLaterPump>();
+        }
+
+        /// <summary>
+        /// Queues a result decided during the call for the operation's normal completion path (<paramref name="fire"/>
+        /// calls its Fire* helper) on a later frame. The call keeps its slot and marker until then, so a second call
+        /// in the same frame is still busy (MC-14b).
+        /// </summary>
+        private static void CompleteLater(string operation, Action fire)
+        {
+            Debug.Log($"[{LogTag}][{nameof(CompleteLater)}] operation: {operation}, frame: {Time.frameCount}");
+            EnsurePump();
+            s_later.Add(new Later(Time.frameCount, s_lifetime, operation, fire));
+        }
+
+        /// <summary>Queues a failure decided during the call (design D-4, D-5).</summary>
+        private static void FailLater(string operation, int code, Action<int, string> fail)
+        {
+            Debug.LogWarning($"[{LogTag}] {operation} failed: {code}");
+            CompleteLater(operation, () => fail(code, MacClipboardCApi.Message(code)));
+        }
+
+        /// <summary>
+        /// Runs the results queued before <paramref name="frame"/>, in order, through their completion paths.
+        /// Those queued in <paramref name="frame"/> wait for the next one, also those a callback queues while it
+        /// runs, so a callback that calls again cannot keep one frame going (R-1). Called by
+        /// <see cref="MacClipboardLaterPump"/> every frame; internal for the Editor's tests.
+        /// </summary>
+        internal static void DeliverLater(int frame)
+        {
+            if (s_later.Count == 0 || s_later[0].Frame >= frame) return;
+            int handed = 0;
+            while (s_later.Count > 0 && s_later[0].Frame < frame)
+            {
+                Later later = s_later[0];
+                s_later.RemoveAt(0);
+                if (s_isTerminated || later.Lifetime != s_lifetime)
+                {
+                    Debug.LogWarning($"[{LogTag}][{nameof(DeliverLater)}] A {later.Operation} result of an ended lifetime was dropped.");
+                    continue;
+                }
+                try
+                {
+                    later.Fire();
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogError($"[{LogTag}][{nameof(DeliverLater)}] {later.Operation}: {ex.Message}");
+                }
+                handed++;
+            }
+            Debug.Log($"[{LogTag}][{nameof(DeliverLater)}] frame: {frame}, handed: {handed}, waiting: {s_later.Count}");
+        }
 
         // ── Public API ──────────────────────────────────────────────────────────
 
@@ -925,11 +1081,10 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
         {
             const string op = MacClipboardOperations.Copy;
 
-            // Lifted into locals because stages 5 and 6 dispatch their own rejections and need the
-            // same two pieces; written inline they would not survive past TryPassGuards.
             Func<Action<MacClipboardOwnershipResult>?> commonSelector = () => this.OwnershipChanged;
             Func<int, string, MacClipboardOwnershipResult> failure =
                 (code, message) => MacClipboardOwnershipResult.Failure(op, code, message);
+            Action<int, string> fail = (code, message) => FireOwnershipResult(failure(code, message), op);
 
             if (!TryPassGuards(
                     op,
@@ -948,45 +1103,33 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
                       $"hasCallback: {onResult != null}");
 
             // Stage 5. Failing here has not taken the in-flight marker yet, so it is a rejection.
-            string contentJson;
-            string scopeJson;
-            string? optionsJson;
-            try
+            if (MacClipboardCApi.HasNullElement(content) &&
+                RejectNow(op, MacClipboardErrorCodes.BridgeUnavailable, CouldNotStartMessage(op), commonSelector, onResult, failure))
             {
-                contentJson = MacClipboardJsonBuilder.BuildContentJson(content);
-                scopeJson = MacClipboardJsonBuilder.BuildScopeJson(scope ?? MacPasteboardScope.General);
-                optionsJson = MacClipboardJsonBuilder.BuildOptionsJson(options);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"[{LogTag}][{nameof(Copy)}] build: {ex.Message}");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.BridgeUnavailable, CouldNotStartMessage(op)),
-                    commonSelector(), onResult);
                 return;
             }
+            if (RejectInvalidName(op, scope, commonSelector, onResult, failure)) return;
 
             // Stage 6. From here on this call owns the marker.
-            if (!TryBeginOperation(s_inFlight, op))
-            {
-                Debug.LogWarning($"[{LogTag}] {op} rejected: already in progress.");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.Busy, BusyMessage(op)),
-                    commonSelector(), onResult);
-                return;
-            }
+            if (!TryTakeMarker(op, op, BusyMessage(op), commonSelector, onResult, failure)) return;
 
             // Stage 7.
             s_onCopy = onResult;
-            InvokeNative(
-                op,
-                op,
-                nativeCall: () => { },
-                // Copy does not return MacClipboardOperationResult, so the default fallback would
-                // send the wrong result type to the wrong event and leak s_onCopy.
-                onNativeFailureResult: message => FireOwnershipResult(
-                    MacClipboardOwnershipResult.Failure(op, MacClipboardErrorCodes.BridgeUnavailable, message),
-                    op));
+            s_copyScope = scope ?? MacPasteboardScope.General;
+            int? invalid = MacClipboardCApi.CheckContent(content);
+            if (invalid.HasValue)
+            {
+                FailLater(op, invalid.Value, fail);
+                return;
+            }
+            InvokeNative(op, op, fail, nativeCall: allocated =>
+            {
+                IntPtr nativeContent = MacClipboardCApi.BuildContent(content, allocated);
+                IntPtr nativeOptions = MacClipboardCApi.BuildOptions(options, allocated);
+                IntPtr nativeScope = MacClipboardCApi.BuildScope(scope, allocated);
+                return MacClipboardNative.Enter(op, () => MacClipboardCApi.ntk_clipboard_copy_async(
+                    nativeContent, nativeOptions, nativeScope, MacClipboardNative.OnCopyPointer, IntPtr.Zero, IntPtr.Zero));
+            });
         }
 
         /// <summary>
@@ -1012,6 +1155,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             Func<Action<MacClipboardOwnershipResult>?> commonSelector = () => this.OwnershipChanged;
             Func<int, string, MacClipboardOwnershipResult> failure =
                 (code, message) => MacClipboardOwnershipResult.Failure(op, code, message);
+            Action<int, string> fail = (code, message) => FireOwnershipResult(failure(code, message), op);
 
             if (!TryPassGuards(
                     op,
@@ -1037,49 +1181,41 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             Debug.Log($"[{LogTag}][{nameof(Append)}] itemCount: {content.Items.Count}, " +
                       $"scopeKind: {ownership.Scope.Kind}, hasCallback: {onResult != null}");
 
-            string contentJson;
-            string ownershipJson;
-            try
+            if (MacClipboardCApi.HasNullElement(content) &&
+                RejectNow(op, MacClipboardErrorCodes.BridgeUnavailable, CouldNotStartMessage(op), commonSelector, onResult, failure))
             {
-                contentJson = MacClipboardJsonBuilder.BuildContentJson(content);
-                ownershipJson = MacClipboardJsonBuilder.BuildOwnershipJson(ownership);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"[{LogTag}][{nameof(Append)}] build: {ex.Message}");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.BridgeUnavailable, CouldNotStartMessage(op)),
-                    commonSelector(), onResult);
                 return;
             }
+            if (RejectInvalidName(op, ownership.Scope, commonSelector, onResult, failure)) return;
 
-            if (!TryBeginOperation(s_inFlight, op))
-            {
-                Debug.LogWarning($"[{LogTag}] {op} rejected: already in progress.");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.Busy, BusyMessage(op)),
-                    commonSelector(), onResult);
-                return;
-            }
+            if (!TryTakeMarker(op, op, BusyMessage(op), commonSelector, onResult, failure)) return;
 
             s_onAppend = onResult;
-            InvokeNative(
-                op,
-                op,
-                nativeCall: () => { },
-                onNativeFailureResult: message => FireOwnershipResult(
-                    MacClipboardOwnershipResult.Failure(op, MacClipboardErrorCodes.BridgeUnavailable, message),
-                    op));
+            s_appendScope = ownership.Scope;
+            int? invalid = MacClipboardCApi.CheckContent(content);
+            if (invalid.HasValue)
+            {
+                FailLater(op, invalid.Value, fail);
+                return;
+            }
+            InvokeNative(op, op, fail, nativeCall: allocated =>
+            {
+                IntPtr nativeContent = MacClipboardCApi.BuildContent(content, allocated);
+                IntPtr nativeOwnership = MacClipboardCApi.BuildOwnership(ownership, allocated);
+                return MacClipboardNative.Enter(op, () => MacClipboardCApi.ntk_clipboard_append_async(
+                    nativeContent, nativeOwnership, MacClipboardNative.OnAppendPointer, IntPtr.Zero, IntPtr.Zero));
+            });
         }
 
         /// <summary>
         /// Reads every item on a pasteboard, with all their representations.
         /// Unity main thread only.
         /// <para>
-        /// The payload is materialised twice on the way in, once as base64 and once decoded, so a
-        /// large pasteboard costs several times its own size in memory. That cost cannot be capped
-        /// from C#. When the pasteboard may be large, call the snapshot API first and read only the
-        /// types that are actually needed.
+        /// A large pasteboard costs several times its own size in memory on the way in. When the
+        /// pasteboard may be large, call the snapshot API first and read only the types that are
+        /// actually needed. A representation larger than
+        /// <see cref="MacClipboardLimits.MaxResponseBytesPerRepresentation"/> fails the read with
+        /// <see cref="MacClipboardErrorCodes.ResponseParseFailed"/>.
         /// </para>
         /// <para>
         /// <b>Reading is not the mirror of writing.</b> The pasteboard derives types, so content
@@ -1108,36 +1244,16 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
 
             Debug.Log($"[{LogTag}][{nameof(Read)}] hasScope: {scope != null}, hasCallback: {onResult != null}");
 
-            string scopeJson;
-            try
-            {
-                scopeJson = MacClipboardJsonBuilder.BuildScopeJson(scope ?? MacPasteboardScope.General);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"[{LogTag}][{nameof(Read)}] build: {ex.Message}");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.BridgeUnavailable, CouldNotStartMessage(op)),
-                    commonSelector(), onResult);
-                return;
-            }
-
-            if (!TryBeginOperation(s_inFlight, op))
-            {
-                Debug.LogWarning($"[{LogTag}] {op} rejected: already in progress.");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.Busy, BusyMessage(op)),
-                    commonSelector(), onResult);
-                return;
-            }
+            if (RejectInvalidName(op, scope, commonSelector, onResult, failure)) return;
+            if (!TryTakeMarker(op, op, BusyMessage(op), commonSelector, onResult, failure)) return;
 
             s_onRead = onResult;
-            InvokeNative(
-                op,
-                op,
-                nativeCall: () => { },
-                onNativeFailureResult: message => FireReadResult(
-                    MacClipboardReadResult.Failure(MacClipboardErrorCodes.BridgeUnavailable, message)));
+            InvokeNative(op, op, (code, message) => FireReadResult(failure(code, message)), nativeCall: allocated =>
+            {
+                IntPtr nativeScope = MacClipboardCApi.BuildScope(scope, allocated);
+                return MacClipboardNative.Enter(op, () => MacClipboardCApi.ntk_clipboard_read_async(
+                    nativeScope, MacClipboardNative.OnReadPointer, IntPtr.Zero, IntPtr.Zero));
+            });
         }
 
         /// <summary>
@@ -1146,7 +1262,9 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
         /// <para>
         /// A type that is not on the pasteboard is a success with <c>Data == null</c>, not a
         /// failure. So is a type identifier that does not exist at all: the native layer does not
-        /// validate it, and neither can this side.
+        /// validate it, and neither can this side. A null or empty type fails with
+        /// <see cref="MacClipboardErrorCodes.ContractViolation"/>, and so does one that is empty up
+        /// to its first U+0000, which is where the native string ends.
         /// </para>
         /// <para>
         /// As with <see cref="Read"/>, no read is guaranteed to be invisible to the user.
@@ -1165,50 +1283,37 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             Func<Action<MacClipboardReadDataResult>?> commonSelector = () => this.ReadDataCompleted;
             Func<int, string, MacClipboardReadDataResult> failure =
                 (code, message) => MacClipboardReadDataResult.Failure(code, message);
+            Action<int, string> fail = (code, message) => FireReadDataResult(failure(code, message));
 
-            // utType is deliberately not validated here: a null or empty one is rejected natively
-            // with ContractViolation, and duplicating that check would give one condition two
-            // different error codes.
             if (!TryPassGuards(op, onResult, commonSelector, failure))
             {
                 return;
             }
 
             // The identifier is logged by value: it is a public type name, never clipboard
-            // content, and it is the only way to tell which argument a native 1302 refers to.
+            // content, and it is the only way to tell which argument a 1302 refers to.
             Debug.Log($"[{LogTag}][{nameof(ReadData)}] utType: {utType}, " +
                       $"hasScope: {scope != null}, hasCallback: {onResult != null}");
 
-            string scopeJson;
-            try
-            {
-                scopeJson = MacClipboardJsonBuilder.BuildScopeJson(scope ?? MacPasteboardScope.General);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"[{LogTag}][{nameof(ReadData)}] build: {ex.Message}");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.BridgeUnavailable, CouldNotStartMessage(op)),
-                    commonSelector(), onResult);
-                return;
-            }
-
-            if (!TryBeginOperation(s_inFlight, op))
-            {
-                Debug.LogWarning($"[{LogTag}] {op} rejected: already in progress.");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.Busy, BusyMessage(op)),
-                    commonSelector(), onResult);
-                return;
-            }
+            if (RejectInvalidName(op, scope, commonSelector, onResult, failure)) return;
+            if (!TryTakeMarker(op, op, BusyMessage(op), commonSelector, onResult, failure)) return;
 
             s_onReadData = onResult;
-            InvokeNative(
-                op,
-                op,
-                nativeCall: () => { },
-                onNativeFailureResult: message => FireReadDataResult(
-                    MacClipboardReadDataResult.Failure(MacClipboardErrorCodes.BridgeUnavailable, message)));
+            // 1.x passed the type as a C string and its native layer answered 1302 for a missing one, after the
+            // busy mark (design D-4 (c) and (f)).
+            string? type = MacClipboardCApi.CutAtNul(utType);
+            if (string.IsNullOrEmpty(type))
+            {
+                FailLater(op, MacClipboardErrorCodes.ContractViolation, fail);
+                return;
+            }
+            InvokeNative(op, op, fail, nativeCall: allocated =>
+            {
+                IntPtr nativeType = MacNativeToolkitCApi.AllocUtf8(type, allocated);
+                IntPtr nativeScope = MacClipboardCApi.BuildScope(scope, allocated);
+                return MacClipboardNative.Enter(op, () => MacClipboardCApi.ntk_clipboard_read_data_async(
+                    nativeType, nativeScope, MacClipboardNative.OnReadDataPointer, IntPtr.Zero, IntPtr.Zero));
+            });
         }
 
         /// <summary>
@@ -1234,36 +1339,16 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
 
             Debug.Log($"[{LogTag}][{nameof(Clear)}] hasScope: {scope != null}, hasCallback: {onResult != null}");
 
-            string scopeJson;
-            try
-            {
-                scopeJson = MacClipboardJsonBuilder.BuildScopeJson(scope ?? MacPasteboardScope.General);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"[{LogTag}][{nameof(Clear)}] build: {ex.Message}");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.BridgeUnavailable, CouldNotStartMessage(op)),
-                    commonSelector(), onResult);
-                return;
-            }
-
-            if (!TryBeginOperation(s_inFlight, op))
-            {
-                Debug.LogWarning($"[{LogTag}] {op} rejected: already in progress.");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.Busy, BusyMessage(op)),
-                    commonSelector(), onResult);
-                return;
-            }
+            if (RejectInvalidName(op, scope, commonSelector, onResult, failure)) return;
+            if (!TryTakeMarker(op, op, BusyMessage(op), commonSelector, onResult, failure)) return;
 
             s_onClear = onResult;
-            InvokeNative(
-                op,
-                op,
-                nativeCall: () => { },
-                onNativeFailureResult: message => FireClearResult(
-                    MacClipboardChangeCountResult.Failure(MacClipboardErrorCodes.BridgeUnavailable, message)));
+            InvokeNative(op, op, (code, message) => FireClearResult(failure(code, message)), nativeCall: allocated =>
+            {
+                IntPtr nativeScope = MacClipboardCApi.BuildScope(scope, allocated);
+                return MacClipboardNative.Enter(op, () => MacClipboardCApi.ntk_clipboard_clear_async(
+                    nativeScope, MacClipboardNative.OnClearPointer, IntPtr.Zero, IntPtr.Zero));
+            });
         }
 
         /// <summary>
@@ -1280,9 +1365,9 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
         /// </para>
         /// </summary>
         /// <param name="matchingTypes">
-        /// Types to match, or <c>null</c> to request no matching. An empty list is not the same as
-        /// <c>null</c>: the native layer rejects it with
-        /// <see cref="MacClipboardErrorCodes.EmptyTypeFilter"/>.
+        /// Types to match, or <c>null</c> to request no matching, in which case every item matches.
+        /// An empty list is not the same as <c>null</c>: it fails with
+        /// <see cref="MacClipboardErrorCodes.EmptyTypeFilter"/>. A type containing U+0000 matches nothing.
         /// </param>
         /// <param name="scope">Target pasteboard, or <c>null</c> for the general pasteboard.</param>
         /// <param name="onResult">Optional per-call callback. <see cref="SnapshotCompleted"/> always fires first.</param>
@@ -1296,6 +1381,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             Func<Action<MacClipboardSnapshotResult>?> commonSelector = () => this.SnapshotCompleted;
             Func<int, string, MacClipboardSnapshotResult> failure =
                 (code, message) => MacClipboardSnapshotResult.Failure(code, message);
+            Action<int, string> fail = (code, message) => FireSnapshotResult(failure(code, message));
 
             if (!TryPassGuards(op, onResult, commonSelector, failure))
             {
@@ -1306,38 +1392,30 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
                       $"hasMatchingTypes: {matchingTypes != null}, hasScope: {scope != null}, " +
                       $"hasCallback: {onResult != null}");
 
-            string scopeJson;
-            string? matchingTypesJson;
-            try
+            if (MacClipboardCApi.HasNullElement(matchingTypes) &&
+                RejectNow(op, MacClipboardErrorCodes.BridgeUnavailable, CouldNotStartMessage(op), commonSelector, onResult, failure))
             {
-                scopeJson = MacClipboardJsonBuilder.BuildScopeJson(scope ?? MacPasteboardScope.General);
-                matchingTypesJson = MacClipboardJsonBuilder.BuildMatchingTypesJson(matchingTypes);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"[{LogTag}][{nameof(Snapshot)}] build: {ex.Message}");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.BridgeUnavailable, CouldNotStartMessage(op)),
-                    commonSelector(), onResult);
                 return;
             }
-
-            if (!TryBeginOperation(s_inFlight, op))
-            {
-                Debug.LogWarning($"[{LogTag}] {op} rejected: already in progress.");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.Busy, BusyMessage(op)),
-                    commonSelector(), onResult);
-                return;
-            }
+            if (RejectInvalidName(op, scope, commonSelector, onResult, failure)) return;
+            if (!TryTakeMarker(op, op, BusyMessage(op), commonSelector, onResult, failure)) return;
 
             s_onSnapshot = onResult;
-            InvokeNative(
-                op,
-                op,
-                nativeCall: () => { },
-                onNativeFailureResult: message => FireSnapshotResult(
-                    MacClipboardSnapshotResult.Failure(MacClipboardErrorCodes.BridgeUnavailable, message)));
+            if (matchingTypes != null && matchingTypes.Count == 0)
+            {
+                FailLater(op, MacClipboardErrorCodes.EmptyTypeFilter, fail);
+                return;
+            }
+            string[]? filter = MacClipboardCApi.SnapshotFilter(matchingTypes, out MacClipboardCApi.SnapshotMatch match);
+            s_snapshotMatch = match;
+            InvokeNative(op, op, fail, nativeCall: allocated =>
+            {
+                IntPtr nativeTypes = filter == null ? IntPtr.Zero : MacNativeToolkitCApi.AllocStringArray(filter, allocated);
+                var count = (UIntPtr)(ulong)(filter?.Length ?? 0);
+                IntPtr nativeScope = MacClipboardCApi.BuildScope(scope, allocated);
+                return MacClipboardNative.Enter(op, () => MacClipboardCApi.ntk_clipboard_get_snapshot_async(
+                    nativeTypes, count, nativeScope, MacClipboardNative.OnSnapshotPointer, IntPtr.Zero, IntPtr.Zero));
+            });
         }
 
         /// <summary>
@@ -1374,36 +1452,22 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             Debug.Log($"[{LogTag}][{nameof(CreatePasteboard)}] kind: {request.Kind}, " +
                       $"hasCallback: {onResult != null}");
 
-            string requestJson;
-            try
+            if (MacClipboardCApi.HasNul(request.Name) &&
+                RejectNow(op, MacClipboardErrorCodes.InvalidPasteboardName,
+                    MacClipboardCApi.Message(MacClipboardErrorCodes.InvalidPasteboardName), commonSelector, onResult, failure))
             {
-                requestJson = MacClipboardJsonBuilder.BuildCreateRequestJson(request);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"[{LogTag}][{nameof(CreatePasteboard)}] build: {ex.Message}");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.BridgeUnavailable, CouldNotStartMessage(op)),
-                    commonSelector(), onResult);
                 return;
             }
-
-            if (!TryBeginOperation(s_inFlight, op))
-            {
-                Debug.LogWarning($"[{LogTag}] {op} rejected: already in progress.");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.Busy, BusyMessage(op)),
-                    commonSelector(), onResult);
-                return;
-            }
+            if (!TryTakeMarker(op, op, BusyMessage(op), commonSelector, onResult, failure)) return;
 
             s_onCreatePasteboard = onResult;
-            InvokeNative(
-                op,
-                op,
-                nativeCall: () => { },
-                onNativeFailureResult: message => FireCreatePasteboardResult(
-                    MacPasteboardScopeResult.Failure(MacClipboardErrorCodes.BridgeUnavailable, message)));
+            s_createKind = request.Kind;
+            InvokeNative(op, op, (code, message) => FireCreatePasteboardResult(failure(code, message)), nativeCall: allocated =>
+            {
+                IntPtr nativeRequest = MacClipboardCApi.BuildCreateRequest(request, allocated);
+                return MacClipboardNative.Enter(op, () => MacClipboardCApi.ntk_clipboard_create_pasteboard_async(
+                    nativeRequest, MacClipboardNative.OnCreatePasteboardPointer, IntPtr.Zero, IntPtr.Zero));
+            });
         }
 
         /// <summary>
@@ -1442,38 +1506,17 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             Debug.Log($"[{LogTag}][{nameof(RemovePasteboard)}] scopeKind: {scope.Kind}, " +
                       $"hasCallback: {onResult != null}");
 
-            string scopeJson;
-            try
-            {
-                scopeJson = MacClipboardJsonBuilder.BuildScopeJson(scope);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"[{LogTag}][{nameof(RemovePasteboard)}] build: {ex.Message}");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.BridgeUnavailable, CouldNotStartMessage(op)),
-                    commonSelector(), onResult);
-                return;
-            }
-
-            if (!TryBeginOperation(s_inFlight, op))
-            {
-                Debug.LogWarning($"[{LogTag}] {op} rejected: already in progress.");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.Busy, BusyMessage(op)),
-                    commonSelector(), onResult);
-                return;
-            }
+            if (RejectInvalidName(op, scope, commonSelector, onResult, failure)) return;
+            if (!TryTakeMarker(op, op, BusyMessage(op), commonSelector, onResult, failure)) return;
 
             s_onRemovePasteboard = onResult;
-            // No onNativeFailureResult: this operation's result type is the one InvokeNative falls
-            // back to building, so the default path is already correct here.
-            InvokeNative(
-                op,
-                op,
-                nativeCall: () =>
-                {
-                });
+            InvokeNative(op, op, (code, message) => FireOperationResult(failure(code, message), op), nativeCall: allocated =>
+            {
+                // The general pasteboard goes as a struct, so the C ABI answers CANNOT_REMOVE_GENERAL (1508; D-6).
+                IntPtr nativeScope = MacClipboardCApi.BuildScope(scope, allocated, explicitGeneral: true);
+                return MacClipboardNative.Enter(op, () => MacClipboardCApi.ntk_clipboard_remove_pasteboard_async(
+                    nativeScope, MacClipboardNative.OnRemovePasteboardPointer, IntPtr.Zero, IntPtr.Zero));
+            });
         }
 
         /// <summary>
@@ -1486,8 +1529,9 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
         /// </para>
         /// </summary>
         /// <param name="patterns">
-        /// Patterns to look for. Must not be null. An empty collection is rejected natively with
-        /// <see cref="MacClipboardErrorCodes.EmptyDetectionPatterns"/>.
+        /// Patterns to look for. Must not be null. An empty collection fails with
+        /// <see cref="MacClipboardErrorCodes.EmptyDetectionPatterns"/>, and a value outside the
+        /// enum with <see cref="MacClipboardErrorCodes.InvalidRequest"/>.
         /// </param>
         /// <param name="scope">Target pasteboard, or <c>null</c> for the general pasteboard.</param>
         /// <param name="onResult">Optional per-call callback. <see cref="PatternsDetected"/> always fires first.</param>
@@ -1501,6 +1545,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             Func<Action<MacClipboardDetectedPatternsResult>?> commonSelector = () => this.PatternsDetected;
             Func<int, string, MacClipboardDetectedPatternsResult> failure =
                 (code, message) => MacClipboardDetectedPatternsResult.Failure(code, message);
+            Action<int, string> fail = (code, message) => FireDetectPatternsResult(failure(code, message));
 
             if (!TryPassGuards(
                     op, onResult, commonSelector, failure,
@@ -1514,38 +1559,26 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             Debug.Log($"[{LogTag}][{nameof(DetectPatterns)}] patternCount: {patterns.Count}, " +
                       $"hasScope: {scope != null}, hasCallback: {onResult != null}");
 
-            string patternsJson, scopeJson;
-            try
+            if (!MacClipboardCApi.TryToPatternBits(patterns, out uint bits) &&
+                RejectNow(op, MacClipboardErrorCodes.InvalidRequest, UndefinedPatternMessage, commonSelector, onResult, failure))
             {
-                patternsJson = MacClipboardJsonBuilder.BuildPatternsJson(patterns);
-                scopeJson = MacClipboardJsonBuilder.BuildScopeJson(scope ?? MacPasteboardScope.General);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"[{LogTag}][{nameof(DetectPatterns)}] build: {ex.Message}");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.BridgeUnavailable, CouldNotStartMessage(op)),
-                    commonSelector(), onResult);
                 return;
             }
-
-            if (!TryBeginOperation(s_inFlight, op))
-            {
-                Debug.LogWarning($"[{LogTag}] {op} rejected: already in progress.");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.Busy, BusyMessage(op)),
-                    commonSelector(), onResult);
-                return;
-            }
+            if (RejectInvalidName(op, scope, commonSelector, onResult, failure)) return;
+            if (!TryTakeMarker(op, op, BusyMessage(op), commonSelector, onResult, failure)) return;
 
             s_onDetectPatterns = onResult;
-            InvokeNative(
-                op,
-                op,
-                nativeCall: () => { },
-                onNativeFailureResult: message => FireDetectPatternsResult(
-                    MacClipboardDetectedPatternsResult.Failure(
-                        MacClipboardErrorCodes.BridgeUnavailable, message)));
+            if (patterns.Count == 0)
+            {
+                FailLater(op, MacClipboardErrorCodes.EmptyDetectionPatterns, fail);
+                return;
+            }
+            InvokeNative(op, op, fail, nativeCall: allocated =>
+            {
+                IntPtr nativeScope = MacClipboardCApi.BuildScope(scope, allocated);
+                return MacClipboardNative.Enter(op, () => MacClipboardCApi.ntk_clipboard_detect_patterns_async(
+                    bits, nativeScope, MacClipboardNative.OnDetectPatternsPointer, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero));
+            });
         }
 
         /// <summary>
@@ -1558,7 +1591,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
         /// sensitive.
         /// </para>
         /// </summary>
-        /// <param name="patterns">Patterns to look for. Must not be null.</param>
+        /// <param name="patterns">Patterns to look for. Must not be null. As <see cref="DetectPatterns"/> for an empty set and an undefined value.</param>
         /// <param name="scope">Target pasteboard, or <c>null</c> for the general pasteboard.</param>
         /// <param name="onResult">Optional per-call callback. <see cref="ValuesDetected"/> always fires first.</param>
         public void DetectValues(
@@ -1571,6 +1604,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             Func<Action<MacClipboardDetectedValuesResult>?> commonSelector = () => this.ValuesDetected;
             Func<int, string, MacClipboardDetectedValuesResult> failure =
                 (code, message) => MacClipboardDetectedValuesResult.Failure(code, message);
+            Action<int, string> fail = (code, message) => FireDetectValuesResult(failure(code, message));
 
             if (!TryPassGuards(
                     op, onResult, commonSelector, failure,
@@ -1584,38 +1618,26 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             Debug.Log($"[{LogTag}][{nameof(DetectValues)}] patternCount: {patterns.Count}, " +
                       $"hasScope: {scope != null}, hasCallback: {onResult != null}");
 
-            string patternsJson, scopeJson;
-            try
+            if (!MacClipboardCApi.TryToPatternBits(patterns, out uint bits) &&
+                RejectNow(op, MacClipboardErrorCodes.InvalidRequest, UndefinedPatternMessage, commonSelector, onResult, failure))
             {
-                patternsJson = MacClipboardJsonBuilder.BuildPatternsJson(patterns);
-                scopeJson = MacClipboardJsonBuilder.BuildScopeJson(scope ?? MacPasteboardScope.General);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"[{LogTag}][{nameof(DetectValues)}] build: {ex.Message}");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.BridgeUnavailable, CouldNotStartMessage(op)),
-                    commonSelector(), onResult);
                 return;
             }
-
-            if (!TryBeginOperation(s_inFlight, op))
-            {
-                Debug.LogWarning($"[{LogTag}] {op} rejected: already in progress.");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.Busy, BusyMessage(op)),
-                    commonSelector(), onResult);
-                return;
-            }
+            if (RejectInvalidName(op, scope, commonSelector, onResult, failure)) return;
+            if (!TryTakeMarker(op, op, BusyMessage(op), commonSelector, onResult, failure)) return;
 
             s_onDetectValues = onResult;
-            InvokeNative(
-                op,
-                op,
-                nativeCall: () => { },
-                onNativeFailureResult: message => FireDetectValuesResult(
-                    MacClipboardDetectedValuesResult.Failure(
-                        MacClipboardErrorCodes.BridgeUnavailable, message)));
+            if (patterns.Count == 0)
+            {
+                FailLater(op, MacClipboardErrorCodes.EmptyDetectionPatterns, fail);
+                return;
+            }
+            InvokeNative(op, op, fail, nativeCall: allocated =>
+            {
+                IntPtr nativeScope = MacClipboardCApi.BuildScope(scope, allocated);
+                return MacClipboardNative.Enter(op, () => MacClipboardCApi.ntk_clipboard_detect_values_async(
+                    bits, nativeScope, MacClipboardNative.OnDetectValuesPointer, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero));
+            });
         }
 
         /// <summary>
@@ -1626,8 +1648,9 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
         /// <see cref="MacClipboardErrorCodes.DetectionUnavailable"/>.
         /// </para>
         /// <para>
-        /// <b>Plain text fails</b> with <see cref="MacClipboardErrorCodes.DetectionFailed"/>, so a
-        /// failure here does not distinguish "nothing to report" from "could not report".
+        /// <b>Plain text fails</b> with <see cref="MacClipboardErrorCodes.DetectionDenied"/> (1.x
+        /// reported <see cref="MacClipboardErrorCodes.DetectionFailed"/>), so a failure here does not
+        /// distinguish "nothing to report" from "could not report".
         /// </para>
         /// </summary>
         /// <param name="scope">Target pasteboard, or <c>null</c> for the general pasteboard.</param>
@@ -1650,37 +1673,16 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             Debug.Log($"[{LogTag}][{nameof(DetectMetadata)}] hasScope: {scope != null}, " +
                       $"hasCallback: {onResult != null}");
 
-            string scopeJson;
-            try
-            {
-                scopeJson = MacClipboardJsonBuilder.BuildScopeJson(scope ?? MacPasteboardScope.General);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"[{LogTag}][{nameof(DetectMetadata)}] build: {ex.Message}");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.BridgeUnavailable, CouldNotStartMessage(op)),
-                    commonSelector(), onResult);
-                return;
-            }
-
-            if (!TryBeginOperation(s_inFlight, op))
-            {
-                Debug.LogWarning($"[{LogTag}] {op} rejected: already in progress.");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.Busy, BusyMessage(op)),
-                    commonSelector(), onResult);
-                return;
-            }
+            if (RejectInvalidName(op, scope, commonSelector, onResult, failure)) return;
+            if (!TryTakeMarker(op, op, BusyMessage(op), commonSelector, onResult, failure)) return;
 
             s_onDetectMetadata = onResult;
-            InvokeNative(
-                op,
-                op,
-                nativeCall: () => { },
-                onNativeFailureResult: message => FireDetectMetadataResult(
-                    MacClipboardDetectedMetadataResult.Failure(
-                        MacClipboardErrorCodes.BridgeUnavailable, message)));
+            InvokeNative(op, op, (code, message) => FireDetectMetadataResult(failure(code, message)), nativeCall: allocated =>
+            {
+                IntPtr nativeScope = MacClipboardCApi.BuildScope(scope, allocated);
+                return MacClipboardNative.Enter(op, () => MacClipboardCApi.ntk_clipboard_detect_metadata_async(
+                    nativeScope, MacClipboardNative.OnDetectMetadataPointer, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero));
+            });
         }
 
         /// <summary>
@@ -1713,37 +1715,16 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             Debug.Log($"[{LogTag}][{nameof(GetAccessBehavior)}] hasScope: {scope != null}, " +
                       $"hasCallback: {onResult != null}");
 
-            string scopeJson;
-            try
-            {
-                scopeJson = MacClipboardJsonBuilder.BuildScopeJson(scope ?? MacPasteboardScope.General);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"[{LogTag}][{nameof(GetAccessBehavior)}] build: {ex.Message}");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.BridgeUnavailable, CouldNotStartMessage(op)),
-                    commonSelector(), onResult);
-                return;
-            }
-
-            if (!TryBeginOperation(s_inFlight, op))
-            {
-                Debug.LogWarning($"[{LogTag}] {op} rejected: already in progress.");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.Busy, BusyMessage(op)),
-                    commonSelector(), onResult);
-                return;
-            }
+            if (RejectInvalidName(op, scope, commonSelector, onResult, failure)) return;
+            if (!TryTakeMarker(op, op, BusyMessage(op), commonSelector, onResult, failure)) return;
 
             s_onAccessBehavior = onResult;
-            InvokeNative(
-                op,
-                op,
-                nativeCall: () => { },
-                onNativeFailureResult: message => FireAccessBehaviorResult(
-                    MacClipboardAccessBehaviorResult.Failure(
-                        MacClipboardErrorCodes.BridgeUnavailable, message)));
+            InvokeNative(op, op, (code, message) => FireAccessBehaviorResult(failure(code, message)), nativeCall: allocated =>
+            {
+                IntPtr nativeScope = MacClipboardCApi.BuildScope(scope, allocated);
+                return MacClipboardNative.Enter(op, () => MacClipboardCApi.ntk_clipboard_get_access_behavior_async(
+                    nativeScope, MacClipboardNative.OnAccessBehaviorPointer, IntPtr.Zero, IntPtr.Zero));
+            });
         }
 
         /// <summary>
@@ -1777,60 +1758,36 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             Debug.Log($"[{LogTag}][{nameof(CheckForegroundChange)}] hasScope: {scope != null}, " +
                       $"hasCallback: {onResult != null}");
 
-            string scopeJson;
-            try
-            {
-                scopeJson = MacClipboardJsonBuilder.BuildScopeJson(scope ?? MacPasteboardScope.General);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"[{LogTag}][{nameof(CheckForegroundChange)}] build: {ex.Message}");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.BridgeUnavailable, CouldNotStartMessage(op)),
-                    commonSelector(), onResult);
-                return;
-            }
-
-            if (!TryBeginOperation(s_inFlight, op))
-            {
-                Debug.LogWarning($"[{LogTag}] {op} rejected: already in progress.");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.Busy, BusyMessage(op)),
-                    commonSelector(), onResult);
-                return;
-            }
+            if (RejectInvalidName(op, scope, commonSelector, onResult, failure)) return;
+            if (!TryTakeMarker(op, op, BusyMessage(op), commonSelector, onResult, failure)) return;
 
             s_onCheckForegroundChange = onResult;
-            InvokeNative(
-                op,
-                op,
-                nativeCall: () => { },
-                onNativeFailureResult: message => FireForegroundChangeResult(
-                    MacClipboardForegroundChangeResult.Failure(
-                        MacClipboardErrorCodes.BridgeUnavailable, message)));
+            InvokeNative(op, op, (code, message) => FireForegroundChangeResult(failure(code, message)), nativeCall: allocated =>
+            {
+                IntPtr nativeScope = MacClipboardCApi.BuildScope(scope, allocated);
+                return MacClipboardNative.Enter(op, () => MacClipboardCApi.ntk_clipboard_check_foreground_change_async(
+                    nativeScope, MacClipboardNative.OnForegroundChangePointer, IntPtr.Zero, IntPtr.Zero));
+            });
         }
 
         /// <summary>
         /// Starts polling a pasteboard for changes. Unity main thread only.
         /// <para>
         /// Calling this again replaces the previous observation and its <paramref name="onChanged"/>
-        /// registration, silently. A restart that <b>fails</b> changes nothing: the native layer
-        /// validates the interval and resolves the scope before touching the running observation,
-        /// so a mistyped scope does not cost you the observation you already had.
+        /// registration, silently. A restart that <b>fails</b> changes nothing: the previous
+        /// observation keeps running until the new one has started, so a mistyped scope does not
+        /// cost you the observation you already had. A successful restart sets the scope's change
+        /// tracker to the current change count, as 1.x did.
         /// </para>
         /// <para>
         /// <see cref="StartObserving"/> and <see cref="StopObserving"/> share one single-flight
-        /// key, because both mutate the same native subscription. A second control call while one
-        /// is pending is rejected with <see cref="MacClipboardErrorCodes.Busy"/>.
+        /// key, because both change the same observation. A second control call while one is
+        /// pending is rejected with <see cref="MacClipboardErrorCodes.Busy"/>.
         /// </para>
         /// <para>
         /// Observation pauses while the app is not active and catches up when it returns. Do not
         /// combine it with <see cref="CheckForegroundChange"/> on the same scope: they share a
         /// tracker, and the check will then almost always report no change.
-        /// </para>
-        /// <para>
-        /// An event the native layer cannot encode is dropped there without notice, so a missing
-        /// event is not observable from here.
         /// </para>
         /// </summary>
         /// <param name="scope">Pasteboard to watch, or <c>null</c> for the general pasteboard.</param>
@@ -1858,65 +1815,51 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             Func<Action<MacClipboardOperationResult>?> commonSelector = () => this.ClipboardOperationCompleted;
             Func<int, string, MacClipboardOperationResult> failure =
                 (code, message) => MacClipboardOperationResult.Failure(op, code, message);
+            Action<int, string> fail = (code, message) => FireOperationResult(failure(code, message), key);
 
-            // intervalSeconds is deliberately not validated here: the native layer rejects an
-            // out-of-range value with InvalidConfiguration, and checking it twice would give one
-            // condition two different error codes.
             if (!TryPassGuards(op, onStarted, commonSelector, failure))
             {
                 return;
             }
 
             // The interval is logged by value: it is the caller's own configuration and the only
-            // way to tell why the native layer answered InvalidConfiguration.
+            // way to tell why the call answered InvalidConfiguration.
             Debug.Log($"[{LogTag}][{nameof(StartObserving)}] intervalSeconds: {intervalSeconds}, " +
                       $"hasScope: {scope != null}, hasOnChanged: {onChanged != null}, " +
                       $"hasCallback: {onStarted != null}");
 
-            string scopeJson;
-            try
-            {
-                scopeJson = MacClipboardJsonBuilder.BuildScopeJson(scope ?? MacPasteboardScope.General);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"[{LogTag}][{nameof(StartObserving)}] build: {ex.Message}");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.BridgeUnavailable, CouldNotStartMessage(op)),
-                    commonSelector(), onStarted);
-                return;
-            }
+            if (RejectInvalidName(op, scope, commonSelector, onStarted, failure)) return;
+            if (!TryTakeMarker(op, key, ObservationBusyMessage(), commonSelector, onStarted, failure)) return;
 
-            if (!TryBeginOperation(s_inFlight, key))
-            {
-                Debug.LogWarning($"[{LogTag}] {op} rejected: another observation control call is pending.");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.Busy, ObservationBusyMessage()),
-                    commonSelector(), onStarted);
-                return;
-            }
-
-            // Stage 7. The new registration goes to the pending slot only. The active one keeps
-            // receiving events until the native layer confirms the switch, matching the native
-            // behaviour of leaving the old observation running on a failed restart.
             s_onStartObserving = onStarted;
-            s_pendingOnChanged = onChanged;
+            s_startResultPending = true;
+            // 1.x answered 1523 from its native layer, 0 included; the C ABI would take 0 as its default.
+            if (!MacClipboardCApi.IsValidInterval(intervalSeconds))
+            {
+                FailLater(op, MacClipboardErrorCodes.InvalidConfiguration, fail);
+                return;
+            }
 
-            InvokeNative(
-                op,
-                key,
-                nativeCall: () => { },
-                // The native layer never saw this call, so the pending registration is abandoned
-                // and the active one is left exactly as it was.
-                onNativeFailure: () => s_pendingOnChanged = null);
+            // Stage 7. The new listener is pending: the current one keeps delivering until the new one has
+            // started (design D-8).
+            long generation = ++s_lastGeneration;
+            s_pendingGeneration = generation;
+            s_pendingOnChanged = onChanged;
+            s_pendingScope = scope;
+            InvokeNative(op, key, fail, rollback: AbandonPending, nativeCall: _ =>
+            {
+                int error = MacClipboardNative.AddListener(scope, intervalSeconds, new IntPtr(generation), out IntPtr listener);
+                // Removed once for every non-NULL handle, also one a rejection returned (F-6).
+                if (listener != IntPtr.Zero) s_pendingListener = listener;
+                return error;
+            });
         }
 
         /// <summary>
         /// Stops change observation. Unity main thread only.
         /// <para>
-        /// Idempotent: stopping when nothing is being observed succeeds. The registration is
-        /// released only once the native layer confirms the stop, so a failed stop leaves events
-        /// flowing, which is what the native layer is still doing.
+        /// Idempotent: stopping when nothing is being observed succeeds. The success is reported on
+        /// a later frame, as 1.x's was.
         /// </para>
         /// <para>
         /// Shares a single-flight key with <see cref="StartObserving"/>.
@@ -1933,96 +1876,105 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             Func<Action<MacClipboardOperationResult>?> commonSelector = () => this.ClipboardOperationCompleted;
             Func<int, string, MacClipboardOperationResult> failure =
                 (code, message) => MacClipboardOperationResult.Failure(op, code, message);
+            Action<int, string> fail = (code, message) => FireOperationResult(failure(code, message), key);
 
             if (!TryPassGuards(op, onResult, commonSelector, failure))
             {
                 return;
             }
 
-            Debug.Log($"[{LogTag}][{nameof(StopObserving)}] hasCallback: {onResult != null}");
+            Debug.Log($"[{LogTag}][{nameof(StopObserving)}] hasCallback: {onResult != null}, observing: {s_currentListener != IntPtr.Zero}");
 
-            // No request JSON to build, so stage 5 does not apply here.
-            if (!TryBeginOperation(s_inFlight, key))
-            {
-                Debug.LogWarning($"[{LogTag}] {op} rejected: another observation control call is pending.");
-                DispatchRejectedResult(
-                    failure(MacClipboardErrorCodes.Busy, ObservationBusyMessage()),
-                    commonSelector(), onResult);
-                return;
-            }
+            if (!TryTakeMarker(op, key, ObservationBusyMessage(), commonSelector, onResult, failure)) return;
 
-            // No pending registration: a stop has nothing to promote, and the active registration
-            // is released on successful completion rather than here.
             s_onStopObserving = onResult;
-
-            InvokeNative(
-                op,
-                key,
-                nativeCall: () =>
-                {
-                });
+            bool stopped = InvokeNative(op, key, fail, nativeCall: _ =>
+            {
+                IntPtr listener = s_currentListener;
+                s_currentListener = IntPtr.Zero;
+                if (listener != IntPtr.Zero) MacClipboardNative.RemoveListener(listener);
+                s_currentGeneration = 0;
+                s_onChanged = null;
+                return MacClipboardCApi.ErrorNone;
+            });
+            if (stopped)
+            {
+                CompleteLater(op, () => FireOperationResult(MacClipboardOperationResult.Success(op), key));
+            }
         }
 
         // ── Native invocation ───────────────────────────────────────────────────
 
         /// <summary>
-        /// Issues the native call. This call already owns the in-flight marker and the per-call
-        /// slot, so a P/Invoke failure takes the normal release path rather than the rejected one.
+        /// Builds the request and calls the C ABI through <paramref name="nativeCall"/>, then frees what was
+        /// built. This call already owns the in-flight marker and the per-call slot, so every failure takes the
+        /// normal release path through <paramref name="fail"/> (the operation's Fire* helper).
         /// <para>
-        /// <paramref name="onNativeFailureResult"/> is mandatory in practice for every operation
-        /// that does not return <see cref="MacClipboardOperationResult"/>. The fallback below can
-        /// only build that one type, so omitting it elsewhere would send the wrong result to the
-        /// wrong event and leave the per-call slot occupied forever.
+        /// A rejection by the C ABI (no completion comes) is reported on a later frame with its 1.x code (design
+        /// D-3, D-5). An exception is reported at once as <see cref="MacClipboardErrorCodes.BridgeUnavailable"/>,
+        /// as 1.x's P/Invoke failure was.
         /// </para>
         /// </summary>
         /// <param name="operation">Operation name, used in messages and logs.</param>
         /// <param name="inFlightKey">Single-flight key held by this call.</param>
-        /// <param name="nativeCall">The P/Invoke itself.</param>
-        /// <param name="onNativeFailure">
-        /// Operation-specific rollback, run before the result is dispatched. Used to drop a pending
-        /// observation registration that never reached the native layer.
+        /// <param name="fail">Reports a failure through the operation's completion path.</param>
+        /// <param name="nativeCall">Builds into the list it is given, calls, and returns the C error.</param>
+        /// <param name="rollback">
+        /// Operation-specific rollback, run before a failure is reported. Used to drop a pending
+        /// observation registration that the C ABI did not take.
         /// </param>
-        /// <param name="onNativeFailureResult">
-        /// Builds and dispatches the failure result, which is also what releases the in-flight
-        /// marker and the per-call slot. Omit it only for operations whose result type is
-        /// <see cref="MacClipboardOperationResult"/>.
-        /// </param>
-        private static void InvokeNative(
+        /// <returns><c>true</c> when the C ABI accepted the call.</returns>
+        private static bool InvokeNative(
             string operation,
             string inFlightKey,
-            Action nativeCall,
-            Action? onNativeFailure = null,
-            Action<string>? onNativeFailureResult = null)
+            Action<int, string> fail,
+            Func<List<IntPtr>, int> nativeCall,
+            Action? rollback = null)
         {
+            var allocated = new List<IntPtr>();
+            int error;
             try
             {
-                nativeCall();
+                error = nativeCall(allocated);
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[{LogTag}][{nameof(InvokeNative)}] {operation}: {ex.Message}");
-                onNativeFailure?.Invoke();
+                Debug.LogError($"[{LogTag}][{nameof(InvokeNative)}] {operation} ({inFlightKey}): {ex.Message}");
+                RunRollback(operation, rollback);
+                fail(MacClipboardErrorCodes.BridgeUnavailable, CouldNotStartMessage(operation));
+                return false;
+            }
+            finally
+            {
+                MacNativeToolkitCApi.FreeAll(allocated);
+            }
 
-                if (onNativeFailureResult != null)
-                {
-                    onNativeFailureResult(CouldNotStartMessage(operation));
-                    return;
-                }
+            if (error == MacClipboardCApi.ErrorNone) return true;
 
-                FireOperationResult(
-                    MacClipboardOperationResult.Failure(
-                        operation, MacClipboardErrorCodes.BridgeUnavailable, CouldNotStartMessage(operation)),
-                    inFlightKey);
+            int code = MacClipboardCApi.ToCode(operation, error);
+            Debug.LogWarning($"[{LogTag}][{nameof(InvokeNative)}] {operation}: the C ABI rejected the call ({MacClipboardCApi.ErrorName(error)}), code {code}.");
+            RunRollback(operation, rollback);
+            FailLater(operation, code, fail);
+            return false;
+        }
+
+        private static void RunRollback(string operation, Action? rollback)
+        {
+            if (rollback == null) return;
+            try
+            {
+                rollback();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[{LogTag}][{nameof(RunRollback)}] {operation}: {ex.Message}");
             }
         }
 
-        // ── Native callbacks ────────────────────────────────────────────────────
-
         // ── Callback thread diagnostics (V-4) ───────────────────────────────────
-        // Whether native callbacks arrive on the Unity main thread has never been measured on
-        // hardware. It cannot be observed from a subscriber, because every result is delivered
-        // through UnityMainThreadDispatcher and is therefore on the main thread by construction,
-        // and it cannot be observed in the Editor, where the entries below do not compile.
+        // Whether native callbacks arrive on the Unity main thread. It cannot be observed from a
+        // subscriber, because every result is delivered through UnityMainThreadDispatcher and is
+        // therefore on the main thread by construction.
 
         private static int s_callbackThreadSamples;
         private static int s_callbackThreadMismatches;
@@ -2030,14 +1982,14 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
         private static int s_callbackMismatchReported;
 
         /// <summary>
-        /// Records which thread a native callback arrived on.
+        /// Records which thread a native callback arrived on (called by <see cref="MacClipboardNative"/>'s entries).
         /// <para>
         /// Deliberately touches no Unity API, not even <c>Debug.Log</c>: a mismatch is exactly the
         /// case where calling one would be the violation being measured. Only interlocked integer
         /// arithmetic happens here; the report is emitted later from a dispatched closure.
         /// </para>
         /// </summary>
-        private static void RecordCallbackThread()
+        internal static void RecordCallbackThread()
         {
             Interlocked.Increment(ref s_callbackThreadSamples);
             if (Thread.CurrentThread.ManagedThreadId != s_mainThreadId)
@@ -2101,10 +2053,8 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
         /// <summary>
         /// Drops a callback belonging to a destroyed Manager lifetime.
         /// <para>
-        /// The native ABI carries no request or lifetime identifier, so a late callback is
-        /// indistinguishable from a fresh one here. The tombstone guarantees no new operation can
-        /// have started after destruction, so discarding is always correct: no live caller is
-        /// waiting for this result.
+        /// The tombstone guarantees no new operation can have started after destruction, so
+        /// discarding is always correct: no live caller is waiting for this result.
         /// </para>
         /// </summary>
         private static bool DiscardIfTerminated(string operation)
@@ -2117,357 +2067,500 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             return true;
         }
 
+        // ── Completions (design D-7, D-9) ───────────────────────────────────────
+        // Called by MacClipboardNative's entries with the C ABI's raw values, and by the Editor's tests. Each one
+        // reads what it was handed through MacClipboardNative, frees it whatever happens, and reports through the
+        // operation's Fire* helper. A read that throws is 1599 (9006 over the size limit), and so is a handle that
+        // must be there and is NULL.
 
-        // The callback bodies live outside the narrow guard so the Editor completion seams can
-        // drive exactly the same code a native callback would.
+        private static void FreeQuietly(string operation, Action<IntPtr> free, IntPtr handle)
+        {
+            if (handle == IntPtr.Zero) return;
+            try
+            {
+                free(handle);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[{LogTag}][{nameof(FreeQuietly)}] {operation}: {ex.Message}");
+            }
+        }
 
-        private static void HandleOwnershipCallback(
-            string operation, bool isSuccess, string? json, long errorCode, string? errorMessage)
+        private static (int Code, string Message) FailureOf(string operation, int error)
+        {
+            int code = MacClipboardCApi.ToCode(operation, error);
+            Debug.LogWarning($"[{LogTag}] {operation} completed with {MacClipboardCApi.ErrorName(error)}, code {code}.");
+            return (code, MacClipboardCApi.Message(code));
+        }
+
+        private static (int Code, string Message) FailureOf(string operation, Exception exception)
+        {
+            if (exception is MacClipboardTooLargeException)
+            {
+                Debug.LogError($"[{LogTag}] {operation}: {exception.Message}");
+                return (MacClipboardErrorCodes.ResponseParseFailed, ResponseParseFailedMessage);
+            }
+            Debug.LogError($"[{LogTag}] {operation}: the result could not be read: {exception.Message}");
+            return (MacClipboardErrorCodes.Unknown, MacClipboardCApi.Message(MacClipboardErrorCodes.Unknown));
+        }
+
+        private static (int Code, string Message) MissingHandle(string operation)
+        {
+            Debug.LogError($"[{LogTag}] {operation}: NONE without its result.");
+            return (MacClipboardErrorCodes.Unknown, MacClipboardCApi.Message(MacClipboardErrorCodes.Unknown));
+        }
+
+        /// <summary>Copy's and Append's completion: the ownership is the scope of the call and the change count.</summary>
+        internal static void CompleteOwnership(string operation, int error, long changeCount)
         {
             if (DiscardIfTerminated(operation)) return;
-
-            if (!isSuccess)
+            MacPasteboardScope scope = operation == MacClipboardOperations.Append ? s_appendScope : s_copyScope;
+            if (error != MacClipboardCApi.ErrorNone)
             {
-                FireOwnershipResult(
-                    MacClipboardOwnershipResult.Failure(operation, errorCode, errorMessage), operation);
+                (int code, string message) = FailureOf(operation, error);
+                FireOwnershipResult(MacClipboardOwnershipResult.Failure(operation, code, message), operation);
                 return;
             }
-
-            if (!MacClipboardJsonParser.TryParseOwnership(json, out MacPasteboardOwnership? ownership) ||
-                ownership == null)
-            {
-                LogParseFailure(operation);
-                FireOwnershipResult(
-                    MacClipboardOwnershipResult.Failure(
-                        operation, MacClipboardErrorCodes.ResponseParseFailed, ResponseParseFailedMessage),
-                    operation);
-                return;
-            }
-
-            FireOwnershipResult(MacClipboardOwnershipResult.Success(operation, ownership), operation);
+            FireOwnershipResult(
+                MacClipboardOwnershipResult.Success(operation, new MacPasteboardOwnership(scope, changeCount)), operation);
         }
 
-        private static void HandleReadCallback(bool isSuccess, string? json, long errorCode, string? errorMessage)
-        {
-            const string op = MacClipboardOperations.Read;
-            if (DiscardIfTerminated(op)) return;
-
-            if (!isSuccess)
-            {
-                FireReadResult(MacClipboardReadResult.Failure(errorCode, errorMessage));
-                return;
-            }
-
-            if (!MacClipboardJsonParser.TryParseReadResult(json, out MacClipboardReadContents? contents) ||
-                contents == null)
-            {
-                LogParseFailure(op);
-                FireReadResult(MacClipboardReadResult.Failure(
-                    MacClipboardErrorCodes.ResponseParseFailed, ResponseParseFailedMessage));
-                return;
-            }
-
-            FireReadResult(MacClipboardReadResult.Success(contents));
-        }
-
-        private static void HandleReadDataCallback(bool isSuccess, string? json, long errorCode, string? errorMessage)
-        {
-            const string op = MacClipboardOperations.ReadData;
-            if (DiscardIfTerminated(op)) return;
-
-            if (!isSuccess)
-            {
-                FireReadDataResult(MacClipboardReadDataResult.Failure(errorCode, errorMessage));
-                return;
-            }
-
-            // A null payload here is the documented "no data for that type" success, so only a
-            // parse failure is an error.
-            if (!MacClipboardJsonParser.TryParseReadData(json, out byte[]? data))
-            {
-                LogParseFailure(op);
-                FireReadDataResult(MacClipboardReadDataResult.Failure(
-                    MacClipboardErrorCodes.ResponseParseFailed, ResponseParseFailedMessage));
-                return;
-            }
-
-            FireReadDataResult(MacClipboardReadDataResult.Success(data));
-        }
-
-        private static void HandleClearCallback(bool isSuccess, string? json, long errorCode, string? errorMessage)
+        internal static void CompleteClear(int error, long changeCount)
         {
             const string op = MacClipboardOperations.Clear;
             if (DiscardIfTerminated(op)) return;
-
-            if (!isSuccess)
+            if (error != MacClipboardCApi.ErrorNone)
             {
-                FireClearResult(MacClipboardChangeCountResult.Failure(errorCode, errorMessage));
+                (int code, string message) = FailureOf(op, error);
+                FireClearResult(MacClipboardChangeCountResult.Failure(code, message));
                 return;
             }
-
-            if (!MacClipboardJsonParser.TryParseChangeCount(json, out long changeCount))
-            {
-                LogParseFailure(op);
-                FireClearResult(MacClipboardChangeCountResult.Failure(
-                    MacClipboardErrorCodes.ResponseParseFailed, ResponseParseFailedMessage));
-                return;
-            }
-
             FireClearResult(MacClipboardChangeCountResult.Success(changeCount));
         }
 
-        private static void HandleSnapshotCallback(
-            bool isSuccess, string? json, long errorCode, string? errorMessage)
+        internal static void CompleteRead(int error, IntPtr handle)
+        {
+            const string op = MacClipboardOperations.Read;
+            MacClipboardReadResult result;
+            try
+            {
+                if (DiscardIfTerminated(op)) return;
+                if (error != MacClipboardCApi.ErrorNone)
+                {
+                    (int code, string message) = FailureOf(op, error);
+                    result = MacClipboardReadResult.Failure(code, message);
+                }
+                else if (handle == IntPtr.Zero)
+                {
+                    (int code, string message) = MissingHandle(op);
+                    result = MacClipboardReadResult.Failure(code, message);
+                }
+                else
+                {
+                    result = MacClipboardReadResult.Success(MacClipboardNative.ReadReadResult(handle));
+                }
+            }
+            catch (Exception ex)
+            {
+                (int code, string message) = FailureOf(op, ex);
+                result = MacClipboardReadResult.Failure(code, message);
+            }
+            finally
+            {
+                FreeQuietly(op, MacClipboardNative.FreeReadResult, handle);
+            }
+            FireReadResult(result);
+        }
+
+        /// <summary>ReadData's completion: NULL is no data (<c>Data == null</c>), size 0 an empty array (MC-5, MC-16).</summary>
+        internal static void CompleteReadData(int error, IntPtr handle)
+        {
+            const string op = MacClipboardOperations.ReadData;
+            MacClipboardReadDataResult result;
+            try
+            {
+                if (DiscardIfTerminated(op)) return;
+                if (error != MacClipboardCApi.ErrorNone)
+                {
+                    (int code, string message) = FailureOf(op, error);
+                    result = MacClipboardReadDataResult.Failure(code, message);
+                }
+                else
+                {
+                    result = MacClipboardReadDataResult.Success(
+                        handle == IntPtr.Zero ? null : MacClipboardNative.ReadBytes(handle));
+                }
+            }
+            catch (Exception ex)
+            {
+                (int code, string message) = FailureOf(op, ex);
+                result = MacClipboardReadDataResult.Failure(code, message);
+            }
+            finally
+            {
+                FreeQuietly(op, MacClipboardNative.FreeBytes, handle);
+            }
+            FireReadDataResult(result);
+        }
+
+        internal static void CompleteSnapshot(int error, IntPtr handle)
         {
             const string op = MacClipboardOperations.Snapshot;
-            if (DiscardIfTerminated(op)) return;
-
-            if (!isSuccess)
+            MacClipboardSnapshotResult result;
+            try
             {
-                FireSnapshotResult(MacClipboardSnapshotResult.Failure(errorCode, errorMessage));
-                return;
+                if (DiscardIfTerminated(op)) return;
+                if (error != MacClipboardCApi.ErrorNone)
+                {
+                    (int code, string message) = FailureOf(op, error);
+                    result = MacClipboardSnapshotResult.Failure(code, message);
+                }
+                else if (handle == IntPtr.Zero)
+                {
+                    (int code, string message) = MissingHandle(op);
+                    result = MacClipboardSnapshotResult.Failure(code, message);
+                }
+                else
+                {
+                    MacClipboardNative.SnapshotValues values = MacClipboardNative.ReadSnapshot(handle);
+                    result = MacClipboardSnapshotResult.Success(MacClipboardCApi.SnapshotFrom(
+                        values.ChangeCount, values.ItemTypes, values.Matching, s_snapshotMatch));
+                }
             }
-
-            if (!MacClipboardJsonParser.TryParseSnapshot(json, out MacClipboardSnapshot? snapshot)
-                || snapshot == null)
+            catch (Exception ex)
             {
-                LogParseFailure(op);
-                FireSnapshotResult(MacClipboardSnapshotResult.Failure(
-                    MacClipboardErrorCodes.ResponseParseFailed, ResponseParseFailedMessage));
-                return;
+                (int code, string message) = FailureOf(op, ex);
+                result = MacClipboardSnapshotResult.Failure(code, message);
             }
-
-            FireSnapshotResult(MacClipboardSnapshotResult.Success(snapshot));
+            finally
+            {
+                FreeQuietly(op, MacClipboardNative.FreeSnapshot, handle);
+            }
+            FireSnapshotResult(result);
         }
 
-        private static void HandleCreatePasteboardCallback(
-            bool isSuccess, string? json, long errorCode, string? errorMessage)
+        /// <summary>CreatePasteboard's completion: the kind requested and the name the C ABI returned.</summary>
+        internal static void CompleteCreatePasteboard(int error, int kind, IntPtr name)
         {
             const string op = MacClipboardOperations.CreatePasteboard;
-            if (DiscardIfTerminated(op)) return;
-
-            if (!isSuccess)
+            MacPasteboardScopeResult result;
+            try
             {
-                FireCreatePasteboardResult(MacPasteboardScopeResult.Failure(errorCode, errorMessage));
-                return;
+                if (DiscardIfTerminated(op)) return;
+                if (error != MacClipboardCApi.ErrorNone)
+                {
+                    (int code, string message) = FailureOf(op, error);
+                    result = MacPasteboardScopeResult.Failure(code, message);
+                }
+                else if (name == IntPtr.Zero)
+                {
+                    (int code, string message) = MissingHandle(op);
+                    result = MacPasteboardScopeResult.Failure(code, message);
+                }
+                else
+                {
+                    string value = MacClipboardNative.ReadString(name);
+                    Debug.Log($"[{LogTag}][{nameof(CompleteCreatePasteboard)}] requested: {s_createKind}, returned kind: {kind}");
+                    result = MacPasteboardScopeResult.Success(s_createKind == MacPasteboardCreationRequestKind.Named
+                        ? MacPasteboardScope.Named(value)
+                        : MacPasteboardScope.Unique(value));
+                }
             }
-
-            if (!MacClipboardJsonParser.TryParseScopeResult(json, out MacPasteboardScope? scope)
-                || scope == null)
+            catch (Exception ex)
             {
-                LogParseFailure(op);
-                FireCreatePasteboardResult(MacPasteboardScopeResult.Failure(
-                    MacClipboardErrorCodes.ResponseParseFailed, ResponseParseFailedMessage));
-                return;
+                (int code, string message) = FailureOf(op, ex);
+                result = MacPasteboardScopeResult.Failure(code, message);
             }
-
-            FireCreatePasteboardResult(MacPasteboardScopeResult.Success(scope));
+            finally
+            {
+                FreeQuietly(op, MacClipboardNative.FreeString, name);
+            }
+            FireCreatePasteboardResult(result);
         }
 
-        // No payload to parse, so this is the one completion path with no 9006 branch.
-        private static void HandleRemovePasteboardCallback(
-            bool isSuccess, long errorCode, string? errorMessage)
+        internal static void CompleteRemovePasteboard(int error)
         {
             const string op = MacClipboardOperations.RemovePasteboard;
             if (DiscardIfTerminated(op)) return;
-
-            FireOperationResult(
-                isSuccess
-                    ? MacClipboardOperationResult.Success(op)
-                    : MacClipboardOperationResult.Failure(op, errorCode, errorMessage),
-                op);
+            if (error != MacClipboardCApi.ErrorNone)
+            {
+                (int code, string message) = FailureOf(op, error);
+                FireOperationResult(MacClipboardOperationResult.Failure(op, code, message), op);
+                return;
+            }
+            FireOperationResult(MacClipboardOperationResult.Success(op), op);
         }
 
-        private static void HandleDetectPatternsCallback(
-            bool isSuccess, string? json, long errorCode, string? errorMessage)
+        internal static void CompleteDetectPatterns(int error, uint patterns)
         {
             const string op = MacClipboardOperations.DetectPatterns;
             if (DiscardIfTerminated(op)) return;
-
-            if (!isSuccess)
+            if (error != MacClipboardCApi.ErrorNone)
             {
-                FireDetectPatternsResult(MacClipboardDetectedPatternsResult.Failure(errorCode, errorMessage));
+                (int code, string message) = FailureOf(op, error);
+                FireDetectPatternsResult(MacClipboardDetectedPatternsResult.Failure(code, message));
                 return;
             }
-
-            // An empty array is a valid success: nothing matched.
-            if (!MacClipboardJsonParser.TryParsePatterns(
-                    json, out IReadOnlyList<MacClipboardDetectionPattern> patterns))
-            {
-                LogParseFailure(op);
-                FireDetectPatternsResult(MacClipboardDetectedPatternsResult.Failure(
-                    MacClipboardErrorCodes.ResponseParseFailed, ResponseParseFailedMessage));
-                return;
-            }
-
-            FireDetectPatternsResult(MacClipboardDetectedPatternsResult.Success(patterns));
+            FireDetectPatternsResult(MacClipboardDetectedPatternsResult.Success(MacClipboardCApi.PatternsFromBits(patterns)));
         }
 
-        private static void HandleDetectValuesCallback(
-            bool isSuccess, string? json, long errorCode, string? errorMessage)
+        /// <summary>DetectValues' completion: the JSON of 1.x's bridge (F-5), read by 1.x's parser (D-11).</summary>
+        internal static void CompleteDetectValues(int error, IntPtr json)
         {
             const string op = MacClipboardOperations.DetectValues;
-            if (DiscardIfTerminated(op)) return;
-
-            if (!isSuccess)
+            MacClipboardDetectedValuesResult result;
+            try
             {
-                FireDetectValuesResult(MacClipboardDetectedValuesResult.Failure(errorCode, errorMessage));
-                return;
+                if (DiscardIfTerminated(op)) return;
+                if (error != MacClipboardCApi.ErrorNone)
+                {
+                    (int code, string message) = FailureOf(op, error);
+                    result = MacClipboardDetectedValuesResult.Failure(code, message);
+                }
+                else if (json == IntPtr.Zero)
+                {
+                    (int code, string message) = MissingHandle(op);
+                    result = MacClipboardDetectedValuesResult.Failure(code, message);
+                }
+                else if (MacClipboardJsonParser.TryParseDetectedValues(MacClipboardNative.ReadString(json), out MacClipboardDetectedValues? values)
+                         && values != null)
+                {
+                    result = MacClipboardDetectedValuesResult.Success(values);
+                }
+                else
+                {
+                    LogParseFailure(op);
+                    result = MacClipboardDetectedValuesResult.Failure(MacClipboardErrorCodes.ResponseParseFailed, ResponseParseFailedMessage);
+                }
             }
-
-            if (!MacClipboardJsonParser.TryParseDetectedValues(json, out MacClipboardDetectedValues? values)
-                || values == null)
+            catch (Exception ex)
             {
-                LogParseFailure(op);
-                FireDetectValuesResult(MacClipboardDetectedValuesResult.Failure(
-                    MacClipboardErrorCodes.ResponseParseFailed, ResponseParseFailedMessage));
-                return;
+                (int code, string message) = FailureOf(op, ex);
+                result = MacClipboardDetectedValuesResult.Failure(code, message);
             }
-
-            FireDetectValuesResult(MacClipboardDetectedValuesResult.Success(values));
+            finally
+            {
+                FreeQuietly(op, MacClipboardNative.FreeString, json);
+            }
+            FireDetectValuesResult(result);
         }
 
-        private static void HandleDetectMetadataCallback(
-            bool isSuccess, string? json, long errorCode, string? errorMessage)
+        /// <summary>DetectMetadata's completion: the type may be NULL (D-9).</summary>
+        internal static void CompleteDetectMetadata(int error, uint types, IntPtr contentType)
         {
             const string op = MacClipboardOperations.DetectMetadata;
-            if (DiscardIfTerminated(op)) return;
-
-            if (!isSuccess)
+            MacClipboardDetectedMetadataResult result;
+            try
             {
-                FireDetectMetadataResult(MacClipboardDetectedMetadataResult.Failure(errorCode, errorMessage));
-                return;
+                if (DiscardIfTerminated(op)) return;
+                if (error != MacClipboardCApi.ErrorNone)
+                {
+                    (int code, string message) = FailureOf(op, error);
+                    result = MacClipboardDetectedMetadataResult.Failure(code, message);
+                }
+                else
+                {
+                    string? type = contentType == IntPtr.Zero ? null : MacClipboardNative.ReadString(contentType);
+                    result = MacClipboardDetectedMetadataResult.Success(MacClipboardCApi.MetadataFrom(types, type));
+                }
             }
-
-            if (!MacClipboardJsonParser.TryParseDetectedMetadata(
-                    json, out MacClipboardDetectedMetadata? metadata) || metadata == null)
+            catch (Exception ex)
             {
-                LogParseFailure(op);
-                FireDetectMetadataResult(MacClipboardDetectedMetadataResult.Failure(
-                    MacClipboardErrorCodes.ResponseParseFailed, ResponseParseFailedMessage));
-                return;
+                (int code, string message) = FailureOf(op, ex);
+                result = MacClipboardDetectedMetadataResult.Failure(code, message);
             }
-
-            FireDetectMetadataResult(MacClipboardDetectedMetadataResult.Success(metadata));
+            finally
+            {
+                FreeQuietly(op, MacClipboardNative.FreeString, contentType);
+            }
+            FireDetectMetadataResult(result);
         }
 
-        private static void HandleAccessBehaviorCallback(
-            bool isSuccess, string? json, long errorCode, string? errorMessage)
+        internal static void CompleteAccessBehavior(int error, int behavior)
         {
             const string op = MacClipboardOperations.AccessBehavior;
             if (DiscardIfTerminated(op)) return;
-
-            if (!isSuccess)
+            if (error != MacClipboardCApi.ErrorNone)
             {
-                FireAccessBehaviorResult(MacClipboardAccessBehaviorResult.Failure(errorCode, errorMessage));
+                (int code, string message) = FailureOf(op, error);
+                FireAccessBehaviorResult(MacClipboardAccessBehaviorResult.Failure(code, message));
                 return;
             }
-
-            // An unknown behaviour string parses to Unknown rather than failing, so only a
-            // malformed response reaches the 9006 branch.
-            if (!MacClipboardJsonParser.TryParseAccessBehavior(json, out MacClipboardAccessBehavior behavior))
-            {
-                LogParseFailure(op);
-                FireAccessBehaviorResult(MacClipboardAccessBehaviorResult.Failure(
-                    MacClipboardErrorCodes.ResponseParseFailed, ResponseParseFailedMessage));
-                return;
-            }
-
-            FireAccessBehaviorResult(MacClipboardAccessBehaviorResult.Success(behavior));
+            FireAccessBehaviorResult(MacClipboardAccessBehaviorResult.Success(MacClipboardCApi.AccessBehaviorFrom(behavior)));
         }
 
-        private static void HandleForegroundChangeCallback(
-            bool isSuccess, string? json, long errorCode, string? errorMessage)
+        /// <summary>The user's CheckForegroundChange (user_data 0). The restart's own check is <see cref="CompleteInternalCheck"/>.</summary>
+        internal static void CompleteForegroundChange(int error, int changed)
         {
             const string op = MacClipboardOperations.CheckForegroundChange;
             if (DiscardIfTerminated(op)) return;
-
-            if (!isSuccess)
+            if (error != MacClipboardCApi.ErrorNone)
             {
-                FireForegroundChangeResult(
-                    MacClipboardForegroundChangeResult.Failure(errorCode, errorMessage));
+                (int code, string message) = FailureOf(op, error);
+                FireForegroundChangeResult(MacClipboardForegroundChangeResult.Failure(code, message));
                 return;
             }
+            FireForegroundChangeResult(MacClipboardForegroundChangeResult.Success(changed != 0));
+        }
 
-            if (!MacClipboardJsonParser.TryParseBool(json, out bool changed))
+        // ── Observation (design D-8) ────────────────────────────────────────────
+
+        /// <summary>
+        /// The pending listener's done. A success runs the restart's own foreground check on the same scope, so the
+        /// scope's tracker starts from the current change count, as 1.x's restart did; a check the C ABI turns away
+        /// starts the observation all the same. A failure removes the new listener and keeps the old one (MC-33b).
+        /// </summary>
+        internal static void CompleteListenerDone(long generation, int error)
+        {
+            const string op = MacClipboardOperations.StartObserving;
+            if (DiscardIfTerminated(op)) return;
+            if (generation == 0 || generation != s_pendingGeneration)
             {
-                LogParseFailure(op);
-                FireForegroundChangeResult(MacClipboardForegroundChangeResult.Failure(
-                    MacClipboardErrorCodes.ResponseParseFailed, ResponseParseFailedMessage));
+                Debug.LogWarning($"[{LogTag}][{nameof(CompleteListenerDone)}] A done of a listener that is not pending ({generation}) was dropped.");
                 return;
             }
+            try
+            {
+                if (error != MacClipboardCApi.ErrorNone)
+                {
+                    (int code, string message) = FailureOf(op, error);
+                    AbandonPending();
+                    FireOperationResult(MacClipboardOperationResult.Failure(op, code, message), MacClipboardOperations.ObservationControlKey);
+                    return;
+                }
+                int checkError = MacClipboardNative.CheckForegroundChange(s_pendingScope, new IntPtr(generation));
+                if (checkError != MacClipboardCApi.ErrorNone)
+                {
+                    Debug.LogWarning($"[{LogTag}][{nameof(CompleteListenerDone)}] The restart's check was rejected ({MacClipboardCApi.ErrorName(checkError)}); starting without resetting the tracker.");
+                    Promote(generation);
+                }
+            }
+            catch (Exception ex)
+            {
+                FailStartAfterException(generation, ex);
+            }
+        }
 
-            FireForegroundChangeResult(MacClipboardForegroundChangeResult.Success(changed));
+        /// <summary>The restart's own foreground check completed (user_data: the pending generation): the new listener becomes current.</summary>
+        internal static void CompleteInternalCheck(long generation, int error)
+        {
+            if (DiscardIfTerminated(MacClipboardOperations.StartObserving)) return;
+            if (generation == 0 || generation != s_pendingGeneration)
+            {
+                Debug.LogWarning($"[{LogTag}][{nameof(CompleteInternalCheck)}] A check of a listener that is not pending ({generation}) was dropped.");
+                return;
+            }
+            if (error != MacClipboardCApi.ErrorNone)
+            {
+                Debug.LogWarning($"[{LogTag}][{nameof(CompleteInternalCheck)}] The restart's check failed ({MacClipboardCApi.ErrorName(error)}); starting without resetting the tracker.");
+            }
+            try
+            {
+                Promote(generation);
+            }
+            catch (Exception ex)
+            {
+                FailStartAfterException(generation, ex);
+            }
         }
 
         /// <summary>
-        /// Completion path shared by startObserving and stopObserving, which share a single-flight
-        /// key and both mutate the change registration.
-        /// <para>
-        /// Single-flight makes the owner unambiguous: at most one control call is outstanding, so
-        /// the completion that arrives can only belong to the pending slot's owner. That is why no
-        /// generation counter is needed to tell registrations apart.
-        /// </para>
+        /// Makes the pending listener current, then removes the previous one and reports the start. In this order,
+        /// so a change between the two is reported by one of them (design D-8).
         /// </summary>
-        private static void HandleObservationControlCallback(
-            string operation, bool isSuccess, long errorCode, string? errorMessage)
+        private static void Promote(long generation)
         {
-            if (DiscardIfTerminated(operation))
-            {
-                // The managed side is safe to drop, but a start that succeeded has left a native
-                // poller running: teardown's own stop may have been executed before it. Reissuing
-                // the stop closes that window. stopObserving is idempotent, so reissuing when the
-                // two did not cross is harmless. A failed start began nothing, so it needs none.
-                if (isSuccess && operation == MacClipboardOperations.StartObserving)
-                {
-                    Debug.LogWarning(
-                        $"[{LogTag}] A start that completed after destruction left native observation " +
-                        "running; reissuing the teardown stop.");
-                    StopObservingForTeardown();
-                }
-                return;
-            }
-
-            if (operation == MacClipboardOperations.StartObserving)
-            {
-                // Promote on success, abandon on failure. Either way the pending slot is cleared,
-                // and on failure the active registration is left untouched because the native
-                // layer has left the old observation running.
-                if (isSuccess)
-                {
-                    s_onChanged = s_pendingOnChanged;
-                }
-                s_pendingOnChanged = null;
-            }
-            else if (isSuccess)
-            {
-                // A failed stop did not stop anything natively, so the registration stays.
-                s_onChanged = null;
-            }
-
+            IntPtr previous = s_currentListener;
+            s_currentListener = s_pendingListener;
+            s_currentGeneration = generation;
+            s_onChanged = s_pendingOnChanged;
+            s_pendingListener = IntPtr.Zero;
+            s_pendingGeneration = 0;
+            s_pendingOnChanged = null;
+            s_pendingScope = null;
+            Debug.Log($"[{LogTag}][{nameof(Promote)}] generation: {generation}, replaced: {previous != IntPtr.Zero}");
+            if (previous != IntPtr.Zero) MacClipboardNative.RemoveListener(previous);
             FireOperationResult(
-                isSuccess
-                    ? MacClipboardOperationResult.Success(operation)
-                    : MacClipboardOperationResult.Failure(operation, errorCode, errorMessage),
+                MacClipboardOperationResult.Success(MacClipboardOperations.StartObserving),
                 MacClipboardOperations.ObservationControlKey);
         }
 
-        private static void HandleChangeEvent(string? eventJson)
+        /// <summary>
+        /// A done or a check body threw (design D-8, R4-1). Before the new listener became current: remove it once,
+        /// keep the previous one, and fail the start with 1599. After: remove nothing, and report the success if it
+        /// was not reported. Either way no later completion of that generation is taken.
+        /// </summary>
+        private static void FailStartAfterException(long generation, Exception exception)
         {
-            // Guarded first: a payload from a destroyed lifetime is not even parsed.
-            if (DiscardIfTerminated(MacClipboardOperations.StartObserving)) return;
-
-            if (!MacClipboardJsonParser.TryParseChangeEvent(
-                    eventJson, out MacClipboardChangeEvent? changeEvent) || changeEvent == null)
+            const string op = MacClipboardOperations.StartObserving;
+            Debug.LogError($"[{LogTag}][{nameof(FailStartAfterException)}] generation: {generation}: {exception.Message}");
+            if (s_currentGeneration == generation)
             {
-                // Dropped rather than surfaced: a change event carries no per-call contract to
-                // fail, and there is no operation waiting on it.
-                Debug.LogError(
-                    $"[{LogTag}] A change event could not be parsed and was dropped.");
+                if (s_startResultPending)
+                {
+                    FireOperationResult(MacClipboardOperationResult.Success(op), MacClipboardOperations.ObservationControlKey);
+                }
                 return;
             }
+            AbandonPending();
+            if (s_startResultPending)
+            {
+                FireOperationResult(
+                    MacClipboardOperationResult.Failure(op, MacClipboardErrorCodes.Unknown, MacClipboardCApi.Message(MacClipboardErrorCodes.Unknown)),
+                    MacClipboardOperations.ObservationControlKey);
+            }
+        }
 
-            FireClipboardChanged(changeEvent);
+        /// <summary>Forgets the pending listener and removes it once (the previous one stays).</summary>
+        private static void AbandonPending()
+        {
+            IntPtr listener = s_pendingListener;
+            s_pendingListener = IntPtr.Zero;
+            s_pendingGeneration = 0;
+            s_pendingOnChanged = null;
+            s_pendingScope = null;
+            if (listener == IntPtr.Zero) return;
+            try
+            {
+                MacClipboardNative.RemoveListener(listener);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[{LogTag}][{nameof(AbandonPending)}] {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// A change event of the listener of <paramref name="generation"/>. Only the current listener's are delivered;
+        /// a pending one's and a removed one's are dropped. The change is freed whatever happens.
+        /// </summary>
+        internal static void DeliverChange(long generation, IntPtr change)
+        {
+            try
+            {
+                // Guarded first: a change from a destroyed lifetime is not even read.
+                if (DiscardIfTerminated(MacClipboardOperations.StartObserving)) return;
+                if (change == IntPtr.Zero)
+                {
+                    Debug.LogError($"[{LogTag}][{nameof(DeliverChange)}] A NULL change was dropped.");
+                    return;
+                }
+                if (generation == 0 || generation != s_currentGeneration)
+                {
+                    Debug.Log($"[{LogTag}][{nameof(DeliverChange)}] A change of a listener that is not current ({generation}) was dropped.");
+                    return;
+                }
+                FireClipboardChanged(MacClipboardNative.ReadChange(change));
+            }
+            catch (Exception ex)
+            {
+                // Dropped rather than surfaced: a change event carries no per-call contract to fail.
+                Debug.LogError($"[{LogTag}][{nameof(DeliverChange)}] A change could not be read and was dropped: {ex.Message}");
+            }
+            finally
+            {
+                FreeQuietly(nameof(DeliverChange), MacClipboardNative.FreeChange, change);
+            }
         }
 
         // The payload itself is never logged: it may hold clipboard content.
@@ -2475,87 +2568,23 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard
             Debug.LogError($"[{LogTag}] {operation}: {ResponseParseFailedMessage}");
 
 #if UNITY_EDITOR
-        // ── Editor-only completion seams ────────────────────────────────────────
-        // These drive the same production completion paths a native callback would, so tests can
-        // observe real pending-slot and in-flight transitions. Compiled out of player builds; they
-        // never bypass DiscardIfTerminated or the single-flight release.
-
-        internal static void CompleteOwnershipForTests(
-            string operation, bool isSuccess, string? json = null,
-            long errorCode = 0, string? errorMessage = null) =>
-            HandleOwnershipCallback(operation, isSuccess, json, errorCode, errorMessage);
-
-        internal static void CompleteReadForTests(
-            bool isSuccess, string? json = null, long errorCode = 0, string? errorMessage = null) =>
-            HandleReadCallback(isSuccess, json, errorCode, errorMessage);
-
-        internal static void CompleteReadDataForTests(
-            bool isSuccess, string? json = null, long errorCode = 0, string? errorMessage = null) =>
-            HandleReadDataCallback(isSuccess, json, errorCode, errorMessage);
-
-        internal static void CompleteClearForTests(
-            bool isSuccess, string? json = null, long errorCode = 0, string? errorMessage = null) =>
-            HandleClearCallback(isSuccess, json, errorCode, errorMessage);
-
-        internal static void CompleteSnapshotForTests(
-            bool isSuccess, string? json = null, long errorCode = 0, string? errorMessage = null) =>
-            HandleSnapshotCallback(isSuccess, json, errorCode, errorMessage);
-
-        internal static void CompleteCreatePasteboardForTests(
-            bool isSuccess, string? json = null, long errorCode = 0, string? errorMessage = null) =>
-            HandleCreatePasteboardCallback(isSuccess, json, errorCode, errorMessage);
-
-        // removePasteboard is the only value-less operation outside change observation, so this
-        // seam needs no operation argument.
-        internal static void CompleteOperationForTests(
-            bool isSuccess, long errorCode = 0, string? errorMessage = null) =>
-            HandleRemovePasteboardCallback(isSuccess, errorCode, errorMessage);
-
-        internal static void CompleteDetectPatternsForTests(
-            bool isSuccess, string? json = null, long errorCode = 0, string? errorMessage = null) =>
-            HandleDetectPatternsCallback(isSuccess, json, errorCode, errorMessage);
-
-        internal static void CompleteDetectValuesForTests(
-            bool isSuccess, string? json = null, long errorCode = 0, string? errorMessage = null) =>
-            HandleDetectValuesCallback(isSuccess, json, errorCode, errorMessage);
-
-        internal static void CompleteDetectMetadataForTests(
-            bool isSuccess, string? json = null, long errorCode = 0, string? errorMessage = null) =>
-            HandleDetectMetadataCallback(isSuccess, json, errorCode, errorMessage);
-
-        internal static void CompleteAccessBehaviorForTests(
-            bool isSuccess, string? json = null, long errorCode = 0, string? errorMessage = null) =>
-            HandleAccessBehaviorCallback(isSuccess, json, errorCode, errorMessage);
-
-        internal static void CompleteForegroundChangeForTests(
-            bool isSuccess, string? json = null, long errorCode = 0, string? errorMessage = null) =>
-            HandleForegroundChangeCallback(isSuccess, json, errorCode, errorMessage);
-
-        /// <summary>
-        /// Completes startObserving or stopObserving. Not interchangeable with
-        /// <see cref="CompleteOperationForTests"/>: only this path runs the active / pending
-        /// transitions, so only this one can drive the restart cases.
-        /// </summary>
-        internal static void CompleteObservationControlForTests(
-            string operation, bool isSuccess, long errorCode = 0, string? errorMessage = null) =>
-            HandleObservationControlCallback(operation, isSuccess, errorCode, errorMessage);
-
-        internal static void DeliverChangeEventForTests(string? eventJson) => HandleChangeEvent(eventJson);
+        // ── Editor-only views of the state ──────────────────────────────────────
 
         internal static bool HasChangeRegistrationForTests => s_onChanged != null;
 
         internal static bool HasPendingChangeRegistrationForTests => s_pendingOnChanged != null;
 
-        /// <summary>
-        /// How many times teardown has issued <c>clipboardStopObserving</c>.
-        /// <para>
-        /// <b>This is the total, not the reissues alone.</b> <c>OnDestroy</c> issues one itself, so
-        /// the value is already 1 right after destruction. A test that only asserts 1 would
-        /// therefore pass even with the reissue rule missing; assert 2 after injecting a late
-        /// successful start, and 1 after a late failed one.
-        /// </para>
-        /// </summary>
-        internal static int TeardownStopIssueCountForTests { get; set; }
+        internal static long CurrentGenerationForTests => s_currentGeneration;
+
+        internal static long PendingGenerationForTests => s_pendingGeneration;
+
+        internal static IntPtr CurrentListenerForTests => s_currentListener;
+
+        internal static IntPtr PendingListenerForTests => s_pendingListener;
+
+        internal static int LaterCountForTests => s_later.Count;
+
+        internal static bool HasPumpForTests => s_pump != null;
 
         internal static bool IsInFlightForTests(string key) => s_inFlight.Contains(key);
 

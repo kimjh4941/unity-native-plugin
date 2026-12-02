@@ -96,7 +96,7 @@ namespace JonghyunKim.NativeToolkit.MacHarness.Editor
                     options = BuildOptions.None,
                     // NTK_MAC_CABI_SWITCHED: the package is on native-toolkit 2.0.0 (stage 3-S); each feature adds
                     // NTK_MAC_CABI_2_<FEATURE> when stage 3 moves it (3-S design v3, 1.7).
-                    extraScriptingDefines = new[] { "NTK_MAC_HARNESS", "NTK_MAC_CABI_SWITCHED", "NTK_MAC_CABI_2_DIALOG", "NTK_MAC_CABI_2_SHARE" },
+                    extraScriptingDefines = new[] { "NTK_MAC_HARNESS", "NTK_MAC_CABI_SWITCHED", "NTK_MAC_CABI_2_DIALOG", "NTK_MAC_CABI_2_SHARE", "NTK_MAC_CABI_2_CLIPBOARD" },
                 });
             }
             finally

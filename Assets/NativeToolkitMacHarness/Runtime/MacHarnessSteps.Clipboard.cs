@@ -72,7 +72,12 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             steps["mc-47"] = (c => Clip(c, Mc47), false);
             steps["mc-49"] = (c => Clip(c, rec => ReadDataRecord(rec, null!, null)), false);
             steps["mc-48"] = (c => Clip(c, Mc48), false);
+
+            // native-toolkit 2.0.0 (artifact/macos/clipboard, C ABI design v5): the expected `detail` of every item.
+            AddClipboard2Steps(steps);
         }
+
+        static partial void AddClipboard2Steps(Dictionary<string, (Step Run, bool NeedsHelper)> steps);
 
         private const string DetectText = "https://example.com/ntk 03-1234-5678 ntk@example.com 2026-12-24 10:00";
 

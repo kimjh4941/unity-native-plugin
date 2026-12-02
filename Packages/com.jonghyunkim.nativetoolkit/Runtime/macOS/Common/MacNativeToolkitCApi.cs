@@ -155,9 +155,43 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Common
             return Encoding.UTF8.GetString(bytes);
         }
 
+        /// <summary>
+        /// Copies <paramref name="count"/> bytes from unmanaged memory. NULL or 0 is an empty array; the caller checks
+        /// the size against its own limit first.
+        /// </summary>
+        internal static byte[] ReadBytes(IntPtr data, ulong count)
+        {
+            if (data == IntPtr.Zero || count == 0) return Array.Empty<byte>();
+            if (count > int.MaxValue)
+                throw new OutOfMemoryException($"{count} native bytes do not fit a managed array");
+            var bytes = new byte[(int)count];
+            Marshal.Copy(data, bytes, 0, (int)count);
+            return bytes;
+        }
+
         /// <summary><c>uint32_t ntk_version(void)</c> (Common.h): the packed version of the linked C ABI.</summary>
         [DllImport(LibraryName)]
         internal static extern uint ntk_version();
+
+        // ntk_string and ntk_bytes (Common.h): values a completion hands over, freed by the receiver.
+
+        [DllImport(LibraryName)]
+        internal static extern IntPtr ntk_string_data(IntPtr value);
+
+        [DllImport(LibraryName)]
+        internal static extern UIntPtr ntk_string_size(IntPtr value);
+
+        [DllImport(LibraryName)]
+        internal static extern void ntk_string_free(IntPtr value);
+
+        [DllImport(LibraryName)]
+        internal static extern IntPtr ntk_bytes_data(IntPtr value);
+
+        [DllImport(LibraryName)]
+        internal static extern UIntPtr ntk_bytes_size(IntPtr value);
+
+        [DllImport(LibraryName)]
+        internal static extern void ntk_bytes_free(IntPtr value);
     }
 }
 #endif
