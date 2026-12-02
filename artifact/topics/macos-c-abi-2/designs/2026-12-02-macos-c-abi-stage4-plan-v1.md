@@ -17,7 +17,7 @@
 | 1 | **JSON Builder 2 つの削除**（MU-8） | `MacClipboardJsonBuilder`・`MacShareJsonBuilder`（とテスト）を消す。`MacNotificationJsonBuilder`・`MacNotificationAuthorizationStatusParser` は残す（Notification の公開 API）。Clipboard の JSON の Parser は `TryParseDetectedValues` だけを残す | 1 時間 | 不要（EditMode） |
 | 2 | **接頭辞の無い 9 型の改名**（MU-8、F-14） | `DialogButtonsWrapper`・`DialogButton`・`DialogOptions`・`IconConfiguration`（→ `MacIconConfiguration`、`Runtime/macOS/Dialog/` へ）と、Notification の 5 型（`NotificationContentPayload` ほか）を `Mac` を付けた名前に。`[MovedFrom]` で旧い名前空間と名前を残す。サンプル・ハーネス・テストを替える。破壊的変更（設計 → レビュー → 実装） | 設計とレビュー 2 時間、実装 2〜3 時間 | 1 回（全項目） |
 | 3 | **Clipboard の後で出す部品を共通の列に寄せるか** | `MacClipboardLaterPump` を `MacNextFrameQueue` に寄せる（Notification の設計 v3 の D-3）。寄せるなら Clipboard の D-5 の試しを流し直す | 1〜2 時間 | 2 の回に含める |
-| 4 | **メニュー「Configure Xcode Project」の扱い**（MU-1） | 書き出しのフックが毎回リンクと埋め込みをするので、macOS のメニューが要るかを決める。消すなら移行ガイドに | 1 時間 | 不要 |
+| 4 | **メニュー「Configure Xcode Project」を消す**（MU-1。**消すと決めた**: 利用者、2026-12-02） | 書き出しのフック（`MacXcodeProjectSetup`、いつも動く）が毎回同じことをする。`MacConfigureProjectWindow` と、それだけが使う公開の `MacFrameworkPatcher` を消し、移行ガイドに「書き出し直す」と書く（iOS の段 4 の項目 6 と同じ） | 1 時間 | 不要 |
 | 5 | **通しの表**（企画の 2c の行） | backend（Mono・IL2CPP）× Unity の版 × アーキテクチャ（arm64・x86_64）× macOS（15・26）で、どの組みをどこで確かめたかの表。足りない組みを VM で流す | 2〜3 時間 | 数回 |
 | 6 | **MU-14 の形の起動**（git の URL で入れた利用者の形） | 使い捨てのアプリで、git の URL で入れた package を書き出し、VM で起動（`--launch-app`。3-S で 1 回済み。2.0.0 の 4 機能が入った今の形でもう 1 回） | 1〜2 時間 | 1 回 |
 | 7 | **マニュアルと移行ガイド** | 動作環境 macOS 15.0、Create Xcode Project、`Main.cpp` の install と `NATIVETOOLKIT_MACOS_SKIP_NOTIFICATION_INSTALL`、Hardened Runtime（3-E の結果の 2 章）、sandbox の user-selected、IL2CPP の linker の flag、既知の差分（4 機能の設計の 3 章と「段 4 に送るもの」）、破壊的変更（1・2、Q-1）。`/write-manual` と `/verify-manual` | 3〜4 時間 | 不要 |
