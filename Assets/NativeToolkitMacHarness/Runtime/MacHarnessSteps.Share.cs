@@ -6,7 +6,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
 using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 using JonghyunKim.NativeToolkit.Runtime.macOS.Share;
 using UnityEngine;

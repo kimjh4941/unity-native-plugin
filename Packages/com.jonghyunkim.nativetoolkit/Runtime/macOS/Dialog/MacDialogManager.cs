@@ -13,7 +13,6 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
     using JonghyunKim.NativeToolkit.Runtime.Common;
     using JonghyunKim.NativeToolkit.Runtime.macOS.Common;
 
-    using JonghyunKim.NativeToolkit.Runtime.Dialog;
     /// <summary>
     /// Singleton manager for macOS native dialog operations using Unity's native plugin interface.
     /// Provides a Unity-friendly API for showing various types of macOS native dialogs including
@@ -197,11 +196,11 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
         /// <param name="buttons">Buttons to display in order (at least one; a button without a title is not shown).</param>
         /// <param name="options">Alert style, help and suppression buttons, and icon.</param>
         /// <remarks>Result: <see cref="AlertDialogResult"/> (see the class remarks).</remarks>
-        public void ShowDialog(string title, string? message, DialogButton[] buttons, DialogOptions options)
+        public void ShowDialog(string title, string? message, MacDialogButton[] buttons, MacDialogOptions options)
         {
             Debug.Log($"ShowDialog called with title: {title}, message: {message} buttons: {buttons?.Length.ToString() ?? "null"}, options: {options}");
             string? error = MacDialogCApi.CheckAlert(title, buttons) ?? MacDialogCApi.CheckOptions(options);
-            DialogButton[] shown = error == null ? MacDialogCApi.ShownButtons(buttons!) : Array.Empty<DialogButton>();
+            MacDialogButton[] shown = error == null ? MacDialogCApi.ShownButtons(buttons!) : Array.Empty<MacDialogButton>();
             if (error == null && shown.Length == 0) error = MacDialogCApi.NoButtons;
             if (error != null)
             {

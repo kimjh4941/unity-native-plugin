@@ -71,8 +71,9 @@ namespace JonghyunKim.NativeToolkit.Runtime.iOS.Notification
 
     // The iOS notification content and trigger payloads (artifact/ios/notification/designs/
     // 2026-11-21-ios-notification-payloads-design-v2.md; stage 4 of artifact/topics/ios-c-abi-2, I-10): the
-    // same fields, names and defaults as the prefix-less types they replace on iOS, which stay in
-    // JonghyunKim.NativeToolkit.Runtime.Notification for macOS. No [MovedFrom]: the old types remain.
+    // same fields, names and defaults as the prefix-less types they replace on iOS. No [MovedFrom]: the old
+    // types became the macOS ones (MacNotificationContentPayload and the others, stage 4 of
+    // artifact/topics/macos-c-abi-2), and a value saved under an old name moves to those.
 
     /// <summary>
     /// Represents the content of an iOS notification.

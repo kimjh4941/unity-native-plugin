@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-using JonghyunKim.NativeToolkit.Runtime.Notification;
 namespace JonghyunKim.NativeToolkit.Runtime.macOS.Notification
 {
     /// <summary>
@@ -20,7 +19,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Notification
         /// <summary>
         /// Builds JSON for notification content.
         /// </summary>
-        public static string BuildContentJson(NotificationContentPayload content)
+        public static string BuildContentJson(MacNotificationContentPayload content)
         {
             var result = new Dictionary<string, object?>
             {
@@ -40,7 +39,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Notification
         /// Builds JSON for a time interval trigger.
         /// macOS parser expects "seconds" key (iOS uses "interval").
         /// </summary>
-        public static string BuildTimeIntervalTriggerJson(TimeIntervalTriggerPayload trigger)
+        public static string BuildTimeIntervalTriggerJson(MacTimeIntervalTriggerPayload trigger)
         {
             var result = new Dictionary<string, object?>
             {
@@ -55,7 +54,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Notification
         /// <summary>
         /// Builds JSON for a calendar trigger.
         /// </summary>
-        public static string BuildCalendarTriggerJson(CalendarTriggerPayload trigger)
+        public static string BuildCalendarTriggerJson(MacCalendarTriggerPayload trigger)
         {
             var result = new Dictionary<string, object?>
             {

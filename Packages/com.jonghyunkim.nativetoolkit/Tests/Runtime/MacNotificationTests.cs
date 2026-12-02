@@ -1,9 +1,8 @@
 #nullable enable
 
 using NUnit.Framework;
-using JonghyunKim.NativeToolkit.Runtime.Notification;
-
 using JonghyunKim.NativeToolkit.Runtime.macOS.Notification;
+
 namespace JonghyunKim.NativeToolkit.Tests
 {
     public sealed class MacNotificationResultTests
@@ -93,7 +92,7 @@ namespace JonghyunKim.NativeToolkit.Tests
         [Test]
         public void BuildContentJson_RequiredFields()
         {
-            string json = MacNotificationJsonBuilder.BuildContentJson(new NotificationContentPayload
+            string json = MacNotificationJsonBuilder.BuildContentJson(new MacNotificationContentPayload
             {
                 id = "notif-001",
                 title = "Hello"
@@ -109,7 +108,7 @@ namespace JonghyunKim.NativeToolkit.Tests
         [Test]
         public void BuildContentJson_OptionalFields()
         {
-            string json = MacNotificationJsonBuilder.BuildContentJson(new NotificationContentPayload
+            string json = MacNotificationJsonBuilder.BuildContentJson(new MacNotificationContentPayload
             {
                 id = "notif-002",
                 title = "Title",
@@ -128,7 +127,7 @@ namespace JonghyunKim.NativeToolkit.Tests
         [Test]
         public void BuildTimeIntervalTriggerJson_UsesSecondsKey()
         {
-            string json = MacNotificationJsonBuilder.BuildTimeIntervalTriggerJson(new TimeIntervalTriggerPayload
+            string json = MacNotificationJsonBuilder.BuildTimeIntervalTriggerJson(new MacTimeIntervalTriggerPayload
             {
                 interval = 60.0,
                 repeats = false
@@ -143,7 +142,7 @@ namespace JonghyunKim.NativeToolkit.Tests
         [Test]
         public void BuildCalendarTriggerJson_IncludesDateComponents()
         {
-            string json = MacNotificationJsonBuilder.BuildCalendarTriggerJson(new CalendarTriggerPayload
+            string json = MacNotificationJsonBuilder.BuildCalendarTriggerJson(new MacCalendarTriggerPayload
             {
                 year = 2026,
                 month = 5,

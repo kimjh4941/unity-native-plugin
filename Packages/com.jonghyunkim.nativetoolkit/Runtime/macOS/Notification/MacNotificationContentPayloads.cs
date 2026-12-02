@@ -2,19 +2,21 @@
 
 using System;
 
-namespace JonghyunKim.NativeToolkit.Runtime.Notification
+namespace JonghyunKim.NativeToolkit.Runtime.macOS.Notification
 {
-    // The macOS notification content and trigger payloads (MacNotificationJsonBuilder). iOS used them too
-    // until stage 4 of the iOS C ABI 2.0.0 move gave it its own types (IosNotificationContentPayload and the
-    // others in Runtime/iOS/Notification; artifact/topics/ios-c-abi-2, I-10). The macOS migration renames
-    // these. MacNotificationJsonBuilder reads only id, title, subtitle, body, badge and categoryIdentifier of
-    // the content; the other content fields and LocationTriggerPayload are not used on macOS.
+    // The macOS notification content and trigger payloads (MacNotificationJsonBuilder). Stage 4 of the macOS
+    // C ABI move gave them the Mac prefix and this place (artifact/topics/macos-c-abi-2, rename design v3, D-1);
+    // they were NotificationContentPayload, NotificationAttachmentPayload, TimeIntervalTriggerPayload and
+    // CalendarTriggerPayload in JonghyunKim.NativeToolkit.Runtime.Notification, and LocationTriggerPayload went
+    // (D-3). No guard, as before (D-9). The fields stay as they were (D-4): MacNotificationJsonBuilder reads only
+    // id, title, subtitle, body, badge and categoryIdentifier of the content.
 
     /// <summary>
     /// Represents the content of a macOS notification.
     /// </summary>
     [Serializable]
-    public sealed class NotificationContentPayload
+    [UnityEngine.Scripting.APIUpdating.MovedFrom(false, sourceNamespace: "JonghyunKim.NativeToolkit.Runtime.Notification", sourceClassName: "NotificationContentPayload")]
+    public sealed class MacNotificationContentPayload
     {
         /// <summary>Unique identifier for the notification.</summary>
         public string id = string.Empty;
@@ -53,14 +55,15 @@ namespace JonghyunKim.NativeToolkit.Runtime.Notification
         public string? filterCriteria;
 
         /// <summary>Optional list of media attachments associated with the notification.</summary>
-        public NotificationAttachmentPayload[] attachments = Array.Empty<NotificationAttachmentPayload>();
+        public MacNotificationAttachmentPayload[] attachments = Array.Empty<MacNotificationAttachmentPayload>();
     }
 
     /// <summary>
-    /// Represents a media attachment (the type of <see cref="NotificationContentPayload.attachments"/>; not used on macOS).
+    /// Represents a media attachment (the type of <see cref="MacNotificationContentPayload.attachments"/>; not used on macOS).
     /// </summary>
     [Serializable]
-    public sealed class NotificationAttachmentPayload
+    [UnityEngine.Scripting.APIUpdating.MovedFrom(false, sourceNamespace: "JonghyunKim.NativeToolkit.Runtime.Notification", sourceClassName: "NotificationAttachmentPayload")]
+    public sealed class MacNotificationAttachmentPayload
     {
         /// <summary>Unique identifier for the attachment.</summary>
         public string identifier = string.Empty;
@@ -73,7 +76,8 @@ namespace JonghyunKim.NativeToolkit.Runtime.Notification
     /// Trigger that fires a notification after a specified time interval elapses.
     /// </summary>
     [Serializable]
-    public sealed class TimeIntervalTriggerPayload
+    [UnityEngine.Scripting.APIUpdating.MovedFrom(false, sourceNamespace: "JonghyunKim.NativeToolkit.Runtime.Notification", sourceClassName: "TimeIntervalTriggerPayload")]
+    public sealed class MacTimeIntervalTriggerPayload
     {
         /// <summary>Number of seconds until the notification fires. Must be greater than zero.</summary>
         public double interval = 1.0;
@@ -86,7 +90,8 @@ namespace JonghyunKim.NativeToolkit.Runtime.Notification
     /// Trigger that fires a notification at a specific calendar date and time.
     /// </summary>
     [Serializable]
-    public sealed class CalendarTriggerPayload
+    [UnityEngine.Scripting.APIUpdating.MovedFrom(false, sourceNamespace: "JonghyunKim.NativeToolkit.Runtime.Notification", sourceClassName: "CalendarTriggerPayload")]
+    public sealed class MacCalendarTriggerPayload
     {
         /// <summary>Optional year component of the trigger date.</summary>
         public int? year;
@@ -108,30 +113,5 @@ namespace JonghyunKim.NativeToolkit.Runtime.Notification
 
         /// <summary>Whether the trigger repeats on the matching calendar components.</summary>
         public bool repeats = false;
-    }
-
-    /// <summary>
-    /// Trigger that fires a notification when the device enters or exits a geographic region (not used on macOS).
-    /// </summary>
-    [Serializable]
-    public sealed class LocationTriggerPayload
-    {
-        /// <summary>Unique identifier for the geographic region.</summary>
-        public string identifier = string.Empty;
-
-        /// <summary>Latitude of the center of the monitored region.</summary>
-        public double latitude = 0.0;
-
-        /// <summary>Longitude of the center of the monitored region.</summary>
-        public double longitude = 0.0;
-
-        /// <summary>Radius of the monitored region in meters.</summary>
-        public double radius = 100.0;
-
-        /// <summary>Whether to deliver the notification when the device enters the region.</summary>
-        public bool notifyOnEntry = true;
-
-        /// <summary>Whether to deliver the notification when the device exits the region.</summary>
-        public bool notifyOnExit = false;
     }
 }

@@ -6,8 +6,6 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
     using System;
     using System.Collections.Generic;
     using System.Runtime.InteropServices;
-    using JonghyunKim.NativeToolkit.Runtime.Common;
-    using JonghyunKim.NativeToolkit.Runtime.Dialog;
     using JonghyunKim.NativeToolkit.Runtime.macOS.Common;
 
     /// <summary>
@@ -280,39 +278,39 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
         /// ABI would reject at its entry (D-4 (c), (d)): an undefined style or icon enum value (native-toolkit up to
         /// b9eabeb2 even crashed on a negative weight) and a size that is negative or not finite.
         /// </summary>
-        internal static string? CheckOptions(DialogOptions? options)
+        internal static string? CheckOptions(MacDialogOptions? options)
         {
             if (options == null) return NoOptions;
-            if (!Enum.IsDefined(typeof(DialogOptions.AlertStyle), options.alertStyle)) return UnknownAlertStyle;
+            if (!Enum.IsDefined(typeof(MacDialogOptions.AlertStyle), options.alertStyle)) return UnknownAlertStyle;
 
-            IconConfiguration? icon = options.icon;
+            MacIconConfiguration? icon = options.icon;
             if (icon == null) return null;
-            if (!Enum.IsDefined(typeof(IconConfiguration.IconType), icon.type)) return IconUndefined("type");
+            if (!Enum.IsDefined(typeof(MacIconConfiguration.IconType), icon.type)) return IconUndefined("type");
             switch (icon.type)
             {
-                case IconConfiguration.IconType.SystemSymbol:
+                case MacIconConfiguration.IconType.SystemSymbol:
                     if (string.IsNullOrEmpty(icon.value)) return "IconConfiguration of type SystemSymbol requires a non-empty value.";
                     if (icon.mode == null) return "IconConfiguration of type SystemSymbol requires a rendering mode.";
-                    if (icon.mode == IconConfiguration.RenderingMode.Palette)
+                    if (icon.mode == MacIconConfiguration.RenderingMode.Palette)
                     {
                         int colors = Colors(icon).Length;
                         if (colors == 0) return "IconConfiguration of type SystemSymbol with Palette mode requires at least one color.";
                         if (colors > 3) return "IconConfiguration of type SystemSymbol with Palette mode requires at most three colors.";
                     }
                     break;
-                case IconConfiguration.IconType.FilePath:
+                case MacIconConfiguration.IconType.FilePath:
                     if (string.IsNullOrEmpty(icon.value)) return "IconConfiguration of type FilePath requires a non-empty value.";
                     break;
-                case IconConfiguration.IconType.NamedImage:
+                case MacIconConfiguration.IconType.NamedImage:
                     if (string.IsNullOrEmpty(icon.value)) return "IconConfiguration of type NamedImage requires a non-empty value.";
                     break;
-                case IconConfiguration.IconType.SystemImage:
+                case MacIconConfiguration.IconType.SystemImage:
                     if (string.IsNullOrEmpty(icon.value)) return "IconConfiguration of type SystemImage requires a non-empty value.";
                     break;
             }
-            if (icon.mode.HasValue && !Enum.IsDefined(typeof(IconConfiguration.RenderingMode), icon.mode.Value)) return IconUndefined("mode");
-            if (icon.weight.HasValue && !Enum.IsDefined(typeof(IconConfiguration.Weight), icon.weight.Value)) return IconUndefined("weight");
-            if (icon.scale.HasValue && !Enum.IsDefined(typeof(IconConfiguration.Scale), icon.scale.Value)) return IconUndefined("scale");
+            if (icon.mode.HasValue && !Enum.IsDefined(typeof(MacIconConfiguration.RenderingMode), icon.mode.Value)) return IconUndefined("mode");
+            if (icon.weight.HasValue && !Enum.IsDefined(typeof(MacIconConfiguration.Weight), icon.weight.Value)) return IconUndefined("weight");
+            if (icon.scale.HasValue && !Enum.IsDefined(typeof(MacIconConfiguration.Scale), icon.scale.Value)) return IconUndefined("scale");
             if (icon.size.HasValue && (icon.size.Value < 0 || float.IsNaN(icon.size.Value) || float.IsInfinity(icon.size.Value))) return IconSizeInvalid;
             return null;
         }
@@ -321,12 +319,12 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
         /// The message for an alert's title and buttons that fail a check, or <see langword="null"/>: the title, then
         /// no buttons (null included, D-4 (a)), then more than one default button. Null buttons do not count.
         /// </summary>
-        internal static string? CheckAlert(string? title, DialogButton[]? buttons)
+        internal static string? CheckAlert(string? title, MacDialogButton[]? buttons)
         {
             if (string.IsNullOrEmpty(title)) return TitleRequired;
             if (buttons == null || buttons.Length == 0) return NoButtons;
             int defaults = 0;
-            foreach (DialogButton? button in buttons)
+            foreach (MacDialogButton? button in buttons)
             {
                 if (button != null && button.isDefault) defaults++;
             }
@@ -356,10 +354,10 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
         /// The buttons the alert shows: a button without a title is dropped, as 1.x did, so the answer's index counts
         /// in the order of the rest (D-4 (b)).
         /// </summary>
-        internal static DialogButton[] ShownButtons(DialogButton[] buttons)
+        internal static MacDialogButton[] ShownButtons(MacDialogButton[] buttons)
         {
-            var shown = new List<DialogButton>(buttons.Length);
-            foreach (DialogButton? button in buttons)
+            var shown = new List<MacDialogButton>(buttons.Length);
+            foreach (MacDialogButton? button in buttons)
             {
                 if (button?.title != null) shown.Add(button);
             }
@@ -367,10 +365,10 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
         }
 
         /// <summary>The style of <see cref="DialogOptions.AlertStyle"/>: the same order as <c>ntk_dialog_style</c>.</summary>
-        internal static int Style(DialogOptions.AlertStyle style) => (int)style;
+        internal static int Style(MacDialogOptions.AlertStyle style) => (int)style;
 
         /// <summary>The <c>ntk_dialog_icon_kind</c> of an icon type: <see cref="IconConfiguration.IconType"/> in order from 1 (D-17).</summary>
-        internal static int IconKind(IconConfiguration.IconType type) => (int)type + 1;
+        internal static int IconKind(MacIconConfiguration.IconType type) => (int)type + 1;
 
         /// <summary>An optional enum value in order from 1, or 0 (the default) for null (D-17).</summary>
         internal static int FromOne<T>(T? value) where T : struct, Enum => value.HasValue ? Convert.ToInt32(value.Value) + 1 : 0;
@@ -380,7 +378,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
         /// AppKit's default (D-6), except the first button's when a later one has Return (a default button, or "\r"):
         /// "" keeps AppKit from giving the first button Return as well (R-1, R2-1).
         /// </summary>
-        internal static string? KeyEquivalent(DialogButton[] buttons, int index)
+        internal static string? KeyEquivalent(MacDialogButton[] buttons, int index)
         {
             string? key = buttons[index].keyEquivalent;
             if (key != null || index != 0) return key;
@@ -397,7 +395,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
         /// The alert request. <paramref name="buttons"/> are the shown buttons (<see cref="ShownButtons"/>); the
         /// suppression title goes only with the checkbox (D-5); key equivalents as <see cref="KeyEquivalent"/>.
         /// </summary>
-        internal static AlertRequest BuildAlert(string title, string? message, DialogButton[] buttons, DialogOptions options, List<IntPtr> allocated)
+        internal static AlertRequest BuildAlert(string title, string? message, MacDialogButton[] buttons, MacDialogOptions options, List<IntPtr> allocated)
         {
             int buttonSize = Marshal.SizeOf<AlertButton>();
             IntPtr array = MacNativeToolkitCApi.Alloc(buttonSize * Math.Max(buttons.Length, 1), allocated);
@@ -430,7 +428,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
         }
 
         /// <summary>The colors passed: a null list is empty, and a null color is dropped (D-4 (c), R-12).</summary>
-        internal static string[] Colors(IconConfiguration icon)
+        internal static string[] Colors(MacIconConfiguration icon)
         {
             var colors = new List<string>();
             if (icon.colors == null) return colors.ToArray();
@@ -442,7 +440,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
         }
 
         /// <summary>The icon struct in unmanaged memory (D-17). Its values are checked before (D-4 (c), (d)).</summary>
-        internal static IntPtr AllocIcon(IconConfiguration icon, List<IntPtr> allocated)
+        internal static IntPtr AllocIcon(MacIconConfiguration icon, List<IntPtr> allocated)
         {
             int size = Marshal.SizeOf<Icon>();
             string[] colors = Colors(icon);

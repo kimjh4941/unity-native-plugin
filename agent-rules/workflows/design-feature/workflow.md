@@ -49,7 +49,7 @@
 
    | ディレクトリ | 確認内容 |
    | ----------- | ------- |
-   | `Common/`       | `UnityMainThreadDispatcher`、`IconConfiguration` などの共通ユーティリティ |
+   | `Common/`       | `UnityMainThreadDispatcher` などの横断インフラ（機能の型は置かない） |
    | `Windows/<Feature>/`、`Windows/Common/` | Windows の Manager・Bridge と、Windows の全機能の共通部（移行済みの形） |
    | `Android/<Feature>/`、`Android/Common/` | Android の Manager・Bridge・Payload と、Android の全機能の共通部（移行済みの形） |
    | `<Feature>/`（`Clipboard/`、`Dialog/`、`Notification/`、`Share/`） | iOS / macOS の Manager・Payload・JsonBuilder 実装（未移行の形） |

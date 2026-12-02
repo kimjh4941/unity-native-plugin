@@ -3,8 +3,6 @@
 using UnityEngine;
 using System.Collections.Generic;
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Common;
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
 using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 
@@ -39,24 +37,24 @@ public class MacDialogManagerTest : MonoBehaviour
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
         string title = "Hello from Unity";
         string message = "This is a native macOS dialog!";
-        DialogButton[] buttons = {
-            new DialogButton(title: "OK", isDefault: true),
-            new DialogButton(title: "Cancel", keyEquivalent: "\u001b"),
-            new DialogButton(title: "Delete", keyEquivalent: "d")
+        MacDialogButton[] buttons = {
+            new MacDialogButton(title: "OK", isDefault: true),
+            new MacDialogButton(title: "Cancel", keyEquivalent: "\u001b"),
+            new MacDialogButton(title: "Delete", keyEquivalent: "d")
         };
-        DialogOptions options = new DialogOptions(
-            alertStyle: DialogOptions.AlertStyle.Informational,
+        MacDialogOptions options = new MacDialogOptions(
+            alertStyle: MacDialogOptions.AlertStyle.Informational,
             showsHelp: true,
             showsSuppressionButton: true,
             suppressionButtonTitle: "Don't show this again",
-            icon: new IconConfiguration(
-                type: IconConfiguration.IconType.SystemSymbol,
+            icon: new MacIconConfiguration(
+                type: MacIconConfiguration.IconType.SystemSymbol,
                 value: "info.square.fill",
-                mode: IconConfiguration.RenderingMode.Palette,
+                mode: MacIconConfiguration.RenderingMode.Palette,
                 colors: new List<string> { "white", "systemblue", "systemblue" },
                 size: 64f,
-                weight: IconConfiguration.Weight.Regular,
-                scale: IconConfiguration.Scale.Medium
+                weight: MacIconConfiguration.Weight.Regular,
+                scale: MacIconConfiguration.Scale.Medium
             )
         );
         MacDialogManager.Instance.ShowDialog(title, message, buttons, options);

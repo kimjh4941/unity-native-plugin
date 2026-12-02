@@ -1,33 +1,23 @@
 #nullable enable
 
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR
-// The three unprefixed types of the macOS dialog API, split out of MacDialogManager.cs when it moved to
-// Runtime/macOS/Dialog (artifact/topics/macos-c-abi-2, stage 3-0, MU-9). They keep their place and namespace until
-// stage 4 renames them (os-prefix-violations).
-namespace JonghyunKim.NativeToolkit.Runtime.Dialog
+// The button and option types of the macOS dialog API. Stage 4 of the macOS C ABI move gave them the Mac prefix
+// and this place (artifact/topics/macos-c-abi-2, rename design v3, D-1); they were DialogButton and DialogOptions
+// in JonghyunKim.NativeToolkit.Runtime.Dialog. The guard is the one they had (D-9).
+namespace JonghyunKim.NativeToolkit.Runtime.macOS.Dialog
 {
-    using JonghyunKim.NativeToolkit.Runtime.Common;
-
-    /// <summary>
-    /// Wrapper class for dialog button configuration in JSON serialization.
-    /// Contains an array of DialogButton objects for complex dialog setups.
-    /// </summary>
-    public class DialogButtonsWrapper
-    {
-        public DialogButton[]? buttons;
-    }
-
     /// <summary>
     /// Represents a single button configuration for macOS native dialogs.
     /// Defines button appearance, behavior, and keyboard shortcuts.
     /// </summary>
-    public class DialogButton
+    [UnityEngine.Scripting.APIUpdating.MovedFrom(false, sourceNamespace: "JonghyunKim.NativeToolkit.Runtime.Dialog", sourceClassName: "DialogButton")]
+    public class MacDialogButton
     {
         public string title;
         public bool isDefault;
         public string? keyEquivalent;
 
-        public DialogButton(string title, bool isDefault = false, string? keyEquivalent = null)
+        public MacDialogButton(string title, bool isDefault = false, string? keyEquivalent = null)
         {
             this.title = title;
             this.isDefault = isDefault;
@@ -46,7 +36,8 @@ namespace JonghyunKim.NativeToolkit.Runtime.Dialog
     /// Configuration options for macOS native dialog appearance and behavior.
     /// Controls alert style, suppression button, and other dialog-specific settings.
     /// </summary>
-    public class DialogOptions
+    [UnityEngine.Scripting.APIUpdating.MovedFrom(false, sourceNamespace: "JonghyunKim.NativeToolkit.Runtime.Dialog", sourceClassName: "DialogOptions")]
+    public class MacDialogOptions
     {
         public enum AlertStyle
         {
@@ -59,9 +50,9 @@ namespace JonghyunKim.NativeToolkit.Runtime.Dialog
         public bool showsHelp;
         public bool showsSuppressionButton;
         public string? suppressionButtonTitle;
-        public IconConfiguration? icon;
+        public MacIconConfiguration? icon;
 
-        public DialogOptions(AlertStyle alertStyle, bool showsHelp = false, bool showsSuppressionButton = false, string? suppressionButtonTitle = null, IconConfiguration? icon = null)
+        public MacDialogOptions(AlertStyle alertStyle, bool showsHelp = false, bool showsSuppressionButton = false, string? suppressionButtonTitle = null, MacIconConfiguration? icon = null)
         {
             this.alertStyle = alertStyle;
             this.showsHelp = showsHelp;

@@ -6,8 +6,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using JonghyunKim.NativeToolkit.Runtime.Common;
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
 using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 using JonghyunKim.NativeToolkit.Runtime.macOS.Notification;
 using UnityEngine;
@@ -30,10 +28,10 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             steps["md-1"] = (c => DialogGc(AlertRecord(c, "NTK MD-1", Buttons(("OK", true), ("Cancel", false)), Info(), Tap("OK"))), true);
             steps["md-2"] = (c => DialogGc(AlertRecord(c, "NTK MD-2", Buttons(("OK", true), ("Cancel", false)), Info(), Tap("Cancel"))), true);
             steps["md-3"] = (c => DialogGc(AlertRecord(c, "NTK MD-3", Buttons(("A", true), ("B", false), ("C", false)),
-                new DialogOptions(DialogOptions.AlertStyle.Warning), Tap("C"))), true);
+                new MacDialogOptions(MacDialogOptions.AlertStyle.Warning), Tap("C"))), true);
             steps["md-4"] = (c => DialogGc(AlertRecord(c, "NTK MD-4",
-                new[] { new DialogButton("OK", true), new DialogButton("Esc", false, "\u001b") },
-                new DialogOptions(DialogOptions.AlertStyle.Critical),
+                new[] { new MacDialogButton("OK", true), new MacDialogButton("Esc", false, "\u001b") },
+                new MacDialogOptions(MacDialogOptions.AlertStyle.Critical),
 #if NTK_MAC_CABI_2_DIALOG
                 // The explicit Escape key equivalent, pressed as a key (implementation review v1, Codex C-6).
                 KeyThenTap("escape", "Esc"))), true);
@@ -45,18 +43,18 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             steps["md-4c"] = (c => DialogGc(AlertRecord(c, "NTK MD-4c", Buttons(("Yes", false), ("No", false)), Info(),
                 KeyThenTap("return", "No"))), true);
             steps["md-5"] = (c => DialogGc(AlertRecord(c, "NTK MD-5", Buttons(("OK", true)),
-                new DialogOptions(DialogOptions.AlertStyle.Informational, showsSuppressionButton: true, suppressionButtonTitle: "Don't ask"),
+                new MacDialogOptions(MacDialogOptions.AlertStyle.Informational, showsSuppressionButton: true, suppressionButtonTitle: "Don't ask"),
                 (text, rec) => Seq(Helper(rec, "alert-check", B64(text), B64("Don't ask")), Helper(rec, "alert-tap", B64(text), B64("OK"))))), true);
             steps["md-5b"] = (c => DialogGc(AlertRecord(c, "NTK MD-5b", Buttons(("OK", true)),
-                new DialogOptions(DialogOptions.AlertStyle.Informational, showsSuppressionButton: false, suppressionButtonTitle: "Don't ask"),
+                new MacDialogOptions(MacDialogOptions.AlertStyle.Informational, showsSuppressionButton: false, suppressionButtonTitle: "Don't ask"),
                 Tap("OK"))), true);
             steps["md-6"] = (c => DialogGc(AlertRecord(c, "NTK MD-6", Buttons(("OK", true)),
-                new DialogOptions(DialogOptions.AlertStyle.Informational, showsHelp: true),
+                new MacDialogOptions(MacDialogOptions.AlertStyle.Informational, showsHelp: true),
                 (text, rec) => Seq(Helper(rec, "alert-help", B64(text)), Helper(rec, "alert-help", B64(text)),
                     Helper(rec, "alert-tap", B64(text), B64("OK"))))), true);
             steps["md-7"] = (c => DialogGc(AlertRecord(c, "NTK MD-7", Buttons(("OK", true)),
-                new DialogOptions(DialogOptions.AlertStyle.Informational,
-                    icon: new IconConfiguration(IconConfiguration.IconType.SystemSymbol, "star.fill", IconConfiguration.RenderingMode.Hierarchical)),
+                new MacDialogOptions(MacDialogOptions.AlertStyle.Informational,
+                    icon: new MacIconConfiguration(MacIconConfiguration.IconType.SystemSymbol, "star.fill", MacIconConfiguration.RenderingMode.Hierarchical)),
                 Tap("OK"))), true);
             steps["md-8"] = (c => DialogGc(TwoAlerts(c, sameFrame: true)), true);
             steps["md-8b"] = (c => DialogGc(TwoAlerts(c, sameFrame: false)), true);
@@ -81,17 +79,17 @@ namespace JonghyunKim.NativeToolkit.MacHarness
 
             // Checks without a screen, and the ones a check does not stop (table section 3).
             steps["md-20"] = (c => DialogGc(EmptyTitles(c)), false);
-            steps["md-21"] = (c => DialogGc(AlertRecord(c, "NTK MD-21", Array.Empty<DialogButton>(), Info(), null)), false);
+            steps["md-21"] = (c => DialogGc(AlertRecord(c, "NTK MD-21", Array.Empty<MacDialogButton>(), Info(), null)), false);
             steps["md-21b"] = (c => DialogGc(NullButtons(c)), false);
             steps["md-22"] = (c => DialogGc(AlertRecord(c, "NTK MD-22", Buttons(("A", true), ("B", true)), Info(), null)), false);
             steps["md-23"] = (c => DialogGc(AlertRecord(c, "NTK MD-23", Buttons(("OK", true)), null!, Tap("OK"))), true);
             steps["md-24"] = (c => DialogGc(AlertRecord(c, "NTK MD-24", Buttons(("OK", true)),
-                new DialogOptions(DialogOptions.AlertStyle.Informational,
-                    icon: new IconConfiguration(IconConfiguration.IconType.SystemSymbol, "", IconConfiguration.RenderingMode.Hierarchical)),
+                new MacDialogOptions(MacDialogOptions.AlertStyle.Informational,
+                    icon: new MacIconConfiguration(MacIconConfiguration.IconType.SystemSymbol, "", MacIconConfiguration.RenderingMode.Hierarchical)),
                 null)), false);
             steps["md-25"] = (c => DialogGc(NullContentTypes(c)), false);
             steps["md-27"] = (c => DialogGc(AlertRecord(c, "NTK MD-27",
-                new[] { new DialogButton("A", true), new DialogButton(null!, false), new DialogButton("C", false) }, Info(), Tap("C"))), true);
+                new[] { new MacDialogButton("A", true), new MacDialogButton(null!, false), new MacDialogButton("C", false) }, Info(), Tap("C"))), true);
 
             // native-toolkit 2.0.0 (artifact/macos/dialog, C ABI design v3): the new items and the expected `detail`.
             AddDialog2Steps(steps);
@@ -113,10 +111,10 @@ namespace JonghyunKim.NativeToolkit.MacHarness
 
         private delegate IEnumerator HelperScript(string text, List<string> record);
 
-        private static DialogButton[] Buttons(params (string Title, bool IsDefault)[] buttons) =>
-            buttons.Select(b => new DialogButton(b.Title, b.IsDefault)).ToArray();
+        private static MacDialogButton[] Buttons(params (string Title, bool IsDefault)[] buttons) =>
+            buttons.Select(b => new MacDialogButton(b.Title, b.IsDefault)).ToArray();
 
-        private static DialogOptions Info() => new(DialogOptions.AlertStyle.Informational);
+        private static MacDialogOptions Info() => new(MacDialogOptions.AlertStyle.Informational);
 
         private static HelperScript Tap(string button) =>
             (text, rec) => Helper(rec, "alert-tap", B64(text), B64(button));
@@ -161,7 +159,7 @@ namespace JonghyunKim.NativeToolkit.MacHarness
         /// Shows one alert (the message text is the ID), runs the helper script, waits 3 s, and records every
         /// AlertDialogResult in order. A null script means no helper (the alert must not appear or closes itself).
         /// </summary>
-        private static IEnumerator AlertRecord(MacHarnessStepContext c, string text, DialogButton[] buttons, DialogOptions options,
+        private static IEnumerator AlertRecord(MacHarnessStepContext c, string text, MacDialogButton[] buttons, MacDialogOptions options,
             HelperScript? script)
         {
             s_current = c;

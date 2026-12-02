@@ -10,10 +10,8 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 using JonghyunKim.NativeToolkit.Editor;
-using JonghyunKim.NativeToolkit.Runtime.Common;
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
-using JonghyunKim.NativeToolkit.Runtime.macOS.Common;
 using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Common;
 using Kind = JonghyunKim.NativeToolkit.Runtime.macOS.Dialog.MacDialogCApi.Kind;
 
 namespace JonghyunKim.NativeToolkit.Tests
@@ -110,31 +108,31 @@ namespace JonghyunKim.NativeToolkit.Tests
             Assert.AreEqual(HeaderValue(h, "NTK_DIALOG_ERROR_SHOW_FAILED"), MacDialogCApi.ErrorShowFailed);
             Assert.AreEqual(HeaderValue(h, "NTK_DIALOG_CHOOSE_FILES"), MacDialogCApi.ChooseFiles);
             Assert.AreEqual(HeaderValue(h, "NTK_DIALOG_CHOOSE_DIRECTORIES"), MacDialogCApi.ChooseDirectories);
-            Assert.AreEqual(HeaderValue(h, "NTK_DIALOG_STYLE_INFORMATIONAL"), MacDialogCApi.Style(DialogOptions.AlertStyle.Informational));
-            Assert.AreEqual(HeaderValue(h, "NTK_DIALOG_STYLE_WARNING"), MacDialogCApi.Style(DialogOptions.AlertStyle.Warning));
-            Assert.AreEqual(HeaderValue(h, "NTK_DIALOG_STYLE_CRITICAL"), MacDialogCApi.Style(DialogOptions.AlertStyle.Critical));
-            Assert.AreEqual(HeaderValue(h, "NTK_DIALOG_ICON_SYSTEM_SYMBOL"), MacDialogCApi.IconKind(IconConfiguration.IconType.SystemSymbol));
-            Assert.AreEqual(HeaderValue(h, "NTK_DIALOG_ICON_SYSTEM_IMAGE"), MacDialogCApi.IconKind(IconConfiguration.IconType.SystemImage));
-            Assert.AreEqual(HeaderValue(h, "NTK_DIALOG_ICON_APP_ICON"), MacDialogCApi.IconKind(IconConfiguration.IconType.AppIcon));
-            Assert.AreEqual(HeaderValue(h, "NTK_DIALOG_ICON_RENDERING_PALETTE"), MacDialogCApi.FromOne<IconConfiguration.RenderingMode>(IconConfiguration.RenderingMode.Palette));
-            Assert.AreEqual(HeaderValue(h, "NTK_DIALOG_ICON_WEIGHT_ULTRALIGHT"), MacDialogCApi.FromOne<IconConfiguration.Weight>(IconConfiguration.Weight.UltraLight));
-            Assert.AreEqual(HeaderValue(h, "NTK_DIALOG_ICON_WEIGHT_BLACK"), MacDialogCApi.FromOne<IconConfiguration.Weight>(IconConfiguration.Weight.Black));
-            Assert.AreEqual(HeaderValue(h, "NTK_DIALOG_ICON_SCALE_LARGE"), MacDialogCApi.FromOne<IconConfiguration.Scale>(IconConfiguration.Scale.Large));
-            Assert.AreEqual(0, MacDialogCApi.FromOne<IconConfiguration.Weight>(null));
+            Assert.AreEqual(HeaderValue(h, "NTK_DIALOG_STYLE_INFORMATIONAL"), MacDialogCApi.Style(MacDialogOptions.AlertStyle.Informational));
+            Assert.AreEqual(HeaderValue(h, "NTK_DIALOG_STYLE_WARNING"), MacDialogCApi.Style(MacDialogOptions.AlertStyle.Warning));
+            Assert.AreEqual(HeaderValue(h, "NTK_DIALOG_STYLE_CRITICAL"), MacDialogCApi.Style(MacDialogOptions.AlertStyle.Critical));
+            Assert.AreEqual(HeaderValue(h, "NTK_DIALOG_ICON_SYSTEM_SYMBOL"), MacDialogCApi.IconKind(MacIconConfiguration.IconType.SystemSymbol));
+            Assert.AreEqual(HeaderValue(h, "NTK_DIALOG_ICON_SYSTEM_IMAGE"), MacDialogCApi.IconKind(MacIconConfiguration.IconType.SystemImage));
+            Assert.AreEqual(HeaderValue(h, "NTK_DIALOG_ICON_APP_ICON"), MacDialogCApi.IconKind(MacIconConfiguration.IconType.AppIcon));
+            Assert.AreEqual(HeaderValue(h, "NTK_DIALOG_ICON_RENDERING_PALETTE"), MacDialogCApi.FromOne<MacIconConfiguration.RenderingMode>(MacIconConfiguration.RenderingMode.Palette));
+            Assert.AreEqual(HeaderValue(h, "NTK_DIALOG_ICON_WEIGHT_ULTRALIGHT"), MacDialogCApi.FromOne<MacIconConfiguration.Weight>(MacIconConfiguration.Weight.UltraLight));
+            Assert.AreEqual(HeaderValue(h, "NTK_DIALOG_ICON_WEIGHT_BLACK"), MacDialogCApi.FromOne<MacIconConfiguration.Weight>(MacIconConfiguration.Weight.Black));
+            Assert.AreEqual(HeaderValue(h, "NTK_DIALOG_ICON_SCALE_LARGE"), MacDialogCApi.FromOne<MacIconConfiguration.Scale>(MacIconConfiguration.Scale.Large));
+            Assert.AreEqual(0, MacDialogCApi.FromOne<MacIconConfiguration.Weight>(null));
         }
 
         // ── Checks (D-4, D-9) ──
 
-        private static DialogOptions Info(IconConfiguration? icon = null) => new(DialogOptions.AlertStyle.Informational, icon: icon);
+        private static MacDialogOptions Info(MacIconConfiguration? icon = null) => new(MacDialogOptions.AlertStyle.Informational, icon: icon);
 
         [Test]
         public void CheckAlert_KeepsTheOrderAndMessages()
         {
-            var ok = new[] { new DialogButton("OK", true) };
+            var ok = new[] { new MacDialogButton("OK", true) };
             Assert.AreEqual(MacDialogCApi.TitleRequired, MacDialogCApi.CheckAlert("", null));
             Assert.AreEqual(MacDialogCApi.NoButtons, MacDialogCApi.CheckAlert("t", null));
-            Assert.AreEqual(MacDialogCApi.NoButtons, MacDialogCApi.CheckAlert("t", Array.Empty<DialogButton>()));
-            Assert.AreEqual(MacDialogCApi.MultipleDefaults, MacDialogCApi.CheckAlert("t", new[] { new DialogButton("A", true), new DialogButton("B", true) }));
+            Assert.AreEqual(MacDialogCApi.NoButtons, MacDialogCApi.CheckAlert("t", Array.Empty<MacDialogButton>()));
+            Assert.AreEqual(MacDialogCApi.MultipleDefaults, MacDialogCApi.CheckAlert("t", new[] { new MacDialogButton("A", true), new MacDialogButton("B", true) }));
             Assert.IsNull(MacDialogCApi.CheckAlert("t", ok));
         }
 
@@ -143,33 +141,33 @@ namespace JonghyunKim.NativeToolkit.Tests
         {
             Assert.AreEqual(MacDialogCApi.NoOptions, MacDialogCApi.CheckOptions(null));
             Assert.AreEqual("IconConfiguration of type SystemSymbol requires a non-empty value.",
-                MacDialogCApi.CheckOptions(Info(new IconConfiguration(IconConfiguration.IconType.SystemSymbol))));
-            Assert.IsNull(MacDialogCApi.CheckOptions(Info(new IconConfiguration(IconConfiguration.IconType.SystemSymbol, "star", IconConfiguration.RenderingMode.Hierarchical))));
+                MacDialogCApi.CheckOptions(Info(new MacIconConfiguration(MacIconConfiguration.IconType.SystemSymbol))));
+            Assert.IsNull(MacDialogCApi.CheckOptions(Info(new MacIconConfiguration(MacIconConfiguration.IconType.SystemSymbol, "star", MacIconConfiguration.RenderingMode.Hierarchical))));
         }
 
         [Test]
         public void CheckOptions_PaletteCountsTheColorsLeftAfterNulls()
         {
-            var onlyNull = new IconConfiguration(IconConfiguration.IconType.SystemSymbol, "star", IconConfiguration.RenderingMode.Palette, new string[] { null! });
+            var onlyNull = new MacIconConfiguration(MacIconConfiguration.IconType.SystemSymbol, "star", MacIconConfiguration.RenderingMode.Palette, new string[] { null! });
             Assert.AreEqual("IconConfiguration of type SystemSymbol with Palette mode requires at least one color.", MacDialogCApi.CheckOptions(Info(onlyNull)));
-            var fourWithNull = new IconConfiguration(IconConfiguration.IconType.SystemSymbol, "star", IconConfiguration.RenderingMode.Palette, new[] { "#111111", null!, "#222222", "#333333" });
+            var fourWithNull = new MacIconConfiguration(MacIconConfiguration.IconType.SystemSymbol, "star", MacIconConfiguration.RenderingMode.Palette, new[] { "#111111", null!, "#222222", "#333333" });
             Assert.IsNull(MacDialogCApi.CheckOptions(Info(fourWithNull)));
         }
 
         [Test]
         public void CheckOptions_UndefinedEnumsAndBadSizes()
         {
-            Assert.AreEqual(MacDialogCApi.UnknownAlertStyle, MacDialogCApi.CheckOptions(new DialogOptions((DialogOptions.AlertStyle)7)));
-            Assert.AreEqual(MacDialogCApi.IconUndefined("type"), MacDialogCApi.CheckOptions(Info(new IconConfiguration((IconConfiguration.IconType)(-1), "x"))));
+            Assert.AreEqual(MacDialogCApi.UnknownAlertStyle, MacDialogCApi.CheckOptions(new MacDialogOptions((MacDialogOptions.AlertStyle)7)));
+            Assert.AreEqual(MacDialogCApi.IconUndefined("type"), MacDialogCApi.CheckOptions(Info(new MacIconConfiguration((MacIconConfiguration.IconType)(-1), "x"))));
             Assert.AreEqual(MacDialogCApi.IconUndefined("weight"),
-                MacDialogCApi.CheckOptions(Info(new IconConfiguration(IconConfiguration.IconType.AppIcon, weight: (IconConfiguration.Weight)(-2)))));
+                MacDialogCApi.CheckOptions(Info(new MacIconConfiguration(MacIconConfiguration.IconType.AppIcon, weight: (MacIconConfiguration.Weight)(-2)))));
             Assert.AreEqual(MacDialogCApi.IconUndefined("scale"),
-                MacDialogCApi.CheckOptions(Info(new IconConfiguration(IconConfiguration.IconType.AppIcon, scale: (IconConfiguration.Scale)9))));
+                MacDialogCApi.CheckOptions(Info(new MacIconConfiguration(MacIconConfiguration.IconType.AppIcon, scale: (MacIconConfiguration.Scale)9))));
             Assert.AreEqual(MacDialogCApi.IconUndefined("mode"),
-                MacDialogCApi.CheckOptions(Info(new IconConfiguration(IconConfiguration.IconType.AppIcon, mode: (IconConfiguration.RenderingMode)(-1)))));
-            Assert.AreEqual(MacDialogCApi.IconSizeInvalid, MacDialogCApi.CheckOptions(Info(new IconConfiguration(IconConfiguration.IconType.AppIcon, size: -1f))));
-            Assert.AreEqual(MacDialogCApi.IconSizeInvalid, MacDialogCApi.CheckOptions(Info(new IconConfiguration(IconConfiguration.IconType.AppIcon, size: float.NaN))));
-            Assert.IsNull(MacDialogCApi.CheckOptions(Info(new IconConfiguration(IconConfiguration.IconType.AppIcon, size: 0f))));
+                MacDialogCApi.CheckOptions(Info(new MacIconConfiguration(MacIconConfiguration.IconType.AppIcon, mode: (MacIconConfiguration.RenderingMode)(-1)))));
+            Assert.AreEqual(MacDialogCApi.IconSizeInvalid, MacDialogCApi.CheckOptions(Info(new MacIconConfiguration(MacIconConfiguration.IconType.AppIcon, size: -1f))));
+            Assert.AreEqual(MacDialogCApi.IconSizeInvalid, MacDialogCApi.CheckOptions(Info(new MacIconConfiguration(MacIconConfiguration.IconType.AppIcon, size: float.NaN))));
+            Assert.IsNull(MacDialogCApi.CheckOptions(Info(new MacIconConfiguration(MacIconConfiguration.IconType.AppIcon, size: 0f))));
         }
 
         [Test]
@@ -188,22 +186,22 @@ namespace JonghyunKim.NativeToolkit.Tests
         [Test]
         public void ShownButtons_DropsNullTitles()
         {
-            DialogButton[] shown = MacDialogCApi.ShownButtons(new[] { new DialogButton("A"), new DialogButton(null!), new DialogButton("C") });
+            MacDialogButton[] shown = MacDialogCApi.ShownButtons(new[] { new MacDialogButton("A"), new MacDialogButton(null!), new MacDialogButton("C") });
             Assert.AreEqual(new[] { "A", "C" }, shown.Select(b => b.title).ToArray());
         }
 
         [Test]
         public void KeyEquivalent_FirstIsEmptyOnlyWhenALaterButtonHasReturn()
         {
-            var laterDefault = MacDialogCApi.ShownButtons(new[] { new DialogButton(null!), new DialogButton("Cancel"), new DialogButton("OK", true) });
+            var laterDefault = MacDialogCApi.ShownButtons(new[] { new MacDialogButton(null!), new MacDialogButton("Cancel"), new MacDialogButton("OK", true) });
             Assert.AreEqual("", MacDialogCApi.KeyEquivalent(laterDefault, 0));
             Assert.AreEqual("\r", MacDialogCApi.KeyEquivalent(laterDefault, 1));
-            var explicitReturn = new[] { new DialogButton("A"), new DialogButton("B", false, "\r") };
+            var explicitReturn = new[] { new MacDialogButton("A"), new MacDialogButton("B", false, "\r") };
             Assert.AreEqual("", MacDialogCApi.KeyEquivalent(explicitReturn, 0));
-            var firstDefault = new[] { new DialogButton("OK", true), new DialogButton("Cancel") };
+            var firstDefault = new[] { new MacDialogButton("OK", true), new MacDialogButton("Cancel") };
             Assert.AreEqual("\r", MacDialogCApi.KeyEquivalent(firstDefault, 0));
             Assert.IsNull(MacDialogCApi.KeyEquivalent(firstDefault, 1));
-            var noDefault = new[] { new DialogButton("Yes"), new DialogButton("No") };
+            var noDefault = new[] { new MacDialogButton("Yes"), new MacDialogButton("No") };
             Assert.IsNull(MacDialogCApi.KeyEquivalent(noDefault, 0));
         }
 
@@ -212,9 +210,9 @@ namespace JonghyunKim.NativeToolkit.Tests
         [Test]
         public void KeyEquivalent_LaterDefaultSetAfterTheConstructor()
         {
-            var setDefault = new[] { new DialogButton("Cancel"), new DialogButton("OK") { isDefault = true } };
+            var setDefault = new[] { new MacDialogButton("Cancel"), new MacDialogButton("OK") { isDefault = true } };
             Assert.AreEqual("", MacDialogCApi.KeyEquivalent(setDefault, 0));
-            var otherKey = new[] { new DialogButton("Cancel"), new DialogButton("OK", true) { keyEquivalent = "o" } };
+            var otherKey = new[] { new MacDialogButton("Cancel"), new MacDialogButton("OK", true) { keyEquivalent = "o" } };
             Assert.AreEqual("", MacDialogCApi.KeyEquivalent(otherKey, 0));
             Assert.AreEqual("o", MacDialogCApi.KeyEquivalent(otherKey, 1));
         }
@@ -225,7 +223,7 @@ namespace JonghyunKim.NativeToolkit.Tests
             var allocated = new List<IntPtr>();
             try
             {
-                DialogButton[] buttons = { new DialogButton("OK", true), new DialogButton("Esc", false, "\u001b") };
+                MacDialogButton[] buttons = { new MacDialogButton("OK", true), new MacDialogButton("Esc", false, "\u001b") };
                 MacDialogCApi.AlertRequest request = MacDialogCApi.BuildAlert("T", "m", buttons, Info(), allocated);
                 var second = Marshal.PtrToStructure<MacDialogCApi.AlertButton>(request.Buttons + 32);
                 Assert.AreEqual("\u001b", Utf8(second.KeyEquivalent));
@@ -242,10 +240,10 @@ namespace JonghyunKim.NativeToolkit.Tests
             var allocated = new List<IntPtr>();
             try
             {
-                var options = new DialogOptions(DialogOptions.AlertStyle.Critical, showsSuppressionButton: false, suppressionButtonTitle: "dropped",
-                    icon: new IconConfiguration(IconConfiguration.IconType.SystemSymbol, "star", IconConfiguration.RenderingMode.Palette,
-                        new[] { "#111111", null! }, 0f, IconConfiguration.Weight.Bold, IconConfiguration.Scale.Small));
-                DialogButton[] buttons = { new DialogButton("Cancel"), new DialogButton("OK", true) };
+                var options = new MacDialogOptions(MacDialogOptions.AlertStyle.Critical, showsSuppressionButton: false, suppressionButtonTitle: "dropped",
+                    icon: new MacIconConfiguration(MacIconConfiguration.IconType.SystemSymbol, "star", MacIconConfiguration.RenderingMode.Palette,
+                        new[] { "#111111", null! }, 0f, MacIconConfiguration.Weight.Bold, MacIconConfiguration.Scale.Small));
+                MacDialogButton[] buttons = { new MacDialogButton("Cancel"), new MacDialogButton("OK", true) };
                 MacDialogCApi.AlertRequest request = MacDialogCApi.BuildAlert("T", null, buttons, options, allocated);
 
                 Assert.AreEqual(64u, request.StructSize);
@@ -291,8 +289,8 @@ namespace JonghyunKim.NativeToolkit.Tests
             var allocated = new List<IntPtr>();
             try
             {
-                var options = new DialogOptions(DialogOptions.AlertStyle.Informational, showsSuppressionButton: true, suppressionButtonTitle: "Don't ask");
-                MacDialogCApi.AlertRequest request = MacDialogCApi.BuildAlert("T", "m", new[] { new DialogButton("OK", true) }, options, allocated);
+                var options = new MacDialogOptions(MacDialogOptions.AlertStyle.Informational, showsSuppressionButton: true, suppressionButtonTitle: "Don't ask");
+                MacDialogCApi.AlertRequest request = MacDialogCApi.BuildAlert("T", "m", new[] { new MacDialogButton("OK", true) }, options, allocated);
                 Assert.AreEqual(1, request.ShowSuppression);
                 Assert.AreEqual("Don't ask", Utf8(request.SuppressionTitle));
                 Assert.AreEqual(IntPtr.Zero, request.Icon);
@@ -487,7 +485,7 @@ namespace JonghyunKim.NativeToolkit.Tests
             manager.MultiFolderDialogResult += (_, _, _, _, ok, error) => events.Add($"multi-folder {ok} {error}");
             manager.SaveFileDialogResult += (_, _, _, _, ok, error) => events.Add($"save {ok} {error}");
 
-            manager.ShowDialog("T", "m", new[] { new DialogButton("OK", true) }, Info());
+            manager.ShowDialog("T", "m", new[] { new MacDialogButton("OK", true) }, Info());
             manager.ShowFileDialog("T");
             manager.ShowMultiFileDialog("T");
             manager.ShowFolderDialog("T");

@@ -5,12 +5,10 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
-using JonghyunKim.NativeToolkit.Runtime.Notification;
-using UnityEngine;
-
 using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 using JonghyunKim.NativeToolkit.Runtime.macOS.Notification;
+using UnityEngine;
+
 using JonghyunKim.NativeToolkit.Runtime.macOS.Share;
 namespace JonghyunKim.NativeToolkit.MacHarness
 {
@@ -190,8 +188,8 @@ namespace JonghyunKim.NativeToolkit.MacHarness
                 int number = c.Link.Send("alert-tap", MacHarnessProtocol.Base64(AlertTitle), MacHarnessProtocol.Base64("Second"));
                 MacDialogManager.Instance.ShowDialog(
                     AlertTitle, "The VM helper presses Second.",
-                    new[] { new DialogButton("First", isDefault: true), new DialogButton("Second") },
-                    new DialogOptions(DialogOptions.AlertStyle.Informational));
+                    new[] { new MacDialogButton("First", isDefault: true), new MacDialogButton("Second") },
+                    new MacDialogOptions(MacDialogOptions.AlertStyle.Informational));
                 string? answer = null;
                 yield return c.Link.Wait(number, MacHarnessProtocol.ScreenAnswerTimeoutSeconds, a => answer = a);
                 yield return MacHarnessStepContext.Until(() => results > 0, 10f);
@@ -345,13 +343,13 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             string title = $"NTK harness {c.Config.Run.Substring(0, 8)}";
             bool? scheduled = null;
             MacNotificationManager.Instance.ScheduleNotification(
-                MacNotificationJsonBuilder.BuildContentJson(new NotificationContentPayload
+                MacNotificationJsonBuilder.BuildContentJson(new MacNotificationContentPayload
                 {
                     // The banner's label is "<app>, <title>, <subtitle>, <body>"; the helper's matching was proven
                     // with the app's name as the subtitle (native-toolkit CApiApp), so the harness does the same.
                     id = "ntk-harness-cold", title = title, subtitle = ColdSubtitle, body = ColdBody,
                 }),
-                MacNotificationJsonBuilder.BuildTimeIntervalTriggerJson(new TimeIntervalTriggerPayload { interval = 8 }),
+                MacNotificationJsonBuilder.BuildTimeIntervalTriggerJson(new MacTimeIntervalTriggerPayload { interval = 8 }),
                 r => scheduled = r.IsSuccess);
             yield return MacHarnessStepContext.Until(() => scheduled.HasValue, 10f);
             if (scheduled != true)
