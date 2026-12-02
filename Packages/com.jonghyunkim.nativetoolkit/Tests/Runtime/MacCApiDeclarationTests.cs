@@ -88,6 +88,43 @@ namespace JonghyunKim.NativeToolkit.Tests
             "ntk_clipboard_change_scope_name",
             "ntk_clipboard_change_count",
             "ntk_clipboard_change_free",
+            // Notification (artifact/macos/notification, C ABI design v3, D-1).
+            "ntk_notification_install",
+            "ntk_notification_request_permission_async",
+            "ntk_notification_get_authorization_status_async",
+            "ntk_notification_has_permission_async",
+            "ntk_notification_open_settings_async",
+            "ntk_notification_show_async",
+            "ntk_notification_update_async",
+            "ntk_notification_schedule_async",
+            "ntk_notification_cancel_scheduled_async",
+            "ntk_notification_cancel_all_scheduled_async",
+            "ntk_notification_get_scheduled_async",
+            "ntk_notification_get_delivered_async",
+            "ntk_notification_remove_delivered_async",
+            "ntk_notification_remove_all_delivered_async",
+            "ntk_notification_register_category_async",
+            "ntk_notification_remove_category_async",
+            "ntk_notification_set_badge_count_async",
+            "ntk_notification_add_interaction_listener",
+            "ntk_notification_content_create",
+            "ntk_notification_content_set_body",
+            "ntk_notification_content_set_subtitle",
+            "ntk_notification_content_set_category",
+            "ntk_notification_content_add_user_info",
+            "ntk_notification_content_set_badge",
+            "ntk_notification_content_free",
+            "ntk_notification_list_count",
+            "ntk_notification_list_identifier_at",
+            "ntk_notification_list_title_at",
+            "ntk_notification_list_body_at",
+            "ntk_notification_list_date_millis_at",
+            "ntk_notification_list_free",
+            "ntk_notification_interaction_notification_id",
+            "ntk_notification_interaction_action_id",
+            "ntk_notification_interaction_user_text",
+            "ntk_notification_interaction_user_info_json",
+            "ntk_notification_interaction_free",
         };
 
         /// <summary>
@@ -152,6 +189,42 @@ namespace JonghyunKim.NativeToolkit.Tests
             ["ntk_clipboard_change_scope_name"] = "IntPtr(IntPtr, out UIntPtr)",
             ["ntk_clipboard_change_count"] = "Int64(IntPtr)",
             ["ntk_clipboard_change_free"] = "Void(IntPtr)",
+            ["ntk_notification_install"] = "Int32()",
+            ["ntk_notification_request_permission_async"] = "Int32(UInt32, IntPtr, IntPtr, IntPtr)",
+            ["ntk_notification_get_authorization_status_async"] = "Int32(IntPtr, IntPtr, IntPtr)",
+            ["ntk_notification_has_permission_async"] = "Int32(IntPtr, IntPtr, IntPtr)",
+            ["ntk_notification_open_settings_async"] = "Int32(IntPtr, IntPtr, IntPtr)",
+            ["ntk_notification_show_async"] = "Int32(IntPtr, IntPtr, IntPtr, IntPtr, IntPtr)",
+            ["ntk_notification_update_async"] = "Int32(IntPtr, IntPtr, IntPtr, IntPtr, IntPtr, IntPtr)",
+            ["ntk_notification_schedule_async"] = "Int32(IntPtr, IntPtr, IntPtr, IntPtr, IntPtr)",
+            ["ntk_notification_cancel_scheduled_async"] = "Int32(IntPtr, IntPtr, IntPtr, IntPtr)",
+            ["ntk_notification_cancel_all_scheduled_async"] = "Int32(IntPtr, IntPtr, IntPtr)",
+            ["ntk_notification_get_scheduled_async"] = "Int32(IntPtr, IntPtr, IntPtr)",
+            ["ntk_notification_get_delivered_async"] = "Int32(IntPtr, IntPtr, IntPtr)",
+            ["ntk_notification_remove_delivered_async"] = "Int32(IntPtr, IntPtr, IntPtr, IntPtr)",
+            ["ntk_notification_remove_all_delivered_async"] = "Int32(IntPtr, IntPtr, IntPtr)",
+            ["ntk_notification_register_category_async"] = "Int32(IntPtr, IntPtr, IntPtr, IntPtr)",
+            ["ntk_notification_remove_category_async"] = "Int32(IntPtr, IntPtr, IntPtr, IntPtr)",
+            ["ntk_notification_set_badge_count_async"] = "Int32(Int32, IntPtr, IntPtr, IntPtr)",
+            ["ntk_notification_add_interaction_listener"] = "Int32(IntPtr, IntPtr, IntPtr, out IntPtr)",
+            ["ntk_notification_content_create"] = "Int32(IntPtr, IntPtr, out IntPtr)",
+            ["ntk_notification_content_set_body"] = "Int32(IntPtr, IntPtr)",
+            ["ntk_notification_content_set_subtitle"] = "Int32(IntPtr, IntPtr)",
+            ["ntk_notification_content_set_category"] = "Int32(IntPtr, IntPtr)",
+            ["ntk_notification_content_add_user_info"] = "Int32(IntPtr, IntPtr, IntPtr)",
+            ["ntk_notification_content_set_badge"] = "Int32(IntPtr, Int32)",
+            ["ntk_notification_content_free"] = "Void(IntPtr)",
+            ["ntk_notification_list_count"] = "UIntPtr(IntPtr)",
+            ["ntk_notification_list_identifier_at"] = "IntPtr(IntPtr, UIntPtr, out UIntPtr)",
+            ["ntk_notification_list_title_at"] = "IntPtr(IntPtr, UIntPtr, out UIntPtr)",
+            ["ntk_notification_list_body_at"] = "IntPtr(IntPtr, UIntPtr, out UIntPtr)",
+            ["ntk_notification_list_date_millis_at"] = "Int64(IntPtr, UIntPtr)",
+            ["ntk_notification_list_free"] = "Void(IntPtr)",
+            ["ntk_notification_interaction_notification_id"] = "IntPtr(IntPtr, out UIntPtr)",
+            ["ntk_notification_interaction_action_id"] = "IntPtr(IntPtr, out UIntPtr)",
+            ["ntk_notification_interaction_user_text"] = "IntPtr(IntPtr, out UIntPtr)",
+            ["ntk_notification_interaction_user_info_json"] = "IntPtr(IntPtr, out UIntPtr)",
+            ["ntk_notification_interaction_free"] = "Void(IntPtr)",
         };
 
         private static string SignatureOf(MethodInfo method)
@@ -200,6 +273,12 @@ namespace JonghyunKim.NativeToolkit.Tests
         [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard.MacClipboardCApi.AccessBehaviorCallback), "Void(IntPtr, Int32, UInt32, Int32)")]
         [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard.MacClipboardCApi.BoolCallback), "Void(IntPtr, Int32, UInt32, Int32)")]
         [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard.MacClipboardCApi.ChangeCallback), "Void(IntPtr, IntPtr)")]
+        // The 5 callback types of Notification.h this package uses.
+        [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Notification.MacNotificationCApi.DoneCallback), "Void(IntPtr, Int32, UInt32)")]
+        [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Notification.MacNotificationCApi.BoolCallback), "Void(IntPtr, Int32, UInt32, Int32)")]
+        [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Notification.MacNotificationCApi.StatusCallback), "Void(IntPtr, Int32, UInt32, Int32)")]
+        [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Notification.MacNotificationCApi.ListCallback), "Void(IntPtr, Int32, UInt32, IntPtr)")]
+        [TestCase(typeof(JonghyunKim.NativeToolkit.Runtime.macOS.Notification.MacNotificationCApi.InteractionCallback), "Void(IntPtr, IntPtr)")]
         public void TheCallbacksHaveTheHeadersSignatures(Type callback, string signature)
         {
             Assert.AreEqual(signature, SignatureOf(callback.GetMethod("Invoke")!));

@@ -11,9 +11,9 @@
 
 ## 次にすること（再開の手がかり。区切りごとに書き直す）
 
-最終更新: 2026-12-02（Notification の設計の後）
+最終更新: 2026-12-02（Notification の VM の後）
 
-1. **段 3 の Dialog・Share・Clipboard は終わった**（実装、VM、実装レビュー。Clipboard: [結果](../../macos/clipboard/results/2026-12-02-macos-clipboard-cabi-result-v1.md)、[実装レビューの対応](../../macos/clipboard/reviews/2026-12-02-macos-clipboard-implementation-review-v1-response.md)）。native-toolkit の dist は **`a9e44211`**（Clipboard の列挙した型の U+0000 の直し。VM の 15 の Mono・26 の IL2CPP で全項目が通った）。**Notification の設計は v3 で決まった**（[設計 v3](../../macos/notification/designs/2026-12-02-macos-notification-cabi-design-v3.md)、[レビューの対応](../../macos/notification/reviews/2026-12-02-macos-notification-cabi-design-review-response.md)）。**次は Notification の実装**（`MacNotificationCApi`・`MacNotificationNative`・`MacNotificationCalls`・`Runtime/macOS/Common/MacNextFrameQueue`、試し、項目の表 v4、ハーネスの `NTK_MAC_CABI_2_NOTIFICATION`、VM、実装レビュー）、それから 3-E と段 4。段 3-S は [結果](results/2026-12-02-macos-c-abi-3s-switch-result-v1.md)
+1. **段 3 の 4 機能の実装と VM は終わった**（Dialog・Share・Clipboard は実装レビューも済み。Notification: [結果](../../macos/notification/results/2026-12-02-macos-notification-cabi-result-v1.md)、[設計 v3](../../macos/notification/designs/2026-12-02-macos-notification-cabi-design-v3.md)、[項目の表 v4](../../macos/notification/designs/2026-12-02-macos-notification-vm-test-plan-v4.md)）。native-toolkit の dist は `a9e44211`。**次は Notification の実装レビュー**（サブエージェントと Codex）、それから 3-E と段 4（移行の注は各設計の「段 4 に送るもの」）。Notification の VM は 1.x の記録と同じ `--then` の組み（項目の表 v4 の 10.2）で流す。段 3-S は [結果](results/2026-12-02-macos-c-abi-3s-switch-result-v1.md)
 2. **1.x の既知の不具合 2 つ**（段 3-R に書く。結果のファイルの表。**どちらも 2.0.0 では直った**）: (a) このリポジトリの `MacDialogManager` が参照を持たないクロージャーの delegate をネイティブに渡し、ダイアログを開いている間に GC が走ると結果が失われる（利用者に報告済み。1.x を直すかは利用者の判断）。ハーネスのダイアログの手順は段 3 で Dialog を移すまで GC を止めて流す（`WithoutGc`、移したら外す）。(b) native-toolkit の UnityMacPlugin の `showFileDialog` などが message の NULL で落ちる（native-toolkit は 1.x を直さない。2.0.0 は NULL を「message なし」）
 3. VM は共有の排他（`~/.tart/ntk-vm.lock`）をスクリプトが持つ。native-toolkit が持っている間は待つ（`python3 scripts/ntk_vm_lock.py status`）。使う前と後の知らせも続ける
 4. **組み直した dist が届いた**: native-toolkit `dist/1.15.0/mac` は `b9eabeb2`（`feature/NTKIT-19`）。ヘッダーの値・型・名前と振る舞いの差分の表は native-toolkit-1e の 2026-12-02 01:00 ごろの知らせと、第 2 部の 16 章・17.5・17.6・付録 A。段 3-S で `Mac*CApi` の宣言と照合のテスト（MU-12）に入れる

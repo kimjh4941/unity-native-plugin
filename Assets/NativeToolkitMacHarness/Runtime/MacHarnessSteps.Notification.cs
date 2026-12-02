@@ -69,7 +69,12 @@ namespace JonghyunKim.NativeToolkit.MacHarness
             steps["mn-41"] = (c => Nt(c, rec => OpRecord(rec, "badge-1", cb => NtM.SetBadgeCount(-1, cb))), false);
             steps["mn-42"] = (c => Nt(c, rec => OpRecord(rec, "show", cb => NtM.ShowNotification(RawContent("mn42", "NTK MN-42", "\"badge\":-1"), null, cb))), false);
             steps["mn-50"] = (c => Nt(c, Mn50), false);
+
+            // native-toolkit 2.0.0 (artifact/macos/notification, C ABI design v3): the expected `detail` of every item.
+            AddNotification2Steps(steps);
         }
+
+        static partial void AddNotification2Steps(Dictionary<string, (Step Run, bool NeedsHelper)> steps);
 
         private static MacNotificationManager NtM => MacNotificationManager.Instance;
 
