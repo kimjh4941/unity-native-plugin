@@ -48,6 +48,10 @@
 
 V-1b・V-2 は `3bce213` で流した。実装レビューの直し（試しのファイル、`MacDialogCApi` の XML の説明、`Assets/Scripts` の using の 1 行）は Player の経路の振る舞いに触れないので流し直していない。`Assets/Scripts` の using の確かめは macOS の Player のビルドで組めたことまでで、iOS・Android の Player は組んでいない（名前空間の目印は `#if` が無く、Editor の 3 つの Profile では組めている）。
 
+## 4.1 後で見つかったこと: `Runtime.Share`・`Runtime.Clipboard` の目印（2026-12-02）
+
+マニュアルを書いている時に、Share のページを書いたサブエージェントが見つけた。1.14.0 では Mac の Share・Clipboard の型が `Runtime.Share`・`Runtime.Clipboard` にあり（`MacSharePayloads.cs` などは `#if` が無く、どの OS の Player にもあった）、段 3-0 で `Runtime.macOS.<Feature>` に移した時に、この 2 つの名前空間を宣言するものが package から無くなっていた。設計 v3 の F-7 は、この段で消すファイルだけを見て `Runtime.Dialog`・`Runtime.Notification` だけを挙げていた。1.14.0 のマニュアル（iOS の節）は macOS のコードの古い行を残すよう案内していたので、D-8 と同じ理由で、`Runtime/Share/MacShareLegacyNamespace.cs`・`Runtime/Clipboard/MacClipboardLegacyNamespace.cs` を足した（フォルダーの `.meta` は 1.14.0 の GUID に戻した）。`MacMovedFromTests` と `Assets/Scripts` の using の確かめと `common.md` の例外を 4 つにした。
+
 ## 5. 移行ガイドに送るもの
 
 設計 v3 の 5 章のとおり。加えて: 旧い名前空間 `Runtime.Dialog`・`Runtime.Notification` は型を持たない（`using` だけが組める）。`Runtime.Common` は `UnityMainThreadDispatcher` のために残る。

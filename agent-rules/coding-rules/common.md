@@ -489,7 +489,7 @@ public Awaitable<IosShareResult> ShareAsync(IosShareContentPayload? payload)
 
 **例外: 旧い名前空間を残すための目印**
 
-`Runtime/Dialog/MacDialogLegacyNamespace.cs` と `Runtime/Notification/MacNotificationLegacyNamespace.cs` は、型を移して空になった名前空間 `Runtime.Dialog`・`Runtime.Notification` を残すためだけの、中身の無い `internal static class`（`#if` なし）。1.x の利用者の `using` がどの OS でも組めるように置く（改名の設計 v3 の D-8）。機能の中身を足さない、public にしない。`Assets/Scripts/Runtime/MacLegacyNamespaceUsingCheck.cs` が、package の internal を見られない assembly から両方の `using` が組めることを Player のビルドで確かめる。
+`Runtime/Dialog/MacDialogLegacyNamespace.cs`・`Runtime/Notification/MacNotificationLegacyNamespace.cs`・`Runtime/Share/MacShareLegacyNamespace.cs`・`Runtime/Clipboard/MacClipboardLegacyNamespace.cs` は、型を移して空になった名前空間 `Runtime.Dialog`・`Runtime.Notification`・`Runtime.Share`・`Runtime.Clipboard` を残すためだけの、中身の無い `internal static class`（`#if` なし）。1.x の利用者の `using` がどの OS でも組めるように置く（改名の設計 v3 の D-8。Share・Clipboard は、段 3-0 で型を移した時に空になっていたのを段 4 で見つけて足した）。機能の中身を足さない、public にしない。`Assets/Scripts/Runtime/MacLegacyNamespaceUsingCheck.cs` が、package の internal を見られない assembly から 4 つの `using` が組めることを Player のビルドで確かめる。
 
 **公開型を改名・移動するときの `[MovedFrom]`**（段 4 で Unity 6000.4.2f1 を実測・IL で確かめた。`artifact/topics/android-c-abi-2/results/2026-10-17-android-c-abi-stage4-result-v2.md` の 4 章）:
 

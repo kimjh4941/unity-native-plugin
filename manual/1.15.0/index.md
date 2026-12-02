@@ -49,8 +49,8 @@ Since 1.14.0 every iOS feature runs on native-toolkit's C ABI 2.0.0. The iOS typ
 - Notifications: the code added to `Main.cpp` sets the notification delegate when the app starts (nothing appears on screen). How to leave it out, and how it works with other notification packages: [Notification](notification.md).
 - Signing and the Hardened Runtime: to turn on the Hardened Runtime, sign the app and both libraries with a certificate of the same team; `com.apple.security.cs.disable-library-validation` is then not needed. With an ad-hoc signature and the Hardened Runtime, the libraries do not load without `disable-library-validation`, and the app quits right after launch. A Mono build needs `com.apple.security.cs.allow-jit` (IL2CPP does not).
 - App Sandbox: to use the open and save panels ([Dialog](dialog.md)), add `com.apple.security.files.user-selected.read-write` (Xcode: Signing & Capabilities > App Sandbox > User Selected File).
-- Architecture: both libraries contain Apple silicon and Intel. The app's architecture follows Architecture in the build profile (the package does not change it). To run on an Intel Mac, set Architecture to Intel 64-bit or Intel 64-bit + Apple silicon; the sample's macOS Profile is Apple silicon only. Intel 64-bit and Intel 64-bit + Apple silicon apps were not tried.
-- Unity: 6000.0 or later.
+- Architecture: both libraries contain Apple silicon and Intel. The app's architecture follows Architecture in the build profile (the package does not change it). To run on an Intel Mac, set Architecture to Intel 64-bit or Intel 64-bit + Apple silicon; the sample's macOS Profile is Apple silicon only. An Intel 64-bit app was checked with every feature under Rosetta on macOS 15 and 26 VMs.
+- Unity: 6000.0 or later. Every feature was checked with 6000.4.2f1; installing, building and launching were checked with 6000.0.44f1.
 
 ## Changes in 1.15.0 (macOS)
 

@@ -49,8 +49,8 @@
 - 알림: `Main.cpp`에 추가하는 처리는 앱이 시작될 때 알림 delegate를 설정합니다(화면에는 아무것도 표시되지 않습니다). 제외하는 방법과 다른 알림 패키지와 함께 쓰는 방법: [알림](notification.ko.md).
 - 서명과 Hardened Runtime: Hardened Runtime을 켜려면 앱과 두 라이브러리를 같은 Team의 인증서로 서명해 주세요. 이때 `com.apple.security.cs.disable-library-validation`은 필요 없습니다. ad-hoc 서명인 채로 Hardened Runtime을 켜면 `disable-library-validation`이 없을 때 라이브러리를 불러오지 못하고 앱이 시작 직후 종료됩니다. Mono 빌드에는 `com.apple.security.cs.allow-jit`가 필요합니다(IL2CPP에는 필요 없습니다).
 - App Sandbox: 파일 열기·저장 패널([다이얼로그](dialog.ko.md))을 쓰려면 `com.apple.security.files.user-selected.read-write`(Xcode의 Signing & Capabilities > App Sandbox > User Selected File)를 추가해 주세요.
-- 아키텍처: 두 라이브러리는 Apple silicon과 Intel을 모두 포함합니다. 앱의 아키텍처는 Build Profile의 Architecture를 따릅니다(패키지는 바꾸지 않습니다). Intel Mac에서 실행하려면 Architecture를 Intel 64-bit나 Intel 64-bit + Apple silicon으로 설정해 주세요. 샘플의 macOS Profile은 Apple silicon 전용입니다. Intel 64-bit와 Intel 64-bit + Apple silicon 앱의 동작은 확인하지 않았습니다.
-- Unity: 6000.0 이상.
+- 아키텍처: 두 라이브러리는 Apple silicon과 Intel을 모두 포함합니다. 앱의 아키텍처는 Build Profile의 Architecture를 따릅니다(패키지는 바꾸지 않습니다). Intel Mac에서 실행하려면 Architecture를 Intel 64-bit나 Intel 64-bit + Apple silicon으로 설정해 주세요. 샘플의 macOS Profile은 Apple silicon 전용입니다. Intel 64-bit 앱은 macOS 15·26 VM의 Rosetta에서 모든 기능을 확인했습니다.
+- Unity: 6000.0 이상. 6000.4.2f1에서 모든 기능을, 6000.0.44f1에서 설치·빌드·실행을 확인했습니다.
 
 ## 1.15.0 변경 사항 (macOS)
 

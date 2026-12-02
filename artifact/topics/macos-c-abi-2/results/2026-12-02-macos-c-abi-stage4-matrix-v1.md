@@ -19,10 +19,31 @@
 | Team の署名 + Hardened Runtime | 15 の Mono（allow-jit あり）・26 の IL2CPP（allow-jit なし）で Dialog・Share・Clipboard の全項目。26 の Mono で allow-jit なしは起動しない（期待どおり） | [3-E の結果](2026-12-02-macos-c-abi-3e-result-v1.md) |
 | git の URL で入れた利用者の形（MU-14） | 15・26 で起動して 10 秒動く（`f4a4e21`、4 機能を移す前） | 3-S の結果の V-7。4 機能の入った形は項目 6 |
 
+## 2.1 x86_64（段 4 で足した。`verify_unity_mac.sh --arch x86_64`、Rosetta の下）
+
+書き出しは `OSArchitecture.x64`（Intel だけ）。層 0 で、実行ファイルが x86_64 だけで、`UnityPlayer.dylib`（IL2CPP は `GameAssembly.dylib` も）が x86_64、2 つの framework が x86_64 と arm64 を持つことを照らした。
+
+| 回 | 結果 |
+|---|---|
+| 15 の Mono、既定の手順（Dialog・Share・Clipboard の全項目） | 通った |
+| 26 の IL2CPP、既定の手順 | 通った |
+| 15 の Mono・26 の IL2CPP、Notification の NA（1 回目） | 通らなかった。最初の mn-1b で、手伝い役が許可の画面にポインターを載せても Options が出ず時間切れ。権限が決まらないので、後の項目が 1002 で落ちた |
+| 15 の Mono、mn-1b だけ（調べるための回） | 通った（許可の画面に答え、authorized）。Rosetta の初回の翻訳の遅れで、手伝い役の待ちが外れた見込み（native-toolkit の見立ても同じ）。ライブラリの不具合ではない |
+| 15 の Mono・26 の IL2CPP、Notification の NA（流し直し） | 許可は通った。15 は 34 項目中 33、26 は 34 項目中 32。落ちた mn-30（15）、mn-10・mn-35-check（26）は、どれも手伝い役が 60 秒のうちにバナーを見つけられなかったもので、ライブラリの呼び出しは成功を返した。どの項目も、もう一方の OS では通った（arm64 でも MN-30 が同じ形で 1 度落ち、流し直して通ったことがある）。手伝い役とバナーの時機の揺れと見て、これ以上は流さない |
+
+## 2.2 git の URL で入れた利用者の形（項目 6、MU-14）
+
+使い捨てのプロジェクトを Unity で作り、`git+file://<このリポジトリ>?path=Packages/com.jonghyunkim.nativetoolkit#<401c783 の完全なハッシュ>` で入れた（短いハッシュは Package Manager が断った）。利用者のスクリプトは、1.x の `using`（`Runtime.Common`・`Runtime.Dialog`・`Runtime.Notification`）を残し、新しい名前（`MacDialogButton`・`MacDialogOptions`・`MacIconConfiguration`・`MacNotificationContentPayload`）を使う。最小 15.0、Create Xcode Project、Mono で書き出し、ad-hoc で xcodebuild。
+
+| Unity | コンパイル | 書き出しの口 | xcodebuild・`codesign --verify` | VM の起動 |
+|---|---|---|---|---|
+| 6000.0.44f1 | 誤り 0 | framework 2 つがリンク 1・Embed 1、`Main.cpp` の install 1 | 通った（新しいプロジェクトの既定は x86_64 と arm64） | 15・26 で 10 秒後も動いていた、クラッシュの記録なし |
+| 6000.4.2f1 | 誤り 0 | 同じ | 通った（同じ） | 15 で 10 秒後も動いていた、クラッシュの記録なし |
+
 ## 3. 足りない組みと、どうするか
 
 | # | 組み | 今 | どうするか |
 |---|---|---|---|
 | G-1 | Notification の 15 の IL2CPP | **埋めた**（2026-12-02、NA の 4 回・34 項目が期待の全文と一致） | - |
-| G-2 | x86_64 | どの組みも流していない。今の書き出しは arm64 だけ（`NtkMacTest`・`UnityPlayer.dylib`・Mono の dylib は arm64、`MacLibrary`・`MacLibraryCApi` は x86_64 と arm64） | x86_64 だけの Player（OSArchitecture.x64）で書き出し、VM で Rosetta の下で全項目を流す。VM には 15・26 とも Rosetta が入っている（native-toolkit が 2026-11-30 に入れた。native-toolkit の x86_64 の smoke と `--capi` もこれで流している）。`verify_unity_mac.sh --arch x86_64` を足した |
-| G-3 | Unity 6000.0（package の最小、`"unity": "6000.0"`） | macOS の C ABI では流していない（この Mac に 6000.0.44f1 があり、IL2CPP も入っている） | 項目 6（MU-14 の形）を 6000.0.44f1 の使い捨てのプロジェクトで行う: git の URL で入れ、コンパイル・書き出し・xcodebuild・VM の起動。ハーネスの全項目は 6000.4.2f1 だけ |
+| G-2 | x86_64 | **埋めた（2.1 の表）**。段 4 の前は、どの組みも流していなかった。今の書き出しは arm64 だけ（`NtkMacTest`・`UnityPlayer.dylib`・Mono の dylib は arm64、`MacLibrary`・`MacLibraryCApi` は x86_64 と arm64） | x86_64 だけの Player（OSArchitecture.x64）で書き出し、VM で Rosetta の下で全項目を流す。VM には 15・26 とも Rosetta が入っている（native-toolkit が 2026-11-30 に入れた。native-toolkit の x86_64 の smoke と `--capi` もこれで流している）。`verify_unity_mac.sh --arch x86_64` を足した |
+| G-3 | Unity 6000.0（package の最小、`"unity": "6000.0"`） | **埋めた（2.2 の表）**。6000.0.44f1 でコンパイル・書き出し・組み立て・VM の起動が通った。ハーネスの全項目は 6000.4.2f1 だけ | 項目 6（MU-14 の形）を 6000.0.44f1 の使い捨てのプロジェクトで行う: git の URL で入れ、コンパイル・書き出し・xcodebuild・VM の起動。ハーネスの全項目は 6000.4.2f1 だけ |

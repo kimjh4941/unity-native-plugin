@@ -49,8 +49,8 @@
 - 通知: `Main.cpp` に足す処理は、アプリの起動時に通知の delegate を入れます（画面には何も出ません）。外し方と、ほかの通知パッケージとの併用: [通知](notification.ja.md)。
 - 署名と Hardened Runtime: Hardened Runtime を有効にするなら、アプリと 2 つのライブラリを同じ Team の証明書で署名してください。そのとき `com.apple.security.cs.disable-library-validation` は要りません。ad-hoc の署名のまま Hardened Runtime を有効にすると、`disable-library-validation` が無ければライブラリを読み込めず、アプリは起動の直後に終わります。Mono のビルドは `com.apple.security.cs.allow-jit` が要ります（IL2CPP は要りません）。
 - App Sandbox: ファイルの選択・保存のダイアログ（[ダイアログ](dialog.ja.md)）を使うなら、`com.apple.security.files.user-selected.read-write`（Xcode の Signing & Capabilities > App Sandbox > User Selected File）を付けてください。
-- アーキテクチャ: 2 つのライブラリは Apple silicon と Intel の両方を含みます。アプリのアーキテクチャは Build Profile の Architecture に従います（パッケージは変えません）。Intel の Mac で動かすには、Architecture を Intel 64-bit か Intel 64-bit + Apple silicon にしてください。サンプルの macOS Profile は Apple silicon だけです。Intel 64-bit と Intel 64-bit + Apple silicon のアプリの動作は確かめていません。
-- Unity: 6000.0 以降。
+- アーキテクチャ: 2 つのライブラリは Apple silicon と Intel の両方を含みます。アプリのアーキテクチャは Build Profile の Architecture に従います（パッケージは変えません）。Intel の Mac で動かすには、Architecture を Intel 64-bit か Intel 64-bit + Apple silicon にしてください。サンプルの macOS Profile は Apple silicon だけです。Intel 64-bit のアプリは、macOS 15・26 の VM の Rosetta の下で、すべての機能を確かめました。
+- Unity: 6000.0 以降。6000.4.2f1 ですべての機能を、6000.0.44f1 でインストール・ビルド・起動を確かめました。
 
 ## 1.15.0 での変更（macOS）
 

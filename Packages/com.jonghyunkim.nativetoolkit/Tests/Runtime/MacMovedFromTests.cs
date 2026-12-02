@@ -87,6 +87,8 @@ namespace JonghyunKim.NativeToolkit.Tests
 
         [TestCase("JonghyunKim.NativeToolkit.Runtime.Dialog", "MacDialogLegacyNamespace")]
         [TestCase("JonghyunKim.NativeToolkit.Runtime.Notification", "MacNotificationLegacyNamespace")]
+        [TestCase("JonghyunKim.NativeToolkit.Runtime.Share", "MacShareLegacyNamespace")]
+        [TestCase("JonghyunKim.NativeToolkit.Runtime.Clipboard", "MacClipboardLegacyNamespace")]
         public void TheOldNamespaceKeepsOnlyItsInternalAnchor(string oldNamespace, string anchor)
         {
             Type? type = RuntimeAssembly.GetType(oldNamespace + "." + anchor);
@@ -101,6 +103,8 @@ namespace JonghyunKim.NativeToolkit.Tests
         [TestCase("Runtime/macOS/Notification/MacNotificationContentPayloads.cs", null)]
         [TestCase("Runtime/Dialog/MacDialogLegacyNamespace.cs", null)]
         [TestCase("Runtime/Notification/MacNotificationLegacyNamespace.cs", null)]
+        [TestCase("Runtime/Share/MacShareLegacyNamespace.cs", null)]
+        [TestCase("Runtime/Clipboard/MacClipboardLegacyNamespace.cs", null)]
         public void TheMovedFilesKeepTheirGuard(string file, string? guard)
         {
             string[] ifs = File.ReadAllLines(Path.Combine(PackageRoot, file))

@@ -196,7 +196,7 @@ public class MacDialogManagerExampleController : MonoBehaviour
     }
 
     /// <summary>
-    /// Opens a single file selection dialog restricted to the specified content types (UTI based filtering).
+    /// Opens a single file selection dialog restricted to the given file name extensions (such as "txt").
     /// </summary>
     /// <remarks>The result is delivered via <see cref="OnFileDialogResult"/>.</remarks>
     private void OnShowFileDialogClicked()
@@ -326,7 +326,7 @@ public class MacDialogManagerExampleController : MonoBehaviour
     /// Callback for results of <see cref="MacDialogManager.ShowFileDialog"/>.
     /// </summary>
     /// <param name="filePaths">Array of selected file paths or null on failure.</param>
-    /// <param name="fileCount">Number of file paths returned (may be 0 if cancelled).</param>
+    /// <param name="fileCount">Number of file paths returned (-1 when the panel was cancelled).</param>
     /// <param name="directoryURL">Directory URL where selection occurred (may be null).</param>
     /// <param name="isCancelled">True if the user cancelled the dialog.</param>
     /// <param name="isSuccess">True if the native operation succeeded.</param>
@@ -350,7 +350,7 @@ public class MacDialogManagerExampleController : MonoBehaviour
     /// Callback for results of <see cref="MacDialogManager.ShowMultiFileDialog"/>.
     /// </summary>
     /// <param name="filePaths">Array of selected file paths or null on failure.</param>
-    /// <param name="fileCount">Number of file paths returned (may be 0 if cancelled).</param>
+    /// <param name="fileCount">Number of file paths returned (-1 when the panel was cancelled).</param>
     /// <param name="directoryURL">Directory URL where selection occurred (may be null).</param>
     /// <param name="isCancelled">True if the user cancelled the dialog.</param>
     /// <param name="isSuccess">True if the native operation succeeded.</param>
