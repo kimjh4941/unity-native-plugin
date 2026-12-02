@@ -193,7 +193,8 @@ namespace JonghyunKim.NativeToolkit.Tests
         {
             Assert.IsTrue(N.IsValidContent(Content("a-Z_9")));
             Assert.IsFalse(N.IsValidContent(Content("a/b")));
-            Assert.IsFalse(N.IsValidContent(Content("mn10\n")), "\\z, not $: a trailing newline fails as in ICU");
+            Assert.IsTrue(N.IsValidContent(Content("mn10\n")), "1.x's $ matched before a final newline too (Codex C-3)");
+            Assert.IsFalse(N.IsValidContent(Content("mn10\n\n")));
             Assert.IsFalse(N.IsValidContent(Content(new string('a', 129))));
             Assert.IsTrue(N.IsValidContent(Content(new string('a', 128))));
             Assert.IsTrue(N.IsValidContent(Content(title: new string('t', 128))));
@@ -212,6 +213,9 @@ namespace JonghyunKim.NativeToolkit.Tests
             Assert.IsTrue(N.MayBeWithin(string.Concat(Enumerable.Repeat("\r\n", 100)), 128));
             Assert.IsFalse(N.MayBeWithin(new string('x', 129), 128));
             Assert.IsFalse(N.MayBeWithin(new string('日', 129), 128));
+            Assert.IsTrue(N.MayBeWithin(string.Concat(Enumerable.Repeat("\uFF76\uFF9E", 65)), 128), "halfwidth voiced marks join (R-1)");
+            Assert.IsTrue(N.MayBeWithin(string.Concat(Enumerable.Repeat("\u0E01\u0E33", 65)), 128), "Thai SARA AM joins (R-1)");
+            Assert.IsTrue(N.MayBeWithin(new string('x', 128) + "\u200D", 128), "a ZWJ joins (R-13)");
         }
 
         // ── D-5, D-9: triggers ──
@@ -311,6 +315,10 @@ namespace JonghyunKim.NativeToolkit.Tests
             var nul = new FakeBuilder();
             Assert.AreEqual(N.ErrorInvalidParameter, N.Build(nul, new N.Content { Id = "a", Title = "t", UserInfo = new Dictionary<string, string> { ["k\0x"] = "v" } }, out _));
             Assert.AreEqual(1, nul.Frees, "a key with U+0000 is refused (D-10)");
+
+            var category = new FakeBuilder();
+            Assert.AreEqual(N.ErrorInvalidParameter, N.Build(category, new N.Content { Id = "a", Title = "t", CategoryIdentifier = "mncat\0x" }, out _));
+            Assert.AreEqual(new[] { "create" }, category.Calls.ToArray(), "a category id with U+0000 is refused (R-2)");
         }
 
         [Test]

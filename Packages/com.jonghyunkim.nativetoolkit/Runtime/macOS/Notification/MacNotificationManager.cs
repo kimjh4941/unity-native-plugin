@@ -385,6 +385,14 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Notification
                 Decided(op, onResult, MacNotificationCApi.CodeParseFailed, error!);
                 return;
             }
+            foreach (var action in spec.Actions)
+            {
+                if (MacNotificationCApi.HasNul(action.Title) || MacNotificationCApi.HasNul(action.Placeholder))
+                {
+                    Debug.LogWarning($"[{LogTag}] A title or placeholder of the category has U+0000; it is cut there.");
+                    break;
+                }
+            }
             Submit(op, onResult, (allocated, number) =>
             {
                 IntPtr category = MacNotificationCApi.BuildCategory(spec, allocated);
@@ -518,7 +526,7 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Notification
                 if (error != MacNotificationCApi.ErrorNone)
                 {
                     code = MacNotificationCApi.ToCode(op, error);
-                    Debug.LogWarning($"[{LogTag}] {op} rejected by the C ABI: {MacNotificationCApi.ErrorName(error)} ({code})");
+                    Debug.LogWarning($"[{LogTag}] {op} rejected (the C ABI or C#'s check before it): {MacNotificationCApi.ErrorName(error)} ({code})");
                 }
             }
             catch (Exception ex)

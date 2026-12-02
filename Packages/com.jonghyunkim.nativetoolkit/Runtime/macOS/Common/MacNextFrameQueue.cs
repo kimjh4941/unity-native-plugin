@@ -84,13 +84,15 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Common
         {
             lock (s_lock)
             {
-                if (s_entries.Count > 0)
+                if (s_entries.Count == 0)
                 {
-                    s_entries.Add(new Entry { Frame = DueAtOnce, Name = name, Run = run });
+                    Dispatch(name, run);
                     return;
                 }
+                s_entries.Add(new Entry { Frame = DueAtOnce, Name = name, Run = run });
             }
-            Dispatch(name, run);
+            // A pump destroyed meanwhile is made again here too, so waiting results do not stall (review v1, R-12).
+            EnsurePump();
         }
 
         /// <summary>The pump on its own GameObject; main thread and Play mode only.</summary>

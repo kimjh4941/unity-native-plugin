@@ -435,30 +435,30 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Notification
 
         // ── D-9: 1.x's content checks, before the trigger ───────────────────────
 
-        private static readonly Regex s_idPattern = new(@"\A[A-Za-z0-9\-_]{1,128}\z", RegexOptions.CultureInvariant);
+        // 1.x's pattern as written: like Foundation's, .NET's $ also matches before a final newline (review v1, Codex C-3).
+        private static readonly Regex s_idPattern = new(@"^[A-Za-z0-9\-_]{1,128}$", RegexOptions.CultureInvariant);
 
         /// <summary>
         /// Whether a string is within <paramref name="max"/> Swift characters, as far as C# can tell: within in UTF-16 is
-        /// within; over in UTF-16 is over only when every UTF-16 unit is one Swift character (no surrogate, CR, combining
-        /// or format character, or Hangul jamo). Otherwise the library decides (D-9, R2-1).
+        /// within (a Swift character is one UTF-16 unit or more); over in UTF-16 is over only when every unit is a
+        /// character that stands alone (ASCII but CR, Latin letters, full-width kana, CJK ideographs, precomposed
+        /// Hangul). Anything else may join its neighbours (marks, ZWJ, halfwidth voiced marks, Thai SARA AM, prepend
+        /// letters, jamo, surrogates), so the library decides (D-9; implementation review v1, R-1).
         /// </summary>
         internal static bool MayBeWithin(string value, int max)
         {
             if (value.Length <= max) return true;
             foreach (char c in value)
-            {
-                if (char.IsSurrogate(c) || c == '\r' || (c >= 'ᄀ' && c <= 'ᇿ') || (c >= 'ꥠ' && c <= '꥿') || (c >= 'ힰ' && c <= '퟿')) return true;
-                switch (CharUnicodeInfo.GetUnicodeCategory(c))
-                {
-                    case UnicodeCategory.NonSpacingMark:
-                    case UnicodeCategory.SpacingCombiningMark:
-                    case UnicodeCategory.EnclosingMark:
-                    case UnicodeCategory.Format:
-                        return true;
-                }
-            }
+                if (!StandsAlone(c)) return true;
             return false;
         }
+
+        private static bool StandsAlone(char c) =>
+            (c < 0x80 && c != '\r')
+            || (c >= '\u00A0' && c <= '\u024F')
+            || (c >= '\u3041' && c <= '\u3096') || (c >= '\u30A1' && c <= '\u30FA')
+            || (c >= '\u4E00' && c <= '\u9FFF')
+            || (c >= '\uAC00' && c <= '\uD7A3');
 
         /// <summary>1.x's <c>validateContent</c>: id 1-128 of [A-Za-z0-9-_], title 1-128, body up to 1024 (D-9).</summary>
         internal static bool IsValidContent(Content content) =>
@@ -568,7 +568,12 @@ namespace JonghyunKim.NativeToolkit.Runtime.macOS.Notification
             int error;
             if (content.Body != null && (error = builder.SetBody(handle, content.Body)) != ErrorNone) return error;
             if (content.Subtitle != null && (error = builder.SetSubtitle(handle, content.Subtitle)) != ErrorNone) return error;
-            if (!string.IsNullOrEmpty(content.CategoryIdentifier) && (error = builder.SetCategory(handle, content.CategoryIdentifier)) != ErrorNone) return error;
+            if (!string.IsNullOrEmpty(content.CategoryIdentifier))
+            {
+                // An id the C string would cut names another category (D-10; review v1, R-2).
+                if (HasNul(content.CategoryIdentifier)) return ErrorInvalidParameter;
+                if ((error = builder.SetCategory(handle, content.CategoryIdentifier)) != ErrorNone) return error;
+            }
             if (content.UserInfo != null)
             {
                 foreach (KeyValuePair<string, string> pair in content.UserInfo)

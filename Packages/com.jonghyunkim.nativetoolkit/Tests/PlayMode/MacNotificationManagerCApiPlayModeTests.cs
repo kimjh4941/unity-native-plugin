@@ -1,6 +1,7 @@
 #nullable enable
 
-#if UNITY_STANDALONE_OSX || UNITY_EDITOR
+// Editor only: it drives the Manager through its Editor-only seams (review v1, Codex C-4).
+#if UNITY_EDITOR
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -215,20 +216,99 @@ namespace JonghyunKim.NativeToolkit.Tests
             Assert.AreEqual(new[] { M.OperationUpdate }, _fake.Entered.ToArray(), "the empty identifier is not used (D-6)");
         }
 
+        /// <summary>A builder that counts its frees and refuses one setter (D-17).</summary>
+        private sealed class CountingBuilder : N.IContentBuilder
+        {
+            public bool RefuseBody;
+            public int Creates;
+            public int Frees;
+
+            public int Create(string id, string title, out IntPtr content)
+            {
+                Creates++;
+                content = new IntPtr(0x99);
+                return N.ErrorNone;
+            }
+
+            public int SetBody(IntPtr content, string? body) => RefuseBody ? N.ErrorInvalidParameter : N.ErrorNone;
+            public int SetSubtitle(IntPtr content, string? subtitle) => N.ErrorNone;
+            public int SetCategory(IntPtr content, string? categoryId) => N.ErrorNone;
+            public int AddUserInfo(IntPtr content, string key, string value) => N.ErrorNone;
+            public int SetBadge(IntPtr content, int badge) => N.ErrorNone;
+            public void Free(IntPtr content) => Frees++;
+        }
+
         [UnityTest]
-        public IEnumerator ABuilderRefusal_DoesNotCall_AndFails1101()
+        public IEnumerator ABuilderRefusal_StopsBeforeTheEntry_Fails1101_AndFreesOnce()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            var builder = new CountingBuilder { RefuseBody = true };
+            MacNotificationNative.Builder = builder;
+            M manager = M.Instance;
+            int? code = null;
+            manager.ShowNotification(Content, null, r => code = r.ErrorCode);
+
+            yield return Frames(3);
+
+            Assert.AreEqual(1101, code);
+            Assert.AreEqual(0, _fake.Entered.Count, "the C entry is not reached (R-3)");
+            Assert.AreEqual(1, builder.Frees);
+            Assert.AreEqual(0, M.PendingCallCountForTests);
+        }
+
+        [UnityTest]
+        public IEnumerator TheContent_IsFreedOnce_WhenAcceptedOrRejected()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            var builder = new CountingBuilder();
+            MacNotificationNative.Builder = builder;
+            M manager = M.Instance;
+            manager.ShowNotification(Content);
+            _fake.EntryResult = _ => N.ErrorInvalidParameter;
+            manager.ScheduleNotification(Content, "{\"type\":\"timeInterval\",\"seconds\":60}");
+            _fake.EntryResult = _ => N.ErrorNone;
+            _fake.EntryThrows = new EntryPointNotFoundException("gone");
+            manager.UpdateNotification("x", Content);
+
+            yield return Frames(3);
+
+            Assert.AreEqual(3, builder.Creates);
+            Assert.AreEqual(3, builder.Frees, "accepted, rejected and thrown: each freed once");
+            Assert.AreEqual(1, M.PendingCallCountForTests, "only the accepted call waits");
+        }
+
+        [UnityTest]
+        public IEnumerator OpenSettingsRejected_AndUpdateWithoutPermission()
         {
             LogAssert.ignoreFailingMessages = true;
             M manager = M.Instance;
-            int? code = null;
-            manager.ShowNotification("{\"id\":\"a\",\"title\":\"t\",\"userInfo\":{\"\":\"v\"}}", null, r => code = r.ErrorCode);
+            var codes = new List<int>();
+            _fake.EntryResult = op => op == M.OperationOpenSettings ? N.ErrorSettingsNotOpened : N.ErrorNone;
+            manager.OpenSettings(r => codes.Add(r.ErrorCode));
+            manager.UpdateNotification("mn4b", Content, "{\"type\":\"timeInterval\",\"seconds\":60}", r => codes.Add(r.ErrorCode));
+            M.CompleteDone(Number(2), N.ErrorPermissionDenied);
+
             yield return Frames(3);
-            // The Editor's inert builder accepts everything, so this reaches the entry; a refusing builder is tested in
-            // EditMode (MacNotificationCApiTests.Build_StopsAtTheFirstErrorAndFreesOnce). Here the call's own path:
-            Assert.AreEqual(new[] { M.OperationShow }, _fake.Entered.ToArray());
-            M.CompleteDone(Number(1), N.ErrorInvalidParameter);
+
+            CollectionAssert.AreEquivalent(new[] { 1205, 1002 }, codes, "D-18 (2) and (4) (R-7)");
+        }
+
+        [UnityTest]
+        public IEnumerator CallsFromSeveralThreads_GetTheirOwnNumbers()
+        {
+            M manager = M.Instance;
+            var answers = new List<int>();
+            var workers = new List<Thread>();
+            for (int i = 0; i < 8; i++) workers.Add(new Thread(() => manager.SetBadgeCount(1, r => { lock (answers) answers.Add(r.ErrorCode); })));
+            workers.ForEach(t => t.Start());
+            workers.ForEach(t => t.Join());
+            Assert.AreEqual(8, M.PendingCallCountForTests, "R-4: none lost");
+            for (int n = 1; n <= 8; n++) M.CompleteDone(Number(n), N.ErrorNone);
+
             yield return Frames(2);
-            Assert.AreEqual(1101, code);
+
+            Assert.AreEqual(8, answers.Count);
+            Assert.AreEqual(0, M.PendingCallCountForTests);
         }
 
         [UnityTest]

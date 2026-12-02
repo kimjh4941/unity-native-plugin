@@ -1,6 +1,7 @@
 #nullable enable
 
-#if UNITY_STANDALONE_OSX || UNITY_EDITOR
+// Editor only: it drives the Manager through its Editor-only seams (review v1, Codex C-4).
+#if UNITY_EDITOR
 using System;
 using System.Collections;
 using System.Collections.Generic;
