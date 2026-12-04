@@ -1325,7 +1325,7 @@ private void OnSaveFileDialogResult(
   | `JonghyunKim.NativeToolkit.Runtime.Common.IconConfiguration` | `JonghyunKim.NativeToolkit.Runtime.macOS.Dialog.MacIconConfiguration` |
 
 - `DialogButtonsWrapper`（1.x のブリッジにボタンを JSON で渡すための型）は無くなりました。macOS で使う場所はありませんでした。
-- 古い名前空間 `JonghyunKim.NativeToolkit.Runtime.Dialog` は（中身の無いまま）残っているので、古い `using` の行が残っていても、どの OS でもコンパイルできます。ただし、その名前空間にはもう型が無いので、`MacDialogManager` も含めて型は見つかりません。直す必要があるのは、上の `using` の行と型の名前です。Unity は自動では直しません。API Updater はこのパッケージの型への参照を書き換えないので、1.14.0 の型の名前のままのスクリプトはコンパイルに失敗します。このページの例のように `#if UNITY_STANDALONE_OSX && !UNITY_EDITOR` の中に書いたコードは macOS の Player をビルドしたときにだけコンパイルされるので、エラーもそのときに初めて出ます。
+- 古い名前空間 `JonghyunKim.NativeToolkit.Runtime.Dialog` は無くなりました。古い `using` の行は、どの OS のコードでもコンパイルエラーになります。macOS のコードでは上のとおり書き換え、Mac の型を使わないコード（1.13.0・1.14.0 の案内に従って Android・iOS・Windows のコードに残した行など）では消してください。直す必要があるのは、`using` の行と型の名前です。Unity は自動では直しません。API Updater はこのパッケージの型への参照を書き換えないので、1.14.0 の型の名前のままのスクリプトはコンパイルに失敗します。このページの例のように `#if UNITY_STANDALONE_OSX && !UNITY_EDITOR` の中に書いたコードは macOS の Player をビルドしたときにだけコンパイルされるので、エラーもそのときに初めて出ます。
 - `[SerializeReference]` の欄に `IconConfiguration` として保存した値は、`MacIconConfiguration` として読み込まれます。
 - エラーの文言のうち「IconConfiguration ...」で始まるものと `MacIconConfiguration.ToString()` は、1.14.0 と同じく「IconConfiguration」のままです。
 

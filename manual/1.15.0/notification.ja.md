@@ -1427,7 +1427,7 @@ macOS 通知は `MacNotificationManager` を通じて提供されます。サン
 
 #### コードの直し方
 
-- macOS のコードの `using JonghyunKim.NativeToolkit.Runtime.Notification;` を `using JonghyunKim.NativeToolkit.Runtime.macOS.Notification;` に書き換えてください。`MacNotificationManager`、`MacNotificationJsonBuilder`、結果やカテゴリの型など、macOS の通知の型はすべてこの名前空間に移りました。古い名前空間は空のまま残っているので、古い `using` の行はどの OS でもコンパイルできますが、その行だけでは macOS の通知の型が見つかりません。
+- macOS のコードの `using JonghyunKim.NativeToolkit.Runtime.Notification;` を `using JonghyunKim.NativeToolkit.Runtime.macOS.Notification;` に書き換えてください。`MacNotificationManager`、`MacNotificationJsonBuilder`、結果やカテゴリの型など、macOS の通知の型はすべてこの名前空間に移りました。古い名前空間 `JonghyunKim.NativeToolkit.Runtime.Notification` は無くなりました。古い `using` の行は、どの OS のコードでもコンパイルエラーになります。macOS のコードでは上のとおり書き換え、Mac の型を使わないコード（1.13.0・1.14.0 の案内に従って Android・iOS・Windows のコードに残した行など）では消してください。
 - 下の表の 4 つのペイロードの型の名前を書き換えてください。`MacNotificationJsonBuilder` は新しい型だけを受け取ります。新しい型のフィールドと既定値は古い型と同じで、Builder が書き出す JSON も変わりません。Unity は自動では直しません。API Updater はこのパッケージの型への参照を書き換えないので、古い名前空間や名前のままのスクリプトはコンパイルに失敗します。このページの例のように `#if UNITY_STANDALONE_OSX && !UNITY_EDITOR` の中に書いたコードは macOS の Player をビルドするときにだけコンパイルされるので、エラーはそのときに初めて出ます。
 - 古い名前で `[SerializeReference]` に保存したペイロードの値は、新しい型として読み込まれます。名前空間だけが移った型も、古い名前空間を `[MovedFrom]` で記録しています。
 

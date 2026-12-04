@@ -54,7 +54,7 @@
 
 ## 1.15.0 での変更（macOS）
 
-1.15.0 から、macOS のすべての機能が native-toolkit の C ABI 2.0.0 で動きます。macOS の型は `JonghyunKim.NativeToolkit.Runtime.<Feature>` から `JonghyunKim.NativeToolkit.Runtime.macOS.<Feature>` に移りました。接頭辞の無かった macOS の型（`DialogButton`、`DialogOptions`、`IconConfiguration` と、通知の 4 つのペイロードの型）は、あわせて `Mac` の付いた名前になりました。古い名前空間は残っているので、古い `using` の行が残っていてもコンパイルできますが、型はそこにはありません。`DialogButtonsWrapper`、`LocationTriggerPayload`、`MacShareJsonBuilder`、`MacClipboardJsonBuilder`、1.x のネイティブライブラリ（`UnityMacPlugin.framework`）、macOS の「Configure Xcode Project」は無くなりました。macOS のビルドには Create Xcode Project と macOS 15.0 以降が要ります（[macOS の要件](#macos-の要件)）。Unity はスクリプトを自動では直しません。機能ごとの直し方: [ダイアログ](dialog.ja.md#1150-での変更)、[通知](notification.ja.md#1150-での変更)、[共有](share.ja.md#1150-での変更)、[クリップボード](clipboard.ja.md#1150-での変更)。
+1.15.0 から、macOS のすべての機能が native-toolkit の C ABI 2.0.0 で動きます。macOS の型は `JonghyunKim.NativeToolkit.Runtime.<Feature>` から `JonghyunKim.NativeToolkit.Runtime.macOS.<Feature>` に移りました。接頭辞の無かった macOS の型（`DialogButton`、`DialogOptions`、`IconConfiguration` と、通知の 4 つのペイロードの型）は、あわせて `Mac` の付いた名前になりました。古い名前空間（`Runtime.Dialog`、`Runtime.Notification`、`Runtime.Share`、`Runtime.Clipboard`）は無くなったので、Mac の型を使わないコードに残った古い `using` の行も消してください。`DialogButtonsWrapper`、`LocationTriggerPayload`、`MacShareJsonBuilder`、`MacClipboardJsonBuilder`、1.x のネイティブライブラリ（`UnityMacPlugin.framework`）、macOS の「Configure Xcode Project」は無くなりました。macOS のビルドには Create Xcode Project と macOS 15.0 以降が要ります（[macOS の要件](#macos-の要件)）。Unity はスクリプトを自動では直しません。機能ごとの直し方: [ダイアログ](dialog.ja.md#1150-での変更)、[通知](notification.ja.md#1150-での変更)、[共有](share.ja.md#1150-での変更)、[クリップボード](clipboard.ja.md#1150-での変更)。
 
 # 機能一覧
 

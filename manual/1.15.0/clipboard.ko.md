@@ -1548,7 +1548,7 @@ Unity 측에서 네이티브 호출 전에 또는 대신 반환되는 코드:
 #### 코드 수정 방법
 
 - macOS 코드의 `using JonghyunKim.NativeToolkit.Runtime.Clipboard;`를 `using JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard;`로 바꿔 주세요. 전체 이름(정규화된 이름)으로 쓴 곳도 같은 방식으로 고쳐 주세요. 타입 이름(`MacClipboardManager`, `MacClipboardContent` 등)은 바뀌지 않습니다.
-- 이전 네임스페이스 `JonghyunKim.NativeToolkit.Runtime.Clipboard`는 남아 있으므로, 이전 `using` 줄은 어느 OS에서든 그대로 컴파일됩니다. 다만 그 안에 macOS 클립보드 타입은 더 이상 없습니다. 이전 줄만으로 `Mac*` 타입을 사용하는 곳은 컴파일에 실패하므로 새 줄을 추가해 주세요(이전 줄은 지워도 됩니다). 1.13.0과 1.14.0의 안내에 따라 Android·iOS·Windows 줄과 함께 macOS를 위해 남겨 둔 줄도 마찬가지입니다.
+- 이전 네임스페이스 `JonghyunKim.NativeToolkit.Runtime.Clipboard`는 제거되었습니다. 이전 `using` 줄은 어느 OS용 코드에서든 컴파일 오류가 됩니다. macOS 코드에서는 위와 같이 바꾸고, Mac 타입을 쓰지 않는 코드(1.13.0·1.14.0의 안내에 따라 Android·iOS·Windows 코드에 남겨 둔 줄 등)에서는 지워 주세요.
 - **`MacClipboardJsonBuilder`를 삭제했습니다.** 1.14.0의 Manager는 이 빌더로 브리지에 보낼 JSON을 만들었습니다. 1.15.0의 Manager는 내용·스코프·옵션을 그대로 C ABI에 전달합니다. 이 빌더(`BuildContentJson`, `BuildScopeJson` 등)를 호출하던 코드는 같은 `MacClipboardContent`, `MacPasteboardScope`, `MacClipboardCopyOptions`, `MacPasteboardOwnership`, `MacPasteboardCreationRequest`, 타입 목록, `MacClipboardDetectionPattern`을 대응하는 `MacClipboardManager` 메서드에 전달하도록 고쳐 주세요. JSON 문자열을 반환하는 대체 API는 없습니다.
 - Unity는 자동으로 고쳐 주지 않습니다. API Updater는 이 패키지의 타입에 대한 참조를 다시 쓰지 않으므로, 1.14.0의 네임스페이스를 그대로 쓰는 스크립트는 컴파일에 실패합니다. 이 페이지의 예처럼 `#if UNITY_STANDALONE_OSX || UNITY_EDITOR` 안에 작성한 코드는 Editor에서도 컴파일되므로, 오류는 Unity가 스크립트를 컴파일하는 시점에 바로 나타납니다. `#if UNITY_STANDALONE_OSX && !UNITY_EDITOR` 안에 작성한 코드는 macOS Player를 빌드할 때만 컴파일되므로, 오류도 그때만 나타납니다.
 

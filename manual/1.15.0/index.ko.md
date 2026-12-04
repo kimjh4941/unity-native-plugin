@@ -54,7 +54,7 @@
 
 ## 1.15.0 변경 사항 (macOS)
 
-1.15.0부터 macOS의 모든 기능이 native-toolkit의 C ABI 2.0.0으로 동작합니다. macOS 타입은 `JonghyunKim.NativeToolkit.Runtime.<Feature>`에서 `JonghyunKim.NativeToolkit.Runtime.macOS.<Feature>`로 옮겨졌습니다. 접두사가 없던 macOS 타입(`DialogButton`, `DialogOptions`, `IconConfiguration`과 알림 페이로드 타입 4개)은 함께 `Mac`이 붙은 이름이 되었습니다. 이전 네임스페이스는 남아 있으므로 이전 `using` 줄이 남아 있어도 컴파일되지만, 타입은 더 이상 그곳에 없습니다. `DialogButtonsWrapper`, `LocationTriggerPayload`, `MacShareJsonBuilder`, `MacClipboardJsonBuilder`, 1.x 네이티브 라이브러리(`UnityMacPlugin.framework`), macOS의 "Configure Xcode Project"는 제거되었습니다. macOS 빌드에는 Create Xcode Project와 macOS 15.0 이상이 필요합니다([macOS 요구 사항](#macos-요구-사항)). Unity는 스크립트를 자동으로 고쳐 주지 않습니다. 기능별 수정 방법: [다이얼로그](dialog.ko.md#1150-변경-사항), [알림](notification.ko.md#1150-변경-사항), [공유](share.ko.md#1150-변경-사항), [클립보드](clipboard.ko.md#1150-변경-사항).
+1.15.0부터 macOS의 모든 기능이 native-toolkit의 C ABI 2.0.0으로 동작합니다. macOS 타입은 `JonghyunKim.NativeToolkit.Runtime.<Feature>`에서 `JonghyunKim.NativeToolkit.Runtime.macOS.<Feature>`로 옮겨졌습니다. 접두사가 없던 macOS 타입(`DialogButton`, `DialogOptions`, `IconConfiguration`과 알림 페이로드 타입 4개)은 함께 `Mac`이 붙은 이름이 되었습니다. 이전 네임스페이스(`Runtime.Dialog`, `Runtime.Notification`, `Runtime.Share`, `Runtime.Clipboard`)는 제거되었으므로, Mac 타입을 쓰지 않는 코드에 남은 이전 `using` 줄도 지워 주세요. `DialogButtonsWrapper`, `LocationTriggerPayload`, `MacShareJsonBuilder`, `MacClipboardJsonBuilder`, 1.x 네이티브 라이브러리(`UnityMacPlugin.framework`), macOS의 "Configure Xcode Project"는 제거되었습니다. macOS 빌드에는 Create Xcode Project와 macOS 15.0 이상이 필요합니다([macOS 요구 사항](#macos-요구-사항)). Unity는 스크립트를 자동으로 고쳐 주지 않습니다. 기능별 수정 방법: [다이얼로그](dialog.ko.md#1150-변경-사항), [알림](notification.ko.md#1150-변경-사항), [공유](share.ko.md#1150-변경-사항), [클립보드](clipboard.ko.md#1150-변경-사항).
 
 # 기능
 

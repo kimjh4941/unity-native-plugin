@@ -1325,7 +1325,7 @@ private void OnSaveFileDialogResult(
   | `JonghyunKim.NativeToolkit.Runtime.Common.IconConfiguration` | `JonghyunKim.NativeToolkit.Runtime.macOS.Dialog.MacIconConfiguration` |
 
 - `DialogButtonsWrapper`(1.x 브리지에 버튼을 JSON으로 넘기기 위한 타입)는 제거되었습니다. macOS에서 쓰는 곳이 없었습니다.
-- 이전 네임스페이스 `JonghyunKim.NativeToolkit.Runtime.Dialog`는 (내용이 없는 채로) 남아 있으므로, 이전 `using` 줄이 남아 있어도 모든 OS에서 컴파일됩니다. 다만 그 네임스페이스에는 이제 타입이 없으므로 `MacDialogManager`를 포함한 타입을 찾을 수 없습니다. 고쳐야 하는 것은 위의 `using` 줄과 타입 이름입니다. Unity는 자동으로 고쳐 주지 않습니다. API Updater는 이 패키지의 타입에 대한 참조를 다시 쓰지 않으므로, 1.14.0의 타입 이름을 그대로 쓰는 스크립트는 컴파일에 실패합니다. 이 페이지의 예처럼 `#if UNITY_STANDALONE_OSX && !UNITY_EDITOR` 안에 작성한 코드는 macOS Player를 빌드할 때만 컴파일되므로, 오류도 그때 처음 나타납니다.
+- 이전 네임스페이스 `JonghyunKim.NativeToolkit.Runtime.Dialog`는 제거되었습니다. 이전 `using` 줄은 어느 OS용 코드에서든 컴파일 오류가 됩니다. macOS 코드에서는 위와 같이 바꾸고, Mac 타입을 쓰지 않는 코드(1.13.0·1.14.0의 안내에 따라 Android·iOS·Windows 코드에 남겨 둔 줄 등)에서는 지워 주세요. 고쳐야 하는 것은 `using` 줄과 타입 이름입니다. Unity는 자동으로 고쳐 주지 않습니다. API Updater는 이 패키지의 타입에 대한 참조를 다시 쓰지 않으므로, 1.14.0의 타입 이름을 그대로 쓰는 스크립트는 컴파일에 실패합니다. 이 페이지의 예처럼 `#if UNITY_STANDALONE_OSX && !UNITY_EDITOR` 안에 작성한 코드는 macOS Player를 빌드할 때만 컴파일되므로, 오류도 그때 처음 나타납니다.
 - `[SerializeReference]` 필드에 `IconConfiguration`으로 저장한 값은 `MacIconConfiguration`으로 읽힙니다.
 - 오류 메시지 중 "IconConfiguration ..."으로 시작하는 것과 `MacIconConfiguration.ToString()`은 1.14.0과 마찬가지로 "IconConfiguration" 그대로입니다.
 

@@ -487,9 +487,9 @@ public Awaitable<IosShareResult> ShareAsync(IosShareContentPayload? payload)
 
 各型には `[MovedFrom]` で旧い名前空間と名前を残す。`Tests/Runtime/MacMovedFromTests.cs` が、`Runtime.macOS.*` の直下の public な型が `Mac` で始まることと、旧名がコードに戻らないことを照らす。
 
-**例外: 旧い名前空間を残すための目印**
+**旧い名前空間は残さない（利用者の判断、2026-12-05）**
 
-`Runtime/Dialog/MacDialogLegacyNamespace.cs`・`Runtime/Notification/MacNotificationLegacyNamespace.cs`・`Runtime/Share/MacShareLegacyNamespace.cs`・`Runtime/Clipboard/MacClipboardLegacyNamespace.cs` は、型を移して空になった名前空間 `Runtime.Dialog`・`Runtime.Notification`・`Runtime.Share`・`Runtime.Clipboard` を残すためだけの、中身の無い `internal static class`（`#if` なし）。1.x の利用者の `using` がどの OS でも組めるように置く（改名の設計 v3 の D-8。Share・Clipboard は、段 3-0 で型を移した時に空になっていたのを段 4 で見つけて足した）。機能の中身を足さない、public にしない。`Assets/Scripts/Runtime/MacLegacyNamespaceUsingCheck.cs` が、package の internal を見られない assembly から 4 つの `using` が組めることを Player のビルドで確かめる。
+1.14.0 で macOS の型だけが宣言していた `Runtime.Dialog`・`Runtime.Notification`・`Runtime.Share`・`Runtime.Clipboard` は、1.15.0 で無くなった。利用者は、Mac の型を使わない古い `using` の行も含めて、直すか消す（マニュアルの「1.15.0 での変更」）。名前空間を残すためだけの型（中身の無い目印など）は置かない。`Tests/Runtime/MacMovedFromTests.cs` が、4 つの名前空間に型もフォルダーも無いことを照らす。`Runtime.Common` は `UnityMainThreadDispatcher` のために残る。
 
 **公開型を改名・移動するときの `[MovedFrom]`**（段 4 で Unity 6000.4.2f1 を実測・IL で確かめた。`artifact/topics/android-c-abi-2/results/2026-10-17-android-c-abi-stage4-result-v2.md` の 4 章）:
 

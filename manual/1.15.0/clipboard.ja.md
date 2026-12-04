@@ -1548,7 +1548,7 @@ Unity 側で、ネイティブ呼び出しの前または代わりに返るコ�
 #### コードの直し方
 
 - macOS のコードの `using JonghyunKim.NativeToolkit.Runtime.Clipboard;` を `using JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard;` に書き換えてください。完全修飾名で書いたところも同じように直してください。型の名前（`MacClipboardManager`、`MacClipboardContent` など）は変わりません。
-- 古い名前空間 `JonghyunKim.NativeToolkit.Runtime.Clipboard` は残っているので、古い `using` の行はどの OS でもそのままコンパイルされます。ただし、その中に macOS のクリップボードの型はもうありません。古い行だけで `Mac*` の型を使っているところはコンパイルに失敗するので、新しい行を足してください（古い行は消してかまいません）。1.13.0 と 1.14.0 の案内に従って、Android・iOS・Windows の行と一緒に macOS のために残した行も同じです。
+- 古い名前空間 `JonghyunKim.NativeToolkit.Runtime.Clipboard` は無くなりました。古い `using` の行は、どの OS のコードでもコンパイルエラーになります。macOS のコードでは上のとおり書き換え、Mac の型を使わないコード（1.13.0・1.14.0 の案内に従って Android・iOS・Windows のコードに残した行など）では消してください。
 - **`MacClipboardJsonBuilder` を削除しました。** 1.14.0 の Manager は、このビルダーでブリッジに送る JSON を組み立てていました。1.15.0 の Manager は、内容・スコープ・オプションをそのまま C ABI に渡します。このビルダー（`BuildContentJson`、`BuildScopeJson` など）を呼んでいたコードは、同じ `MacClipboardContent`、`MacPasteboardScope`、`MacClipboardCopyOptions`、`MacPasteboardOwnership`、`MacPasteboardCreationRequest`、型の一覧、`MacClipboardDetectionPattern` を、対応する `MacClipboardManager` のメソッドに渡す形に直してください。JSON の文字列を返す代わりの API はありません。
 - Unity は自動では直しません。API Updater はこのパッケージの型への参照を書き換えないので、1.14.0 の名前空間のままのスクリプトはコンパイルに失敗します。このページの例のように `#if UNITY_STANDALONE_OSX || UNITY_EDITOR` の中に書いたコードは Editor でもコンパイルされるので、エラーは Unity がスクリプトをコンパイルした時点で出ます。`#if UNITY_STANDALONE_OSX && !UNITY_EDITOR` の中に書いたコードは macOS の Player をビルドするときにだけコンパイルされるので、エラーもそのときにだけ出ます。
 

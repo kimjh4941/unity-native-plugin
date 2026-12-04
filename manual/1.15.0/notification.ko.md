@@ -1427,7 +1427,7 @@ macOS 알림은 `MacNotificationManager`를 통해 제공됩니다. 샘플 씬�
 
 #### 코드 수정 방법
 
-- macOS 코드의 `using JonghyunKim.NativeToolkit.Runtime.Notification;`를 `using JonghyunKim.NativeToolkit.Runtime.macOS.Notification;`로 바꿔 주세요. `MacNotificationManager`, `MacNotificationJsonBuilder`, 결과와 카테고리 타입 등 macOS 알림 타입은 모두 이 네임스페이스로 옮겨졌습니다. 이전 네임스페이스는 빈 채로 남아 있으므로 이전 `using` 줄은 모든 OS에서 컴파일되지만, 그 줄만으로는 macOS 알림 타입을 찾을 수 없습니다.
+- macOS 코드의 `using JonghyunKim.NativeToolkit.Runtime.Notification;`를 `using JonghyunKim.NativeToolkit.Runtime.macOS.Notification;`로 바꿔 주세요. `MacNotificationManager`, `MacNotificationJsonBuilder`, 결과와 카테고리 타입 등 macOS 알림 타입은 모두 이 네임스페이스로 옮겨졌습니다. 이전 네임스페이스 `JonghyunKim.NativeToolkit.Runtime.Notification`는 제거되었습니다. 이전 `using` 줄은 어느 OS용 코드에서든 컴파일 오류가 됩니다. macOS 코드에서는 위와 같이 바꾸고, Mac 타입을 쓰지 않는 코드(1.13.0·1.14.0의 안내에 따라 Android·iOS·Windows 코드에 남겨 둔 줄 등)에서는 지워 주세요.
 - 아래 표의 페이로드 타입 4개의 이름을 바꿔 주세요. `MacNotificationJsonBuilder`는 새 타입만 받습니다. 새 타입의 필드와 기본값은 이전 타입과 같고, Builder가 만드는 JSON도 바뀌지 않습니다. Unity는 자동으로 고쳐 주지 않습니다. API Updater는 이 패키지의 타입에 대한 참조를 다시 쓰지 않으므로, 이전 네임스페이스나 이름을 그대로 쓰는 스크립트는 컴파일에 실패합니다. 이 페이지의 예처럼 `#if UNITY_STANDALONE_OSX && !UNITY_EDITOR` 안에 작성한 코드는 macOS Player를 빌드할 때만 컴파일되므로, 오류는 그때 처음 나타납니다.
 - 이전 이름으로 `[SerializeReference]`에 저장한 페이로드 값은 새 타입으로 불러옵니다. 네임스페이스만 옮겨진 타입도 이전 네임스페이스를 `[MovedFrom]`으로 기록하고 있습니다.
 

@@ -18,7 +18,8 @@ namespace JonghyunKim.NativeToolkit.Tests
     /// Stage 4 of the macOS C ABI move renamed the seven prefix-less macOS types and deleted two
     /// (artifact/topics/macos-c-abi-2/designs/2026-12-02-macos-c-abi-stage4-rename-design-v3.md). These tests hold
     /// the rename in place: the Mac prefix (D-7), [MovedFrom] (D-2), the deleted and old names (D-3, D-7), the
-    /// internal anchors of the old namespaces (D-8), the #if guards (D-9) and values saved under the old names (D-10).
+    /// old namespaces being gone (D-8 as the user changed it on 2026-12-05), the #if guards (D-9) and values saved
+    /// under the old names (D-10).
     /// </summary>
     public sealed class MacMovedFromTests
     {
@@ -85,26 +86,30 @@ namespace JonghyunKim.NativeToolkit.Tests
             CollectionAssert.IsEmpty(found);
         }
 
-        [TestCase("JonghyunKim.NativeToolkit.Runtime.Dialog", "MacDialogLegacyNamespace")]
-        [TestCase("JonghyunKim.NativeToolkit.Runtime.Notification", "MacNotificationLegacyNamespace")]
-        [TestCase("JonghyunKim.NativeToolkit.Runtime.Share", "MacShareLegacyNamespace")]
-        [TestCase("JonghyunKim.NativeToolkit.Runtime.Clipboard", "MacClipboardLegacyNamespace")]
-        public void TheOldNamespaceKeepsOnlyItsInternalAnchor(string oldNamespace, string anchor)
+        /// <summary>
+        /// The four namespaces that only the macOS types declared in 1.14.0 are gone in 1.15.0: a 1.x "using" of one
+        /// of them no longer compiles, on any platform, and the manual tells users to change or delete it (the
+        /// user's decision, 2026-12-05). Runtime.Common stays, for UnityMainThreadDispatcher.
+        /// </summary>
+        [TestCase("JonghyunKim.NativeToolkit.Runtime.Dialog", "Runtime/Dialog")]
+        [TestCase("JonghyunKim.NativeToolkit.Runtime.Notification", "Runtime/Notification")]
+        [TestCase("JonghyunKim.NativeToolkit.Runtime.Share", "Runtime/Share")]
+        [TestCase("JonghyunKim.NativeToolkit.Runtime.Clipboard", "Runtime/Clipboard")]
+        public void TheOldNamespaceIsGone(string oldNamespace, string oldFolder)
         {
-            Type? type = RuntimeAssembly.GetType(oldNamespace + "." + anchor);
-            Assert.IsNotNull(type);
-            Assert.IsFalse(type!.IsVisible, "the anchor must stay internal");
-            Type[] inNamespace = RuntimeAssembly.GetTypes().Where(t => t.Namespace == oldNamespace).ToArray();
-            CollectionAssert.AreEqual(new[] { type }, inNamespace);
+            string[] inNamespace = AppDomain.CurrentDomain.GetAssemblies()
+                .Where(a => a.GetName().Name.StartsWith("NativeToolkit", StringComparison.Ordinal))
+                .SelectMany(a => a.GetTypes())
+                .Where(t => t.Namespace == oldNamespace)
+                .Select(t => t.FullName!)
+                .ToArray();
+            CollectionAssert.IsEmpty(inNamespace);
+            Assert.IsFalse(Directory.Exists(Path.Combine(PackageRoot, oldFolder)), oldFolder + " should be gone");
         }
 
         [TestCase("Runtime/macOS/Dialog/MacDialogTypes.cs", "UNITY_STANDALONE_OSX || UNITY_EDITOR")]
         [TestCase("Runtime/macOS/Dialog/MacIconConfiguration.cs", null)]
         [TestCase("Runtime/macOS/Notification/MacNotificationContentPayloads.cs", null)]
-        [TestCase("Runtime/Dialog/MacDialogLegacyNamespace.cs", null)]
-        [TestCase("Runtime/Notification/MacNotificationLegacyNamespace.cs", null)]
-        [TestCase("Runtime/Share/MacShareLegacyNamespace.cs", null)]
-        [TestCase("Runtime/Clipboard/MacClipboardLegacyNamespace.cs", null)]
         public void TheMovedFilesKeepTheirGuard(string file, string? guard)
         {
             string[] ifs = File.ReadAllLines(Path.Combine(PackageRoot, file))

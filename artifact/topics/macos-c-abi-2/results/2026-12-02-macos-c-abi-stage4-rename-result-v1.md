@@ -52,6 +52,10 @@ V-1b・V-2 は `3bce213` で流した。実装レビューの直し（試しの�
 
 マニュアルを書いている時に、Share のページを書いたサブエージェントが見つけた。1.14.0 では Mac の Share・Clipboard の型が `Runtime.Share`・`Runtime.Clipboard` にあり（`MacSharePayloads.cs` などは `#if` が無く、どの OS の Player にもあった）、段 3-0 で `Runtime.macOS.<Feature>` に移した時に、この 2 つの名前空間を宣言するものが package から無くなっていた。設計 v3 の F-7 は、この段で消すファイルだけを見て `Runtime.Dialog`・`Runtime.Notification` だけを挙げていた。1.14.0 のマニュアル（iOS の節）は macOS のコードの古い行を残すよう案内していたので、D-8 と同じ理由で、`Runtime/Share/MacShareLegacyNamespace.cs`・`Runtime/Clipboard/MacClipboardLegacyNamespace.cs` を足した（フォルダーの `.meta` は 1.14.0 の GUID に戻した）。`MacMovedFromTests` と `Assets/Scripts` の using の確かめと `common.md` の例外を 4 つにした。
 
+## 4.2 方針の変更: 旧い名前空間は残さない（利用者の判断、2026-12-05）
+
+利用者が決めた: 「1.15.0 からは古い `using` の行もすべて直してもらう」。設計 v3 の D-8 と 4.1 の目印 4 つ（`Runtime/Dialog`・`Notification`・`Share`・`Clipboard` のフォルダーごと）と、`Assets/Scripts/Runtime/MacLegacyNamespaceUsingCheck.cs` を消した。`MacMovedFromTests` は、4 つの旧い名前空間に型もフォルダーも無いことを照らす形（`TheOldNamespaceIsGone`）に替えた。`common.md` は「旧い名前空間は残さない」に直した。マニュアル 1.15.0 は 3 か国語とも「古い名前空間は無くなった。macOS のコードでは書き換え、Mac の型を使わないコードでは消す」にした。EditMode は macOS・iOS・Android の Profile で通った。
+
 ## 5. 移行ガイドに送るもの
 
 設計 v3 の 5 章のとおり。加えて: 旧い名前空間 `Runtime.Dialog`・`Runtime.Notification` は型を持たない（`using` だけが組める）。`Runtime.Common` は `UnityMainThreadDispatcher` のために残る。

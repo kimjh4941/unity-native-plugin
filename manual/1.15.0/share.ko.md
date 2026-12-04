@@ -900,7 +900,7 @@ macOS 공유 기능은 `MacShareManager`를 통해 제공됩니다. 두 가지 �
 
 #### 코드 수정 방법
 
-- macOS 코드의 `using JonghyunKim.NativeToolkit.Runtime.Share;`를 `using JonghyunKim.NativeToolkit.Runtime.macOS.Share;`로 바꿔 주세요. 1.14.0의 iOS 변경 사항에서 "macOS 코드에서는 그대로 두라"고 안내한 줄입니다. `JonghyunKim.NativeToolkit.Runtime.Share` 네임스페이스는 패키지에 남아 있지만, macOS 공유 타입은 더 이상 그 안에 없습니다. Mac 타입을 쓰지 않는 코드(Android, iOS, Windows 코드 등)에 이전 `using` 줄이 남아 있어도 그대로 컴파일됩니다.
+- macOS 코드의 `using JonghyunKim.NativeToolkit.Runtime.Share;`를 `using JonghyunKim.NativeToolkit.Runtime.macOS.Share;`로 바꿔 주세요. 1.14.0의 iOS 변경 사항에서 "macOS 코드에서는 그대로 두라"고 안내한 줄입니다. 이전 네임스페이스 `JonghyunKim.NativeToolkit.Runtime.Share`는 제거되었습니다. 이전 `using` 줄은 어느 OS용 코드에서든 컴파일 오류가 됩니다. macOS 코드에서는 위와 같이 바꾸고, Mac 타입을 쓰지 않는 코드(1.13.0·1.14.0의 안내에 따라 Android·iOS·Windows 코드에 남겨 둔 줄 등)에서는 지워 주세요.
 - 타입 이름은 바뀌지 않았습니다. `MacShareManager`, `MacShareContentPayload`, `MacShareItem`, `MacShareResult`, `MacShareServiceNames`는 네임스페이스만 옮겨졌고, 필드, 메서드, 기본값도 같습니다. Unity는 `using`을 자동으로 고쳐 주지 않습니다. API Updater는 이 패키지의 타입에 대한 참조를 다시 쓰지 않으므로, 이전 네임스페이스로 Mac 타입을 쓰는 스크립트는 컴파일에 실패합니다. 이 페이지의 예처럼 `#if UNITY_STANDALONE_OSX || UNITY_EDITOR` 안에 작성한 코드는 Editor에서도 컴파일되므로, 오류는 Unity가 스크립트를 컴파일할 때 바로 나타납니다. `#if UNITY_STANDALONE_OSX && !UNITY_EDITOR` 안에 작성한 코드는 macOS Player를 빌드할 때만 컴파일되므로, 오류도 그때 처음 나타납니다.
 - 이전 네임스페이스로 `[SerializeReference]`에 저장한 데이터는 같은 타입으로 값과 함께 불러와집니다. 옮겨진 타입은 이전 네임스페이스를 `[MovedFrom]`으로 기록하고 있습니다.
 - **`MacShareJsonBuilder`를 삭제했습니다.** 1.14.0에서는 `MacShareManager`가 이 클래스(`BuildShareContentJson`)로 Payload에서 JSON을 만들어 1.x 브리지에 전달했습니다. 이제는 Manager가 Payload를 그대로 네이티브 라이브러리에 전달하므로, 이 JSON을 사용하는 곳이 없습니다. 이 페이지의 예처럼 `MacShareContentPayload`를 `MacShareManager.Share`나 `ShareViaService`에 전달해 주세요. JSON 문자열을 대신하는 것은 없습니다.
