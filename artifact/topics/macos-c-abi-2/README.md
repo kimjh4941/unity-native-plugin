@@ -11,12 +11,12 @@
 
 ## 次にすること（再開の手がかり。区切りごとに書き直す）
 
-最終更新: 2026-12-05（段 4 の項目 1〜9 の後。旧い名前空間は残さない〈利用者の判断〉）
+最終更新: 2026-12-06（native-toolkit が組み直した dist `6eda1a40` を取り込んだ）
 
-1. **段 4 は項目 1〜8 が済んだ**（[段 4 の計画 v1](designs/2026-12-02-macos-c-abi-stage4-plan-v1.md) の表）。改名（[結果](results/2026-12-02-macos-c-abi-stage4-rename-result-v1.md)）、通しの表（[結果](results/2026-12-02-macos-c-abi-stage4-matrix-v1.md)。x86_64 と Unity 6000.0.44f1 を足した）、マニュアル 1.15.0（manual/1.15.0。docs の公開はまだ）、リリースの照合の macOS の行。**9 も済んだ**（2026-12-05、利用者がこの Mac でサンプルを確かめ、問題なし）。**10 も済んだ**（2026-12-05、native-toolkit-29 に要約を送った。タグの時期の返事を待つ）。**残りは 11 で、利用者が要る**: 11（native-toolkit の 1.15.0 のタグの後に `/release`。PR・マージ・タグ・リリースは聞く。docs/1.15.0 の公開もここで）。native-toolkit の dist は `a9e44211`（1.15.0 のタグはまだ無い）
+1. **段 4 は項目 1〜8 が済んだ**（[段 4 の計画 v1](designs/2026-12-02-macos-c-abi-stage4-plan-v1.md) の表）。改名（[結果](results/2026-12-02-macos-c-abi-stage4-rename-result-v1.md)）、通しの表（[結果](results/2026-12-02-macos-c-abi-stage4-matrix-v1.md)。x86_64 と Unity 6000.0.44f1 を足した）、マニュアル 1.15.0（manual/1.15.0。docs の公開はまだ）、リリースの照合の macOS の行。**9 も済んだ**（2026-12-05、利用者がこの Mac でサンプルを確かめ、問題なし）。**10 も済んだ**（2026-12-05、native-toolkit-29 に要約を送った。タグの時期の返事を待つ）。**残りは 11 で、利用者が要る**: 11（native-toolkit の 1.15.0 のタグの後に `/release`。PR・マージ・タグ・リリースは聞く。docs/1.15.0 の公開もここで）。native-toolkit の dist は `6eda1a40`（2026-12-06 に取り込んだ。`a9e44211` で通しの検証をし、`ab37b833` はヘッダーのコメントだけ、`6eda1a40` は C ABI が使わない Swift API の直しと組み直し。確かめ方はリリースの照合の macOS の行と `Plugins/macOS/VERSION.txt`。1.15.0 のタグはまだ無い）
 2. **1.x の既知の不具合 2 つ**（段 3-R に書く。結果のファイルの表。**どちらも 2.0.0 では直った**）: (a) このリポジトリの `MacDialogManager` が参照を持たないクロージャーの delegate をネイティブに渡し、ダイアログを開いている間に GC が走ると結果が失われる（利用者に報告済み。1.x を直すかは利用者の判断）。ハーネスのダイアログの手順は段 3 で Dialog を移すまで GC を止めて流す（`WithoutGc`、移したら外す）。(b) native-toolkit の UnityMacPlugin の `showFileDialog` などが message の NULL で落ちる（native-toolkit は 1.x を直さない。2.0.0 は NULL を「message なし」）
 3. VM は共有の排他（`~/.tart/ntk-vm.lock`）をスクリプトが持つ。native-toolkit が持っている間は待つ（`python3 scripts/ntk_vm_lock.py status`）。使う前と後の知らせも続ける
-4. **組み直した dist が届いた**: native-toolkit `dist/1.15.0/mac` は `b9eabeb2`（`feature/NTKIT-19`）。ヘッダーの値・型・名前と振る舞いの差分の表は native-toolkit-1e の 2026-12-02 01:00 ごろの知らせと、第 2 部の 16 章・17.5・17.6・付録 A。段 3-S で `Mac*CApi` の宣言と照合のテスト（MU-12）に入れる
+4. native-toolkit の dist の移り変わり: `b9eabeb2`（段 3-S で宣言を固めた）→ `a9e44211`（通しの検証）→ `ab37b833`（ヘッダーのコメントだけ）→ `6eda1a40`（2026-12-06。`MacLibrary` の Swift API の Clipboard の直しと、`MacLibraryCApi` の組み直し。記号とコメントを除いたヘッダーは同じ）
 5. 任された範囲（記憶 `feedback_macos_cabi_autonomy`）: コミット・push・レビューの回数・設計の判断。PR 以降と、この Mac の私物に触れる操作は毎回聞く
 6. 設計 v3 から変えたところ（[結果](results/2026-12-02-macos-vm-harness-stage2-result-v1.md)と[実装レビューの対応](reviews/2026-12-02-macos-vm-harness-implementation-review-v1-response.md)にも）: 行のプロトコルは `Assets/NativeToolkitMacHarness/Runtime`、設定のファイルは `ntk-test-config.txt`、試しの命令 `ping`・`fault drop-next`、`alert-tap` は本文とボタンの 2 つ、`banner-click` は title・subtitle・body、許可の手順は `permission-before-allow`・`permission-after`（`permission-before-*` があればホストがリセット）、IL2CPP は段 3-S まで流さない、書き出しの後に `Plugins/macOS` を戻す、Player は `-logFile` で container に log を書く
 

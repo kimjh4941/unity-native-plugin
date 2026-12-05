@@ -117,7 +117,7 @@ enum {
     NTK_CLIPBOARD_METADATA_CONTENT_TYPE = 1u << 0
 };
 
-/** How the system lets this app read the general pasteboard (macOS 15.4 and later; UNAVAILABLE before). */
+/** How the system lets this app read a pasteboard (macOS 15.4 and later; UNAVAILABLE before). */
 typedef int32_t ntk_clipboard_access_behavior;
 /** The values of ntk_clipboard_access_behavior. */
 enum {
@@ -248,8 +248,9 @@ ntk_clipboard_error NTK_CALL ntk_clipboard_append_async(const ntk_clipboard_writ
 ntk_clipboard_error NTK_CALL ntk_clipboard_read_async(const ntk_clipboard_scope* scope, ntk_clipboard_read_fn callback, void* user_data, ntk_release_fn release);
 /** Reads the data of one type (required) from the first item that has it. scope may be NULL. */
 ntk_clipboard_error NTK_CALL ntk_clipboard_read_data_async(const char* type, const ntk_clipboard_scope* scope, ntk_clipboard_bytes_fn callback, void* user_data, ntk_release_fn release);
-/** Reads the types of the items, and which items have one of matching_types. NULL and 0 do not filter; a
-    non-NULL array of 0 types is INVALID_PARAMETER. */
+/** Reads the types of the items, and which items have a type that conforms to one of matching_types (a type
+    matches itself; public.text matches public.utf8-plain-text). NULL and 0 do not filter; a non-NULL array of
+    0 types is INVALID_PARAMETER. */
 ntk_clipboard_error NTK_CALL ntk_clipboard_get_snapshot_async(const char* const* matching_types, size_t matching_type_count, const ntk_clipboard_scope* scope, ntk_clipboard_snapshot_fn callback, void* user_data, ntk_release_fn release);
 /** Clears a pasteboard. scope may be NULL (the general pasteboard). */
 ntk_clipboard_error NTK_CALL ntk_clipboard_clear_async(const ntk_clipboard_scope* scope, ntk_clipboard_change_count_fn callback, void* user_data, ntk_release_fn release);
@@ -267,10 +268,12 @@ ntk_clipboard_error NTK_CALL ntk_clipboard_detect_values_async(ntk_clipboard_pat
 /** Detects the metadata of the content, without reading it. As ntk_clipboard_detect_patterns_async for
     out_request_id. */
 ntk_clipboard_error NTK_CALL ntk_clipboard_detect_metadata_async(const ntk_clipboard_scope* scope, ntk_clipboard_metadata_fn callback, void* user_data, ntk_release_fn release, uint64_t* out_request_id);
-/** Reads how the system lets this app read the general pasteboard. scope may be NULL. */
+/** Reads how the system lets this app read the pasteboard of scope. scope may be NULL (the general
+    pasteboard). */
 ntk_clipboard_error NTK_CALL ntk_clipboard_get_access_behavior_async(const ntk_clipboard_scope* scope, ntk_clipboard_access_behavior_fn callback, void* user_data, ntk_release_fn release);
 /** Compares the change count of the pasteboard with the last check (this function's, or a change listener's of
-    the same scope); it does not look at the foreground. The first check of a scope gives 1. scope may be NULL. */
+    the same scope); it does not look at the foreground. When neither has seen the scope yet, the result is 1.
+    scope may be NULL. */
 ntk_clipboard_error NTK_CALL ntk_clipboard_check_foreground_change_async(const ntk_clipboard_scope* scope, ntk_clipboard_bool_fn callback, void* user_data, ntk_release_fn release);
 /** Cancels a detection of ntk_clipboard_detect_patterns_async, _detect_values_async or _detect_metadata_async by
     the ID written to out_request_id: its completion comes once with CANCELED. An unknown ID or one whose

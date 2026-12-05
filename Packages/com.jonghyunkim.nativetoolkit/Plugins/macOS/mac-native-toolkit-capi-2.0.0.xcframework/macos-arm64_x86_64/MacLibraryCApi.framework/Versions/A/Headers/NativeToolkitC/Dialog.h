@@ -40,7 +40,8 @@ extern "C" {
      INVALID_PARAMETER.
    - A struct starts with struct_size (sizeof of the struct you were built with) and reserved0 (0).
      Zero-filled means every field except struct_size; a NULL pointer to an optional struct is the
-     same as a zero-filled one.
+     same as a zero-filled one, except ntk_dialog_icon: NULL is no icon, while a zero-filled icon
+     has kind 0 and is INVALID_PARAMETER.
    - system_code is always 0 on macOS (ntk_last_system_code too).
    - Enumerations can grow: write a default branch. */
 
@@ -82,7 +83,8 @@ enum {
     NTK_DIALOG_ICON_SYSTEM_IMAGE = 5
 };
 
-/** How a symbol icon is drawn; 0 is the default. */
+/** How a symbol icon is drawn. A SYSTEM_SYMBOL icon needs one: with DEFAULT (0) the alert completes with
+    INVALID_PARAMETER. PALETTE needs 1 to 3 colors. */
 typedef int32_t ntk_dialog_icon_rendering;
 /** The values of ntk_dialog_icon_rendering. */
 enum {
@@ -152,8 +154,8 @@ typedef struct ntk_dialog_alert_button {
 } ntk_dialog_alert_button;
 
 /** The icon of an alert: kind (not 0) and value (a symbol name, a file path, an image name), and for a
-    symbol its rendering mode, colors (strings such as #RRGGBB), point size, weight and scale (0 for each
-    default). */
+    symbol its rendering mode (required, see ntk_dialog_icon_rendering), colors (strings such as
+    `#RRGGBB`), point size, weight and scale (0 for each of the last three is the default). */
 typedef struct ntk_dialog_icon {
     uint32_t struct_size;
     uint32_t reserved0;
@@ -189,8 +191,9 @@ typedef struct ntk_dialog_alert_request {
 } ntk_dialog_alert_request;
 
 /** An open panel: choose files or directories, one or several, allowed_types filename extensions (NULL and
-    0 do not filter), directory (NULL is the default; "" is INVALID_PARAMETER at the entry). Zero-filled
-    chooses one file. A NULL title is passed as empty, and an empty title completes with INVALID_PARAMETER. */
+    0 do not filter), directory (NULL is the default; "" is INVALID_PARAMETER at the entry). With a title,
+    the other fields zero-filled choose one file. A NULL title is passed as empty, and an empty title
+    completes with INVALID_PARAMETER (so a fully zero-filled request does too). */
 typedef struct ntk_dialog_open_panel_request {
     uint32_t struct_size;
     uint32_t reserved0;
@@ -255,7 +258,9 @@ size_t      NTK_CALL ntk_dialog_result_path_count(const ntk_dialog_result* resul
 /** A path an open panel chose; NULL for an index out of range. The app can read and write it while the
     process lives, sandboxed or not. */
 const char* NTK_CALL ntk_dialog_result_path_at(const ntk_dialog_result* result, size_t index, size_t* out_size);
-/** The directory the panel showed when it closed; NULL when the result is of a button. */
+/** For an open panel, the directory the panel showed when the user chose; for a save panel, the directory
+    of the chosen path. "" (not NULL) when a panel was closed without choosing; NULL when the result is of a
+    button, and for NULL. */
 const char* NTK_CALL ntk_dialog_result_directory(const ntk_dialog_result* result, size_t* out_size);
 /** The path a save panel chose; NULL when it was closed without choosing or the result is of another kind. */
 const char* NTK_CALL ntk_dialog_result_save_path(const ntk_dialog_result* result, size_t* out_size);

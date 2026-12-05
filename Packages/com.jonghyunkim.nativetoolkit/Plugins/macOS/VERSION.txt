@@ -44,8 +44,9 @@
 # native-toolkit's feature/NTKIT-19 branch (artifact/topics/macos-c-abi-2, 3-S design v3, 1.1).
 dist_version: 1.15.0
 xcframeworks: mac-native-toolkit-2.0.0.xcframework, mac-native-toolkit-capi-2.0.0.xcframework
-# ab37b833 changed only comments in three headers of the capi framework (and include/) since a9e44211,
-# where the full verification ran; both binaries are the same blobs (checked 2026-12-05: blob ids, the
-# headers without comments, the tree ids native-toolkit gave), so the declaration tests and build-only
-# were run again, not the VM harness.
-verified_native_toolkit_commit: ab37b833aa192e149b19f4035fb29dbddcaaef0b
+# 6eda1a40 rebuilt dist/1.15.0/mac after a9e44211, where the full verification ran: MacLibrary fixes a Swift API
+# call the C ABI never makes (Clipboard with a nil completion), MacLibraryCApi is rebuilt from the same source,
+# the headers change in comments only, and both binaries export the same symbols. So the lighter rerun of the
+# release checklist's macOS row was used (2026-12-06): EditMode, build-only, the VM harness's default steps on
+# 15 Mono and 26 IL2CPP, and the git URL form (with the symlinks in the final .app's frameworks).
+verified_native_toolkit_commit: 6eda1a40dfa4e6d34076fd4bdb2a38c0af1b0cbf

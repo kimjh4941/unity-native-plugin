@@ -40,12 +40,14 @@ extern "C" {
      INVALID_PARAMETER.
    - A struct starts with struct_size (sizeof of the struct you were built with) and reserved0 (0).
      Zero-filled means every field except struct_size; a NULL pointer to an optional struct is the
-     same as a zero-filled one.
+     same as a zero-filled one, except ntk_notification_trigger: NULL is IMMEDIATE, while a
+     zero-filled trigger is a TIME_INTERVAL of 0 seconds and is INVALID_PARAMETER.
    - system_code is always 0 on macOS (ntk_last_system_code too).
    - Enumerations can grow: write a default branch.
    - Every function that can reach the notification center (all but the readers, the _free functions, the builder's
      setters and ntk_notification_listener_remove) returns NOT_SUPPORTED in a process without an app bundle, before
-     any other check (a NULL callback among them). */
+     any other check (a NULL callback among them). ntk_notification_install checks the thread first: off the main
+     thread it is WRONG_THREAD. */
 
 /** The error of a notification function or callback: one of NTK_NOTIFICATION_ERROR_*. The numbers are those
     of every OS (scripts/c_abi_error_numbers.json); macOS never returns some of them. */
@@ -219,10 +221,11 @@ ntk_notification_error NTK_CALL ntk_notification_open_settings_async(ntk_notific
     INVALID_PARAMETER). Without the permission (authorized or provisional) the completion is PERMISSION_DENIED
     and nothing is added. */
 ntk_notification_error NTK_CALL ntk_notification_show_async(const ntk_notification_content* content, const ntk_notification_trigger* trigger, ntk_notification_done_fn callback, void* user_data, ntk_release_fn release);
-/** Replaces the notification of identifier with content, or adds it: identifier (NULL or "" is INVALID_PARAMETER)
-    is its identifier, and the id of content is not used. trigger is as for ntk_notification_show_async (NULL is
-    IMMEDIATE). Without the permission (authorized or provisional) the completion is PERMISSION_DENIED and nothing
-    is replaced. */
+/** Replaces the notification of identifier with content, or adds it: identifier is its identifier, and the id
+    of content is not used. A NULL or "" identifier is INVALID_PARAMETER; one that is not 1 to 128 characters of
+    A-Z, a-z, 0-9, - and _ completes with INVALID_PARAMETER when the permission is given. trigger is as for
+    ntk_notification_show_async (NULL is IMMEDIATE). Without the permission (authorized or provisional) the
+    completion is PERMISSION_DENIED and nothing is replaced. */
 ntk_notification_error NTK_CALL ntk_notification_update_async(const char* identifier, const ntk_notification_content* content, const ntk_notification_trigger* trigger, ntk_notification_done_fn callback, void* user_data, ntk_release_fn release);
 /** Schedules a notification. trigger must be TIME_INTERVAL or CALENDAR (IMMEDIATE, NULL and zero-filled are
     INVALID_PARAMETER). Without the permission the completion is PERMISSION_DENIED, as for show. */
@@ -255,7 +258,11 @@ ntk_notification_error NTK_CALL ntk_notification_set_badge_count_async(int32_t c
 ntk_notification_error NTK_CALL ntk_notification_get_launch_response_async(ntk_notification_launch_fn callback, void* user_data, ntk_release_fn release);
 /** Adds an interaction listener. NOT_INITIALIZED before the delegate was installed (from C or Swift), after the
     checks of the callback and the output.
-    Responses that came before the first listener of this kind are kept (32 at most) and given to it.
+    Responses that come while no listener of this kind is active are kept and given to the next one, within these
+    limits. Before the first listener of either kind is added, the library's event hub keeps them: the last 32
+    events of both kinds together, none while a Swift handler is in MacNotificationManager.shared.events (it gets
+    them), and a Swift handler added first takes the kept ones. From the first listener of either kind on, the
+    last 32 of this kind are kept.
     *out_listener stays valid until ntk_notification_listener_remove. */
 ntk_notification_error NTK_CALL ntk_notification_add_interaction_listener(ntk_notification_interaction_fn callback, void* user_data, ntk_release_fn release, ntk_notification_listener** out_listener);
 /** Adds a settings request listener. As ntk_notification_add_interaction_listener. */
@@ -266,11 +273,12 @@ void                   NTK_CALL ntk_notification_listener_remove(ntk_notificatio
 
 /** Creates a content with id and title. Limits of macOS (iOS has none of them but the empty id): an empty id or
     title is INVALID_PARAMETER here; an id that is not 1 to 128 characters of A-Z, a-z, 0-9, - and _, a title above
-    128 characters and a body above 1024 characters complete show, update and schedule with INVALID_PARAMETER
-    (the library's checks). */
+    128 characters and a body above 1024 characters complete show and schedule with INVALID_PARAMETER (the
+    library's checks; without the permission the completion is PERMISSION_DENIED first). update does the same
+    for the title and the body, and checks its identifier instead of the id. */
 ntk_notification_error NTK_CALL ntk_notification_content_create(const char* id, const char* title, ntk_notification_content** out_content);
 /** Sets the body; NULL removes it. Above 1024 characters completes show, update and schedule with
-    INVALID_PARAMETER (a limit of macOS). */
+    INVALID_PARAMETER when the permission is given (a limit of macOS). */
 ntk_notification_error NTK_CALL ntk_notification_content_set_body(ntk_notification_content* content, const char* body);
 /** Sets the subtitle; NULL removes it. */
 ntk_notification_error NTK_CALL ntk_notification_content_set_subtitle(ntk_notification_content* content, const char* subtitle);
