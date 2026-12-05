@@ -22,7 +22,7 @@
 | 6 | **MU-14 の形の起動**（git の URL で入れた利用者の形。**済み**: 6000.0.44f1 と 6000.4.2f1、通しの表の 2.2） | 使い捨てのアプリで、git の URL で入れた package を書き出し、VM で起動（`--launch-app`。3-S で 1 回済み。2.0.0 の 4 機能が入った今の形でもう 1 回） | 1〜2 時間 | 1 回 |
 | 7 | **マニュアルと移行ガイド**（**済み**: manual/1.15.0。レビュー 1 回。docs の公開はリリースの前に） | 動作環境 macOS 15.0、Create Xcode Project、`Main.cpp` の install と `NATIVETOOLKIT_MACOS_SKIP_NOTIFICATION_INSTALL`、Hardened Runtime（3-E の結果の 2 章）、sandbox の user-selected、IL2CPP の linker の flag、既知の差分（4 機能の設計の 3 章と「段 4 に送るもの」）、破壊的変更（1・2、Q-1）。`/write-manual` と `/verify-manual` | 3〜4 時間 | 不要 |
 | 8 | **リリースの照合の macOS の行**（**済み**: release の workflow に足した） | `verified_native_toolkit_commit`（今は `a9e44211`）と dist の照合をリリースの手順に足す | 30 分 | 不要 |
-| 9 | **この Mac での 1 回の通し**（計画 v2 の 4、R2-3） | リリースの前に、利用者の環境（macOS 26.7）でサンプルを 1 回動かす。**この Mac でアプリを起動するので、その時に利用者に許可を求める** | 30 分 | - |
+| 9 | **この Mac での 1 回の通し**（計画 v2 の 4、R2-3。**済み**: 2026-12-05。macOS Profile のサンプルを書き出し、ad-hoc で組んだアプリを利用者が起動して確かめ、問題なし） | リリースの前に、利用者の環境（macOS 26.7）でサンプルを 1 回動かす。**この Mac でアプリを起動するので、その時に利用者に許可を求める** | 30 分 | - |
 | 10 | **native-toolkit への結果の返し** | 4 機能の記録の要約（外へ出す操作なので、送る前に利用者に聞く） | 30 分 | 不要 |
 | 11 | **リリース** | native-toolkit の 1.15.0 のタグの直後。`/release`（PR・マージ・タグ・リリースは利用者に聞く） | 1 時間 | 不要 |
 
