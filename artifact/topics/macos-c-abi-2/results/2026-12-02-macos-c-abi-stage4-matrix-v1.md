@@ -40,6 +40,17 @@
 | 6000.0.44f1 | 誤り 0 | framework 2 つがリンク 1・Embed 1、`Main.cpp` の install 1 | 通った（新しいプロジェクトの既定は x86_64 と arm64） | 15・26 で 10 秒後も動いていた、クラッシュの記録なし |
 | 6000.4.2f1 | 誤り 0 | 同じ | 通った（同じ） | 15 で 10 秒後も動いていた、クラッシュの記録なし |
 
+## 2.3 組み直した dist `6eda1a40` の確かめ直し（2026-12-06）
+
+native-toolkit が `dist/1.15.0/mac` を組み直した（`MacLibrary` は C ABI が使わない Swift API の Clipboard〈completion が nil〉の直し、`MacLibraryCApi` はソースが同じで組み直しただけ、ヘッダーはコメントだけ）。取り込みは `04cfbc4`。2 つの XCFramework の木のハッシュは `6eda1a40` の dist と同じで、コメントを除いたヘッダーと、2 つのバイナリの書き出す記号（`nm -gU`、arm64・x86_64。C ABI は `ntk_` 104 個）は前と同じだった。リリースの照合の macOS の行に足した軽い流し直しの結果:
+
+| 何を | 結果 |
+|---|---|
+| EditMode（Test macOS Profile） | 1862 件中 1861 件が通った（1 件は前からの skip） |
+| VM の 15 の Mono、既定の手順（Dialog・Share・Clipboard の全項目、層 0 を含む） | 門を通った（122 項目） |
+| VM の 26 の IL2CPP、既定の手順 | 門を通った（123 項目。26 だけの `ms-14` を含む） |
+| git の URL の形（`04cfbc4` の完全なハッシュ、使い捨てのプロジェクト、Mono、ad-hoc）6000.4.2f1・6000.0.44f1 | どちらもコンパイルの誤り 0、framework 2 つがリンク 1・Embed 1、`Main.cpp` の install 1、`codesign --verify` が通った。最後の .app の `MacLibrary.framework`・`MacLibraryCApi.framework` は、どちらも symlink が 3 つ（`<名前> -> Versions/Current/<名前>`、`Resources -> Versions/Current/Resources`、`Versions/Current -> A`）で、`Versions` の外に実体のファイルもフォルダーも無い（`Headers`・`Modules` は Xcode が埋め込む時に外す）。VM の 15 で 10 秒後も動いていて、クラッシュの記録は無かった |
+
 ## 3. 足りない組みと、どうするか
 
 | # | 組み | 今 | どうするか |
