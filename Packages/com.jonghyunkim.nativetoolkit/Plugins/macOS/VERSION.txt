@@ -44,4 +44,8 @@
 # native-toolkit's feature/NTKIT-19 branch (artifact/topics/macos-c-abi-2, 3-S design v3, 1.1).
 dist_version: 1.15.0
 xcframeworks: mac-native-toolkit-2.0.0.xcframework, mac-native-toolkit-capi-2.0.0.xcframework
-verified_native_toolkit_commit: a9e44211d29bd79e5450a53ee40c311903d3c425
+# ab37b833 changed only comments in three headers of the capi framework (and include/) since a9e44211,
+# where the full verification ran; both binaries are the same blobs (checked 2026-12-05: blob ids, the
+# headers without comments, the tree ids native-toolkit gave), so the declaration tests and build-only
+# were run again, not the VM harness.
+verified_native_toolkit_commit: ab37b833aa192e149b19f4035fb29dbddcaaef0b

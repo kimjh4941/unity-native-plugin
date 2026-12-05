@@ -178,7 +178,7 @@ typedef struct ntk_dialog_alert_request {
     uint32_t struct_size;
     uint32_t reserved0;
     const char* title;
-    const char* message;
+    const char* message;     /**< NULL: none. */
     ntk_dialog_style style;
     uint8_t show_suppression;
     uint8_t reserved1[3];
@@ -195,7 +195,7 @@ typedef struct ntk_dialog_open_panel_request {
     uint32_t struct_size;
     uint32_t reserved0;
     const char* title;
-    const char* message;
+    const char* message;     /**< NULL: none. */
     ntk_dialog_choose choose;
     uint8_t allows_multiple;
     uint8_t reserved1[3];
@@ -211,7 +211,7 @@ typedef struct ntk_dialog_save_panel_request {
     uint32_t struct_size;
     uint32_t reserved0;
     const char* title;
-    const char* message;
+    const char* message;     /**< NULL: none. */
     const char* name_field;
     const char* const* allowed_types;
     size_t allowed_type_count;

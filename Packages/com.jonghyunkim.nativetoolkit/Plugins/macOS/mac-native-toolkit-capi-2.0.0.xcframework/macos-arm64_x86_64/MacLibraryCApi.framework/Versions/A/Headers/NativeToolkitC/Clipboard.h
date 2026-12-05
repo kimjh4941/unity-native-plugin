@@ -292,10 +292,16 @@ int64_t        NTK_CALL ntk_clipboard_read_result_change_count(const ntk_clipboa
 size_t         NTK_CALL ntk_clipboard_read_result_item_count(const ntk_clipboard_read_result* result);
 /** The number of types of item; 0 for an index out of range. */
 size_t         NTK_CALL ntk_clipboard_read_result_item_type_count(const ntk_clipboard_read_result* result, size_t item);
-/** A type of item; NULL for an index out of range. Valid until the result is freed. */
+/** A type of item; NULL for an index out of range. Valid until the result is freed. U+0000 in a name the
+    pasteboard holds is given as U+FFFD (as in all text the library gives out); when two names become the same,
+    both are listed. */
 const char*    NTK_CALL ntk_clipboard_read_result_item_type_at(const ntk_clipboard_read_result* result, size_t item, size_t index, size_t* out_size);
 /** The data of type in item, *out_size its size; NULL when the item has no such type. Valid until the
-    result is freed. */
+    result is freed. type is a name as ntk_clipboard_read_result_item_type_at gives it, so every listed type
+    finds its data. When two types are listed under the same name, the name finds the data of the type whose
+    own name it is, or else of the first of them in the sorted order of the names the pasteboard holds. A type
+    whose own name holds U+0000 cannot be read by name with ntk_clipboard_read_data_async (a C string cannot
+    hold it). */
 const uint8_t* NTK_CALL ntk_clipboard_read_result_data(const ntk_clipboard_read_result* result, size_t item, const char* type, size_t* out_size);
 /** Releases the result. Does nothing for NULL. */
 void           NTK_CALL ntk_clipboard_read_result_free(ntk_clipboard_read_result* result);
@@ -305,7 +311,8 @@ int64_t        NTK_CALL ntk_clipboard_snapshot_change_count(const ntk_clipboard_
 size_t         NTK_CALL ntk_clipboard_snapshot_item_count(const ntk_clipboard_snapshot* snapshot);
 /** The number of types of item; 0 for an index out of range. */
 size_t         NTK_CALL ntk_clipboard_snapshot_item_type_count(const ntk_clipboard_snapshot* snapshot, size_t item);
-/** A type of item; NULL for an index out of range. Valid until the snapshot is freed. */
+/** A type of item; NULL for an index out of range. Valid until the snapshot is freed. U+0000 in a name is
+    given as U+FFFD, as in ntk_clipboard_read_result_item_type_at. */
 const char*    NTK_CALL ntk_clipboard_snapshot_item_type_at(const ntk_clipboard_snapshot* snapshot, size_t item, size_t index, size_t* out_size);
 /** The number of items that have one of the matching types. */
 size_t         NTK_CALL ntk_clipboard_snapshot_matching_count(const ntk_clipboard_snapshot* snapshot);

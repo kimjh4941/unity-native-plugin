@@ -277,7 +277,8 @@ ntk_notification_error NTK_CALL ntk_notification_content_set_subtitle(ntk_notifi
 /** Sets the category; NULL and "" remove it. An id above 64 characters is INVALID_PARAMETER (a limit of macOS: the
     library's limit for category ids). */
 ntk_notification_error NTK_CALL ntk_notification_content_set_category(ntk_notification_content* content, const char* category_id);
-/** Adds a userInfo entry, replacing one with the same key. A key the library uses is INVALID_PARAMETER. */
+/** Adds a userInfo entry, replacing one with the same key. An empty key and a key the library uses are
+    INVALID_PARAMETER. */
 ntk_notification_error NTK_CALL ntk_notification_content_add_user_info(ntk_notification_content* content, const char* key, const char* value);
 /** Sets the badge the notification gives the app's icon: 0 or more; -1 means not set (the badge does not change, as
     without a call). Below -1 is INVALID_PARAMETER. */
