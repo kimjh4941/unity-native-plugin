@@ -4,8 +4,8 @@
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
-using JonghyunKim.NativeToolkit.Runtime.Clipboard;
 
+using JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard;
 namespace JonghyunKim.NativeToolkit.Tests
 {
     /// <summary>

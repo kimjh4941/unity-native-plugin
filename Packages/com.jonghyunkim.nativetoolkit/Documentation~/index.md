@@ -4,7 +4,7 @@
 
 - A toolkit that provides native features for Unity 6+.
 - The package includes native plugins and sample scenes for Android/iOS/Windows/macOS, and exposes dialog operations via singleton APIs per platform.
-- On Android, the build adds the native libraries and their Gradle dependencies by itself. On iOS, Unity links and embeds the native libraries by itself. For macOS, an editor window adds the native library to the built Xcode project.
+- On Android, the build adds the native libraries and their Gradle dependencies by itself. On iOS, Unity links and embeds the native libraries by itself. On macOS, every export links and embeds the native libraries in the Xcode project by itself (Create Xcode Project is required).
 
 # Version
 
@@ -114,12 +114,8 @@
   - Select macOS - Dialog - MacDialogManager.cs.
   - Click the "Open" button.
   - The sample UI appears in the Game view.
-  - From Build Profiles, run "macOS Profile" -> Build.
-  - Tools -> Native Toolkit -> macOS -> Configure Xcode Project.
-    <img src="images/editor/MacConfigureXcodeProject.png" alt="MacConfigureXcodeProject" width="720" />
-  - Click "Browse" and select the built macOS project.
-  - Click "Run: Add UnityMacNativeToolkit.xcframework" to add NativeToolkit libraries.
-  - Install the sample app from Xcode.
+  - From Build Profiles, run "macOS Profile" -> Build (Create Xcode Project is on). The built Xcode project already links and embeds the NativeToolkit libraries.
+  - Build and run the sample app in Xcode.
     - <a href="https://developer.apple.com/xcode" target="_blank" rel="noopener noreferrer">Reference</a>
 
 # API Usage
@@ -1256,7 +1252,7 @@ private void OnSaveFileDialogResult(
 ```csharp
 // Guard: macOS (Player) only. Avoid native calls in the Editor.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1279,18 +1275,18 @@ string title = "Hello from Unity";
 // Message (optional).
 string message = "This is a native macOS dialog!";
 // Buttons (at least one required).
-DialogButton[] buttons = {
+MacDialogButton[] buttons = {
   // title: Button title (required).
   // isDefault: True to mark default button (only one allowed).
-  // keyEquivalent: Optional shortcut. Default button uses Enter.
-  new DialogButton(title: "OK", isDefault: true),
-  new DialogButton(title: "Cancel", keyEquivalent: "\u001b"),
-  new DialogButton(title: "Delete", keyEquivalent: "d")
+  // keyEquivalent: Optional shortcut. Null follows the macOS default (Escape for a button titled Cancel; Return for the first button when there is no default button); "" means no shortcut. Default button uses Enter.
+  new MacDialogButton(title: "OK", isDefault: true),
+  new MacDialogButton(title: "Cancel", keyEquivalent: "\u001b"),
+  new MacDialogButton(title: "Delete", keyEquivalent: "d")
 };
 // Options (required).
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   // alertStyle: Dialog style (required).
-  alertStyle: DialogOptions.AlertStyle.Informational,
+  alertStyle: MacDialogOptions.AlertStyle.Informational,
   // showsHelp: Show help button.
   showsHelp: true,
   // showsSuppressionButton: Show suppression checkbox.
@@ -1298,70 +1294,70 @@ DialogOptions options = new DialogOptions(
   // suppressionButtonTitle: Optional title. Uses OS default when omitted.
   suppressionButtonTitle: "Don't show this again",
   // icon: Icon configuration.
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // Examples for each icon type are shown below.
     ...
   )
 );
 
 // Example: system symbol icon.
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: System symbol icon (required).
-    type: IconConfiguration.IconType.SystemSymbol,
+    type: MacIconConfiguration.IconType.SystemSymbol,
     // value: Symbol name (required).
     value: "info.square.fill",
     // mode: Rendering mode (required).
-    mode: IconConfiguration.RenderingMode.Palette,
+    mode: MacIconConfiguration.RenderingMode.Palette,
     // colors: 1-3 colors for Palette, 1 color for Hierarchical.
     colors: new List<string> { "white", "systemblue", "systemblue" },
     // size: Point size (ignored by dialogs).
     size: 64f,
     // weight: Symbol weight.
-    weight: IconConfiguration.Weight.Regular,
+    weight: MacIconConfiguration.Weight.Regular,
     // scale: Symbol scale (ignored by dialogs).
-    scale: IconConfiguration.Scale.Medium
+    scale: MacIconConfiguration.Scale.Medium
   )
 );
 
 // Example: file path icon.
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: File path icon (required).
-    type: IconConfiguration.IconType.FilePath,
+    type: MacIconConfiguration.IconType.FilePath,
     // value: File path (required).
     value: "/Users/user/Downloads/test.png"
   )
 );
 
 // Example: named image icon.
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: Named image icon (required).
-    type: IconConfiguration.IconType.NamedImage,
+    type: MacIconConfiguration.IconType.NamedImage,
     // value: Image name (required).
     value: "test-image"
   )
 );
 
 // Example: app icon.
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: App icon (required).
-    type: IconConfiguration.IconType.AppIcon
+    type: MacIconConfiguration.IconType.AppIcon
   )
 );
 
 // Example: system image icon.
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: System image icon (required).
-    type: IconConfiguration.IconType.SystemImage,
+    type: MacIconConfiguration.IconType.SystemImage,
     // value: System image name (required).
     value: "cautionName"
   )
@@ -1384,6 +1380,7 @@ MacDialogManager.Instance.ShowDialog(
 // buttonTitle: Pressed button title. Null on error.
 // buttonIndex: Pressed button index.
 // suppressionState: Suppression checkbox state.
+// helpButtonPressed: True when the help button was pressed. The dialog stays open; buttonTitle is null and buttonIndex is -1.
 // isSuccess: True on success.
 // errorMessage: Error details (null on success).
 
@@ -1391,6 +1388,7 @@ private void OnAlertDialogResult(
   string? buttonTitle,
   int buttonIndex,
   bool suppressionState,
+  bool helpButtonPressed,
   bool isSuccess,
   string? errorMessage
 )
@@ -1403,7 +1401,7 @@ private void OnAlertDialogResult(
 ```csharp
 // Guard: macOS (Player) only. Avoid native calls in the Editor.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1443,9 +1441,9 @@ MacDialogManager.Instance.ShowFileDialog(
 - Receive results via events.
 
 ```csharp
-// filePaths: Selected file paths. Null on error.
-// fileCount: Returned file count (0 when cancelled).
-// directoryURL: Directory URL used for selection. Null on error.
+// filePaths: Selected file paths. Null when cancelled or on error.
+// fileCount: Returned file count (-1 when cancelled or on error).
+// directoryURL: Directory URL used for selection. Null when cancelled or on error.
 // isCancelled: True if the user cancelled.
 // isSuccess: True on success.
 // errorMessage: Error details (null on success).
@@ -1467,7 +1465,7 @@ private void OnFileDialogResult(
 ```csharp
 // Guard: macOS (Player) only. Avoid native calls in the Editor.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1507,9 +1505,9 @@ MacDialogManager.Instance.ShowMultiFileDialog(
 - Receive results via events.
 
 ```csharp
-// filePaths: Selected file paths. Null on error.
-// fileCount: Returned file count (0 when cancelled).
-// directoryURL: Directory URL used for selection. Null on error.
+// filePaths: Selected file paths. Null when cancelled or on error.
+// fileCount: Returned file count (-1 when cancelled or on error).
+// directoryURL: Directory URL used for selection. Null when cancelled or on error.
 // isCancelled: True if the user cancelled.
 // isSuccess: True on success.
 // errorMessage: Error details (null on success).
@@ -1531,7 +1529,7 @@ private void OnMultiFileDialogResult(
 ```csharp
 // Guard: macOS (Player) only. Avoid native calls in the Editor.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1568,9 +1566,9 @@ MacDialogManager.Instance.ShowFolderDialog(
 - Receive results via events.
 
 ```csharp
-// folderPaths: Selected folder paths. Null on error.
-// folderCount: Returned folder count (0 when cancelled).
-// directoryURL: Directory URL used for selection. Null on error.
+// folderPaths: Selected folder paths. Null when cancelled or on error.
+// folderCount: Returned folder count (-1 when cancelled or on error).
+// directoryURL: Directory URL used for selection. Null when cancelled or on error.
 // isCancelled: True if the user cancelled.
 // isSuccess: True on success.
 // errorMessage: Error details (null on success).
@@ -1592,7 +1590,7 @@ private void OnFolderDialogResult(
 ```csharp
 // Guard: macOS (Player) only. Avoid native calls in the Editor.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1629,9 +1627,9 @@ MacDialogManager.Instance.ShowMultiFolderDialog(
 - Receive results via events.
 
 ```csharp
-// folderPaths: Selected folder paths. Null on error.
-// folderCount: Returned folder count (0 when cancelled).
-// directoryURL: Directory URL used for selection. Null on error.
+// folderPaths: Selected folder paths. Null when cancelled or on error.
+// folderCount: Returned folder count (-1 when cancelled or on error).
+// directoryURL: Directory URL used for selection. Null when cancelled or on error.
 // isCancelled: True if the user cancelled.
 // isSuccess: True on success.
 // errorMessage: Error details (null on success).
@@ -1653,7 +1651,7 @@ private void OnMultiFolderDialogResult(
 ```csharp
 // Guard: macOS (Player) only. Avoid native calls in the Editor.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1676,7 +1674,7 @@ string title = "Save File";
 // Message (optional).
 string message = "Choose a destination";
 // Default file name (defaults to OS value).
-string defaultFileName = "default";
+string defaultFileName = "default.txt";
 // Allowed file extensions (defaults to OS values).
 string[] allowedContentTypes = { "txt" };
 // Initial directory (defaults to OS value).
@@ -1697,8 +1695,8 @@ MacDialogManager.Instance.ShowSaveFileDialog(
 
 ```csharp
 // filePath: Saved file path. Null if cancelled or failed.
-// fileCount: Returned path count (1 on success, 0 when cancelled).
-// directoryURL: Directory URL used for saving. Null on error.
+// fileCount: Returned path count (1 on success, -1 when cancelled or on error).
+// directoryURL: Directory URL used for saving. Null when cancelled or on error.
 // isCancelled: True if the user cancelled.
 // isSuccess: True on success.
 // errorMessage: Error details (null on success).

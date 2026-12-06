@@ -49,13 +49,13 @@
 
    | ディレクトリ | 確認内容 |
    | ----------- | ------- |
-   | `Common/`       | `UnityMainThreadDispatcher`、`IconConfiguration` などの共通ユーティリティ |
+   | `Common/`       | `UnityMainThreadDispatcher` などの横断インフラ（機能の型は置かない） |
    | `Windows/<Feature>/`、`Windows/Common/` | Windows の Manager・Bridge と、Windows の全機能の共通部（移行済みの形） |
    | `Android/<Feature>/`、`Android/Common/` | Android の Manager・Bridge・Payload と、Android の全機能の共通部（移行済みの形） |
-   | `<Feature>/`（`Clipboard/`、`Dialog/`、`Notification/`、`Share/`） | iOS / macOS の Manager・Payload・JsonBuilder 実装（未移行の形） |
+   | `iOS/<Feature>/`、`iOS/Common/`、`macOS/<Feature>/`、`macOS/Common/` | iOS・macOS の Manager・Bridge・Payload と、その OS の全機能の共通部（移行済みの形） |
 
    置き場所と名前空間は `agent-rules/coding-rules/common.md`「Runtime のディレクトリと名前空間」 に従う。正しい形は `Runtime/<Platform>/<Feature>/`（名前空間 `JonghyunKim.NativeToolkit.Runtime.<Platform>.<Feature>`）。
-   Windows と Android は移行済み、iOS / macOS は `Runtime/<Feature>/` のまま（その OS の新しいファイルも、移すまでは今の場所に置く）。
+   4 つの OS とも移行済み。`Runtime/Dialog/`・`Runtime/Notification/` には、旧い名前空間を残す internal の目印しか無い（機能のファイルを置かない）。
 
    - 既存の Singleton パターン・イベントシグネチャ・namespace を把握する
    - すでに実装済みのクラス・メソッドを重複追加しない

@@ -142,6 +142,14 @@ Notification も移した（`artifact/android/notification/designs/2026-10-12-an
   - interaction の受け手はプロセスの間 1 つだけ登録し、外さない（外すとライブラリが次の登録まで 32 件抱え、作り直した Manager に古いタップが届く）。settings request の受け手は登録しない（抱えられた要求で後から設定の画面が開く）
   - Awake は受け手の登録だけ。delegate を入れ直すのは公開の `Initialize()` だけ（`NATIVETOOLKIT_IOS_SKIP_NOTIFICATION_INSTALL` を効かせる）
 
+**macOS（native-toolkit の C ABI 2.0.0）**: 移した機能は、`Plugins/macOS` の `mac-native-toolkit-capi-2.0.0.xcframework`（書き出しのフックがアプリに埋め込み、IL2CPP では GameAssembly にも繋ぐ）を `__Internal` で呼ぶ（2026-12-02 の段 3-S で切り替え、Dialog・Share・Clipboard の順に移す。`artifact/topics/macos-c-abi-2`）。iOS と同じ決まりのほか:
+
+- 宣言と変換は `Runtime/macOS/<Feature>/Mac<Feature>CApi.cs`（`#if UNITY_STANDALONE_OSX || UNITY_EDITOR`。`extern` は `!UNITY_EDITOR` の外）。共通の部品（`AllocUtf8`・`ReadUtf8OrNull`・`ReadBytes`、`ntk_string`・`ntk_bytes`）は `MacNativeToolkitCApi`。`MacCApiDeclarationTests` が宣言・署名・コールバックの型をヘッダーと照らす
+- Clipboard（`artifact/macos/clipboard/designs/2026-12-02-macos-clipboard-cabi-design-v5.md`）:
+  - 外へ出す呼び出し（各操作の C の入口、受け手の足し・外し、再開始の内部の確かめ、結果の読みと解放）は差し替えられる表 `MacClipboardNative` を通す。Player のコールバックの入口は値を `MacClipboardManager` の internal な `Complete*` に渡すだけで、読みと解放（`finally`）はそちらに置き、Editor の PlayMode が偽の表で同じコードを動かす
+  - 1.x がネイティブで断った確かめ（1501・1502・1504・1503・1512・1523・1302）と C の入口の拒みは、印を持ったまま `MacClipboardLaterPump`（**自分の GameObject**。ディスパッチャーが壊れても回る。公開の操作の入口で無ければ作り直す）が積んだフレームより後に完了の道で出す。1.x がビルダーで断ったもの（null の要素 9002）と名前の U+0000（1505）、列挙に無いパターン（9005）は印を取らずにすぐ出す
+  - 受け手の `user_data` は登録の世代。再開始は新しい受け手を「待ち」にし、`done` と内部の確かめの後に前の受け手を外す。受け手のハンドルは外す前に 0 にし、2 回外さない
+
 ### Windows（native-toolkit の C ABI）
 
 Windows は native-toolkit の C ABI（ヘッダーは `native-toolkit/dist/<版>/windows/include/NativeToolkitC/`、
@@ -412,7 +420,7 @@ public Awaitable<IosShareResult> ShareAsync(IosShareContentPayload? payload)
 | プラットフォームをまたぐ共通（下の「例外」） | `Runtime/Common/` | `JonghyunKim.NativeToolkit.Runtime.Common` |
 
 - `<Platform>` のディレクトリ名は `Windows` / `Android` / `iOS` / `macOS`（`UI/<Platform>/` と同じ綴り）
-- **Windows と Android は移行済み**（`Runtime/Windows/Clipboard/`、`Runtime/Android/Dialog/` など。Android は 2026-10-11 に 4 機能の型をまとめて移した）。**iOS も移行済み**（`Runtime/iOS/<Feature>/`、名前空間 `JonghyunKim.NativeToolkit.Runtime.iOS.<Feature>`。`[MovedFrom]` つき）。**macOS は `Runtime/<Feature>/`（名前空間 `JonghyunKim.NativeToolkit.Runtime.<Feature>`）のまま**で、macOS の対応のときに移す。移すまでは、その OS の新しいファイルも今の場所に置く（1 つの OS の中で形を混ぜない）
+- **Windows と Android は移行済み**（`Runtime/Windows/Clipboard/`、`Runtime/Android/Dialog/` など。Android は 2026-10-11 に 4 機能の型をまとめて移した）。**iOS も移行済み**（`Runtime/iOS/<Feature>/`、名前空間 `JonghyunKim.NativeToolkit.Runtime.iOS.<Feature>`。`[MovedFrom]` つき）。**macOS も移行済み**（2026-12-02、C ABI 移行の段 3-0。`Runtime/macOS/<Feature>/`、`[MovedFrom]` つき。接頭辞の無かった 7 型も段 4 で `Mac` を付けて移した。下の「既知の逸脱」）
 - 移すときは `.cs` と `.meta` をいっしょに `git mv` する（GUID を保つ）。名前空間の変更は公開 API の破壊的変更になるので、その版の既知の差分とマニュアルに書く
 - `Tests/Runtime/` と `Tests/PlayMode/` はプラットフォームで分けない（ファイル名の接頭辞で分かる）
 
@@ -466,15 +474,22 @@ public Awaitable<IosShareResult> ShareAsync(IosShareContentPayload? payload)
 
 - そのプラットフォームのサンプルの全画面が使う部品（機能の中身ではないもの）は `UI/<Platform>/Common/` に置く。例: iOS のサンプルの画面をセーフエリアに合わせる `UI/iOS/Common/IosSampleSafeArea.cs`（`artifact/ios/sample-layout/designs/2026-11-21-ios-sample-layout-sample-scene-design-v3.md` の D-1。2026-11-21）。全 OS の画面の切り替えは今までどおり `UI/Common/`
 
-**既知の逸脱（新規実装で真似しない）: Runtime 9 件**
+**既知の逸脱: 解消済み（2026-12-02）**
 
-| 逸脱している型 | 実際の所属 |
+接頭辞の無い Runtime の型は残っていない。Android の 37 型は段 4 で `Android` を前に付けて改名した（`artifact/topics/android-c-abi-2/designs/2026-10-13-android-c-abi-stage4-design-v8.md`。2026-10-17）。iOS は段 4 で自分の型（`IosNotificationContentPayload` ほか）に替えた（2026-11-21）。macOS の 9 件は C ABI 移行の段 4 で直した（`artifact/topics/macos-c-abi-2/designs/2026-12-02-macos-c-abi-stage4-rename-design-v3.md`。2026-12-02）:
+
+| 旧 | 新 |
 |---|---|
-| `Notification/NotificationPayloads.cs` の `NotificationContentPayload` / `NotificationAttachmentPayload` / `TimeIntervalTriggerPayload` / `CalendarTriggerPayload` / `LocationTriggerPayload` | **macOS**（iOS は段 4 で `IosNotificationContentPayload` などの自分の型に替えた。2026-11-21。macOS の移行で改名する） |
-| `Dialog/MacDialogManager.cs` の `DialogButtonsWrapper` / `DialogButton` / `DialogOptions` | macOS |
-| `Common/IconConfiguration` | **macOS**（`MacDialogManager` 専用。`Common/` にあるが横断インフラではない） |
+| `Runtime.Dialog.DialogButton` / `DialogOptions` | `Runtime.macOS.Dialog.MacDialogButton` / `MacDialogOptions`（`Runtime/macOS/Dialog/MacDialogTypes.cs`） |
+| `Runtime.Common.IconConfiguration` | `Runtime.macOS.Dialog.MacIconConfiguration` |
+| `Runtime.Notification.NotificationContentPayload` / `NotificationAttachmentPayload` / `TimeIntervalTriggerPayload` / `CalendarTriggerPayload` | `Runtime.macOS.Notification.Mac…`（`Runtime/macOS/Notification/MacNotificationContentPayloads.cs`） |
+| `DialogButtonsWrapper`・`LocationTriggerPayload` | 消した（macOS で使う口が無い） |
 
-Android の接頭辞の無い 37 型（Result、Payload ほか）は、段 4 で `Android` を前に付けて改名した（`artifact/topics/android-c-abi-2/designs/2026-10-13-android-c-abi-stage4-design-v8.md`。2026-10-17）。各型には `[MovedFrom]` で旧い名前空間と名前を残す。iOS と macOS の 9 件は、その OS の C ABI 移行で直す（利用者の判断、2026-10-13）。
+各型には `[MovedFrom]` で旧い名前空間と名前を残す。`Tests/Runtime/MacMovedFromTests.cs` が、`Runtime.macOS.*` の直下の public な型が `Mac` で始まることと、旧名がコードに戻らないことを照らす。
+
+**旧い名前空間は残さない（利用者の判断、2026-12-05）**
+
+1.14.0 で macOS の型だけが宣言していた `Runtime.Dialog`・`Runtime.Notification`・`Runtime.Share`・`Runtime.Clipboard` は、1.15.0 で無くなった。利用者は、Mac の型を使わない古い `using` の行も含めて、直すか消す（マニュアルの「1.15.0 での変更」）。名前空間を残すためだけの型（中身の無い目印など）は置かない。`Tests/Runtime/MacMovedFromTests.cs` が、4 つの名前空間に型もフォルダーも無いことを照らす。`Runtime.Common` は `UnityMainThreadDispatcher` のために残る。
 
 **公開型を改名・移動するときの `[MovedFrom]`**（段 4 で Unity 6000.4.2f1 を実測・IL で確かめた。`artifact/topics/android-c-abi-2/results/2026-10-17-android-c-abi-stage4-result-v2.md` の 4 章）:
 
@@ -491,11 +506,7 @@ Android の接頭辞の無い 37 型（Result、Payload ほか）は、段 4 で
 | `Tests/Runtime/ShareChooserActionCallbackCoordinatorTests` | `AndroidShareChooserActionCallbackCoordinatorTests` |
 | `Tests/Runtime/ShareResultTests` | `AndroidShareResultTests` ＋ `IosShareResultTests`（`IosShareResult` の 6 件を分離） |
 
-原因は「その機能を最初に実装したプラットフォームが接頭辞を付けなかった」ことで、2 番目のプラットフォームを追加する際に付け直す手順が無かったためである。
-
-- **これらを他プラットフォームから使わないこと**
-- **これらを見て「接頭辞なしは共通の意味」と読まないこと。** `Common/` 配下だけが共通である
-- 改名は破壊的変更（すべて `public`）になるため別課題として扱う。詳細と対応案: `artifact/topics/os-prefix-violations/README.md`
+Runtime・Tests の逸脱の原因は「その機能を最初に実装したプラットフォームが接頭辞を付けなかった」ことで、2 番目のプラットフォームを追加する際に付け直す手順が無かったためである。新しい型には最初から接頭辞を付ける。古い文書に残る接頭辞の無い名前を見て「接頭辞なしは共通の意味」と読まないこと（`Common/` 配下だけが共通である）。経緯: `artifact/topics/os-prefix-violations/README.md`
 
 ---
 

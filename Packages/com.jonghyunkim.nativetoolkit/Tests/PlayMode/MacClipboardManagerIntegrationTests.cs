@@ -1,6 +1,7 @@
 #nullable enable
 
-#if UNITY_STANDALONE_OSX || UNITY_EDITOR
+// Editor only: it drives the Manager through its Editor-only seams (review v1, Codex C-4).
+#if UNITY_EDITOR
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -8,55 +9,103 @@ using System.Threading;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
-using JonghyunKim.NativeToolkit.Runtime.Clipboard;
 
+using JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard;
 namespace JonghyunKim.NativeToolkit.Tests
 {
     /// <summary>
-    /// PlayMode integration tests for <c>MacClipboardManager</c>.
+    /// PlayMode integration tests for <c>MacClipboardManager</c> on native-toolkit 2.0.0's C ABI
+    /// (artifact/macos/clipboard, C ABI design v5).
     /// <para>
-    /// These need a running player loop because <c>UnityMainThreadDispatcher</c> only flushes its
-    /// queue from <c>Update</c>.
+    /// These need a running player loop because <c>UnityMainThreadDispatcher</c> and
+    /// <c>MacClipboardLaterPump</c> only run from <c>Update</c>.
     /// </para>
     /// <para>
     /// Tests that must reach the guard chain past the platform check enable
-    /// <c>BridgeAvailableOverrideForTests</c>. The native call itself compiles to nothing in the
-    /// Editor, so the operation really does own the pending slot and the in-flight marker until the
-    /// test delivers a result through a Complete*ForTests seam. Everything under test is therefore
-    /// the production state machine, not a stand-in model.
-    /// </para>
-    /// <para>
-    /// Change observation is not covered here: this stage exposes no way to start it.
+    /// <c>BridgeAvailableOverrideForTests</c>. <c>MacClipboardNative</c> holds fakes here (D-10): the C entry
+    /// accepts without calling unless a test makes it reject, and a test completes the call through the same
+    /// internal <c>Complete*</c> functions the player's callback entries call, with handles the fakes read and
+    /// count. Everything under test is therefore the production state machine, not a stand-in model.
     /// </para>
     /// </summary>
     public sealed class MacClipboardManagerIntegrationTests
     {
-        private const string OwnershipJson = "{\"scope\":{\"kind\":\"general\"},\"changeCount\":12}";
-        private const string ReadJson =
-            "{\"changeCount\":3,\"items\":[{\"representations\":{\"public.utf8-plain-text\":\"aGk=\"}}]}";
-        private const string ReadDataJson = "{\"data\":\"aGk=\"}";
-        private const string ChangeCountJson = "{\"changeCount\":9}";
-        private const string SnapshotJson =
-            "{\"changeCount\":2,\"itemTypes\":[[\"a\",\"b\"],[\"c\"]],\"matchingItemIndexes\":[1]}";
-        private const string ScopeResultJson = "{\"scope\":{\"kind\":\"unique\",\"name\":\"gen-1\"}}";
-        private const string PatternsJson = "[\"links\",\"phoneNumbers\"]";
-        private const string MetadataJson =
-            "{\"metadataTypes\":[\"contentType\"],\"contentTypeIdentifier\":\"public.html\"}";
-        private const string BoolJson = "{\"value\":true}";
-        private const string ChangeEventJson = "{\"scope\":{\"kind\":\"general\"},\"changeCount\":5}";
-        private const string AccessBehaviorJson = "{\"value\":\"alwaysDeny\"}";
-        private const string DetectedValuesJson =
-            "{\"patterns\":[\"links\"],\"probableWebURL\":\"https://example.com\"," +
-            "\"probableWebSearch\":null,\"number\":null,\"links\":[]," +
-            "\"phoneNumbers\":[],\"emailAddresses\":[],\"postalAddresses\":[]," +
-            "\"calendarEvents\":[],\"shipmentTrackingNumbers\":[],\"flightNumbers\":[]," +
-            "\"moneyAmounts\":[]}";
+        private const int None = MacClipboardCApi.ErrorNone;
+        private static readonly IntPtr Handle = new IntPtr(0x51);
+
+        /// <summary>The fakes in <c>MacClipboardNative</c> and what they saw.</summary>
+        private sealed class Fake
+        {
+            public readonly List<string> Entered = new();
+            public Func<string, int> EntryResult = _ => None;
+            public int AddError = None;
+            public bool AddReturnsHandleOnError;
+            public readonly List<(IntPtr Listener, long Generation)> Added = new();
+            public readonly List<IntPtr> Removed = new();
+            public Exception? RemoveThrows;
+            public readonly List<long> Checks = new();
+            public int CheckError = None;
+            public Exception? CheckThrows;
+            public int Frees;
+            public MacClipboardReadContents? Contents;
+            public MacClipboardNative.SnapshotValues Snapshot;
+            public byte[] Bytes = Array.Empty<byte>();
+            public string Text = "";
+            public MacClipboardChangeEvent? Change;
+            public Exception? ReadThrows;
+            private long _next = 0x1000;
+
+            public void Install()
+            {
+                MacClipboardNative.Enter = (op, _) =>
+                {
+                    Entered.Add(op);
+                    return EntryResult(op);
+                };
+                MacClipboardNative.AddListener = (MacPasteboardScope? _, double _, IntPtr userData, out IntPtr listener) =>
+                {
+                    listener = AddError == None || AddReturnsHandleOnError ? new IntPtr(++_next) : IntPtr.Zero;
+                    if (listener != IntPtr.Zero) Added.Add((listener, userData.ToInt64()));
+                    return AddError;
+                };
+                MacClipboardNative.RemoveListener = listener =>
+                {
+                    Removed.Add(listener);
+                    if (RemoveThrows != null) throw RemoveThrows;
+                };
+                MacClipboardNative.CheckForegroundChange = (_, userData) =>
+                {
+                    if (CheckThrows != null) throw CheckThrows;
+                    Checks.Add(userData.ToInt64());
+                    return CheckError;
+                };
+                MacClipboardNative.ReadReadResult = _ => ReadThrows != null ? throw ReadThrows : Contents!;
+                MacClipboardNative.ReadSnapshot = _ => ReadThrows != null ? throw ReadThrows : Snapshot;
+                MacClipboardNative.ReadBytes = _ => ReadThrows != null ? throw ReadThrows : Bytes;
+                MacClipboardNative.ReadString = _ => ReadThrows != null ? throw ReadThrows : Text;
+                MacClipboardNative.ReadChange = _ => ReadThrows != null ? throw ReadThrows : Change!;
+                MacClipboardNative.FreeReadResult = _ => Frees++;
+                MacClipboardNative.FreeSnapshot = _ => Frees++;
+                MacClipboardNative.FreeBytes = _ => Frees++;
+                MacClipboardNative.FreeString = _ => Frees++;
+                MacClipboardNative.FreeChange = _ => Frees++;
+            }
+        }
+
+        private Fake _fake = null!;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _fake = new Fake();
+            _fake.Install();
+        }
 
         [TearDown]
         public void TearDown()
         {
             // Destroy first, then reset: ResetForTests clears the captured main-thread id and
-            // dispatcher, which only Awake re-establishes.
+            // dispatcher, which only Awake re-establishes. It also puts the native table back.
             DestroyManagerIfPresent();
             MacClipboardManager.ResetForTests();
             LogAssert.ignoreFailingMessages = false;
@@ -80,6 +129,12 @@ namespace JonghyunKim.NativeToolkit.Tests
             return manager;
         }
 
+        /// <summary>A result on the later path is handed over on the next frame, then the dispatcher runs it (D-5).</summary>
+        private static IEnumerator Frames(int count)
+        {
+            for (int i = 0; i < count; i++) yield return null;
+        }
+
         private static MacClipboardContent OneByte() =>
             MacClipboardContent.Single(MacClipboardContentItem.Data("public.data", new byte[] { 0x61 }));
 
@@ -88,6 +143,31 @@ namespace JonghyunKim.NativeToolkit.Tests
 
         private static readonly MacClipboardDetectionPattern[] OnePattern =
             { MacClipboardDetectionPattern.Links };
+
+        private static MacClipboardReadContents HiContents() =>
+            new(3, new[] { new MacClipboardItem(new Dictionary<string, byte[]> { ["public.utf8-plain-text"] = new byte[] { 0x68, 0x69 } }) });
+
+        private void CompleteReadOk()
+        {
+            _fake.Contents = HiContents();
+            MacClipboardManager.CompleteRead(None, Handle);
+        }
+
+        /// <summary>Starts an observation and completes its done and the restart's own check (D-8).</summary>
+        private long StartObserved(MacClipboardManager manager, Action<MacClipboardChangeEvent>? onChanged)
+        {
+            manager.StartObserving(null, 0.5, onChanged);
+            long generation = MacClipboardManager.PendingGenerationForTests;
+            MacClipboardManager.CompleteListenerDone(generation, None);
+            MacClipboardManager.CompleteInternalCheck(generation, None);
+            return generation;
+        }
+
+        private void DeliverChange(long generation, long changeCount = 5)
+        {
+            _fake.Change = new MacClipboardChangeEvent(MacPasteboardScope.General, changeCount);
+            MacClipboardManager.DeliverChange(generation, Handle);
+        }
 
         /// <summary>
         /// Starts every operation the Manager exposes, recording each error code through the
@@ -143,6 +223,7 @@ namespace JonghyunKim.NativeToolkit.Tests
             }
             Assert.AreEqual(0, MacClipboardManager.InFlightCountForTests);
             Assert.IsFalse(MacClipboardManager.HasAnyPendingCallbackForTests);
+            Assert.AreEqual(0, _fake.Entered.Count, "nothing reached the C ABI");
         }
 
         [UnityTest]
@@ -199,7 +280,7 @@ namespace JonghyunKim.NativeToolkit.Tests
             // If the rejected off-thread call had taken the marker, this would report busy.
             MacClipboardReadResult? result = null;
             manager.Read(null, r => result = r);
-            MacClipboardManager.CompleteReadForTests(true, ReadJson);
+            CompleteReadOk();
 
             yield return null;
 
@@ -276,6 +357,7 @@ namespace JonghyunKim.NativeToolkit.Tests
             Assert.IsTrue(
                 MacClipboardManager.IsInFlightForTests(MacClipboardOperations.Copy),
                 "the limit is a maximum, not an exclusive bound");
+            Assert.AreEqual(new[] { MacClipboardOperations.Copy }, _fake.Entered.ToArray());
         }
 
         [UnityTest]
@@ -290,8 +372,8 @@ namespace JonghyunKim.NativeToolkit.Tests
             manager.Copy(
                 MacClipboardContent.Multiple(new[]
                 {
-                    MacClipboardContentItem.Data("a", new byte[] { 1, 2, 3 }),
-                    MacClipboardContentItem.Data("b", new byte[] { 4, 5, 6 }),
+                    MacClipboardContentItem.Data("a.b", new byte[] { 1, 2, 3 }),
+                    MacClipboardContentItem.Data("c.d", new byte[] { 4, 5, 6 }),
                 }),
                 null, null, r => result = r);
 
@@ -300,16 +382,16 @@ namespace JonghyunKim.NativeToolkit.Tests
             Assert.AreEqual(MacClipboardErrorCodes.RequestTooLarge, result!.Value.Error!.Value.Code);
         }
 
-        // ── guard chain stage 5: request building ───────────────────────────────
+        // ── guard chain stage 5: checks before the marker (D-4 (b), (d)) ────────
 
         [UnityTest]
-        public IEnumerator UnbuildableContent_FailsWithBridgeUnavailableAndTakesNoMarker()
+        public IEnumerator NullRepresentation_FailsWithBridgeUnavailableAndTakesNoMarker()
         {
             LogAssert.ignoreFailingMessages = true;
             MacClipboardManager manager = BridgedManager();
 
-            // A null representation passes the size check as zero bytes by design, then throws in
-            // Convert.ToBase64String. That is the documented entry point into stage 5.
+            // A null representation passes the size check as zero bytes by design; 1.x's builder then threw
+            // before the marker, which reported 9002 (D-4 (b)).
             var representations = new Dictionary<string, byte[]> { ["public.data"] = null! };
             MacClipboardOwnershipResult? result = null;
             manager.Copy(
@@ -320,10 +402,61 @@ namespace JonghyunKim.NativeToolkit.Tests
 
             Assert.AreEqual(MacClipboardErrorCodes.BridgeUnavailable, result!.Value.Error!.Value.Code);
             StringAssert.Contains("could not be started", result.Value.Error.Value.Message);
-            Assert.IsFalse(
-                MacClipboardManager.IsInFlightForTests(MacClipboardOperations.Copy),
-                "building happens before the marker is taken, so a build failure cannot strand it");
+            Assert.IsFalse(MacClipboardManager.IsInFlightForTests(MacClipboardOperations.Copy));
             Assert.IsFalse(MacClipboardManager.HasAnyPendingCallbackForTests);
+            Assert.AreEqual(0, _fake.Entered.Count);
+        }
+
+        [UnityTest]
+        public IEnumerator NullItemAndNullFilterType_FailWithBridgeUnavailable()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+
+            var codes = new List<int>();
+            manager.Append(MacClipboardContent.Multiple(new MacClipboardContentItem[] { null! }), GeneralOwnership(),
+                r => codes.Add(r.Error!.Value.Code));
+            manager.Snapshot(new string[] { "public.html", null! }, null, r => codes.Add(r.Error!.Value.Code));
+
+            yield return null;
+
+            Assert.AreEqual(new[] { MacClipboardErrorCodes.BridgeUnavailable, MacClipboardErrorCodes.BridgeUnavailable }, codes.ToArray());
+            Assert.AreEqual(0, MacClipboardManager.InFlightCountForTests);
+        }
+
+        [UnityTest]
+        public IEnumerator NulInAPasteboardName_Fails1505AtOnceWithoutAMarker()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+
+            var codes = new List<int>();
+            manager.Read(MacPasteboardScope.Named("ntk\0x"), r => codes.Add(r.Error!.Value.Code));
+            manager.CreatePasteboard(MacPasteboardCreationRequest.Named("ntk\0x"), r => codes.Add(r.Error!.Value.Code));
+            manager.StartObserving(MacPasteboardScope.Unique("ntk\0x"), 0.5, null, r => codes.Add(r.Error!.Value.Code));
+
+            yield return null;
+
+            Assert.AreEqual(new[] { 1505, 1505, 1505 }, codes.ToArray());
+            Assert.AreEqual(0, MacClipboardManager.InFlightCountForTests);
+            Assert.AreEqual(0, _fake.Entered.Count + _fake.Added.Count);
+        }
+
+        [UnityTest]
+        public IEnumerator UndefinedPattern_Fails9005AtOnce()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+
+            var codes = new List<int>();
+            var patterns = new[] { MacClipboardDetectionPattern.Links, (MacClipboardDetectionPattern)99 };
+            manager.DetectPatterns(patterns, null, r => codes.Add(r.Error!.Value.Code));
+            manager.DetectValues(patterns, null, r => codes.Add(r.Error!.Value.Code));
+
+            yield return null;
+
+            Assert.AreEqual(new[] { MacClipboardErrorCodes.InvalidRequest, MacClipboardErrorCodes.InvalidRequest }, codes.ToArray());
+            Assert.AreEqual(0, MacClipboardManager.InFlightCountForTests);
         }
 
         // ── guard chain stage 6: single flight ──────────────────────────────────
@@ -344,7 +477,7 @@ namespace JonghyunKim.NativeToolkit.Tests
             Assert.AreEqual(MacClipboardErrorCodes.Busy, second!.Value.Error!.Value.Code);
             StringAssert.Contains("already in progress", second.Value.Error.Value.Message);
 
-            MacClipboardManager.CompleteReadForTests(true, ReadJson);
+            CompleteReadOk();
             yield return null;
 
             Assert.IsTrue(first!.Value.IsSuccess, "the rejection left the pending call untouched");
@@ -364,7 +497,7 @@ namespace JonghyunKim.NativeToolkit.Tests
 
             Assert.AreEqual(0, firstCallbackCount);
 
-            MacClipboardManager.CompleteReadForTests(true, ReadJson);
+            CompleteReadOk();
             yield return null;
 
             Assert.AreEqual(1, firstCallbackCount, "exactly the pending call's callback is invoked");
@@ -409,7 +542,7 @@ namespace JonghyunKim.NativeToolkit.Tests
                 MacClipboardManager.IsInFlightForTests(MacClipboardOperations.Copy),
                 "an argument rejection must not leave a marker behind");
 
-            MacClipboardManager.CompleteReadForTests(true, ReadJson);
+            CompleteReadOk();
             yield return null;
 
             Assert.AreEqual(1, pendingCallbackCount);
@@ -427,7 +560,7 @@ namespace JonghyunKim.NativeToolkit.Tests
             manager.ReadCompleted += OnCommon;
 
             manager.Read(null, _ => order.Add("perCall"));
-            MacClipboardManager.CompleteReadForTests(true, ReadJson);
+            CompleteReadOk();
 
             yield return null;
 
@@ -445,7 +578,7 @@ namespace JonghyunKim.NativeToolkit.Tests
             manager.ClearCompleted += OnCommon;
 
             manager.Clear();
-            MacClipboardManager.CompleteClearForTests(true, ChangeCountJson);
+            MacClipboardManager.CompleteClear(None, 9);
 
             yield return null;
 
@@ -460,7 +593,7 @@ namespace JonghyunKim.NativeToolkit.Tests
 
             bool delivered = false;
             manager.Clear(null, _ => delivered = true);
-            MacClipboardManager.CompleteClearForTests(true, ChangeCountJson);
+            MacClipboardManager.CompleteClear(None, 9);
 
             Assert.IsFalse(delivered, "the result goes through the dispatcher, not the caller's frame");
 
@@ -473,18 +606,16 @@ namespace JonghyunKim.NativeToolkit.Tests
         public IEnumerator CallbackMayRestartTheSameOperation()
         {
             // The completion releases the in-flight marker, so a subscriber can start the same
-            // operation again from inside its own callback. Only the release is observable here:
-            // Dispatch enqueues rather than invoking, so its order against EndOperation cannot be
-            // told apart from the outside.
+            // operation again from inside its own callback.
             MacClipboardManager manager = BridgedManager();
 
             bool restartAccepted = false;
             manager.Read(null, _ =>
             {
                 manager.Read(null, r => restartAccepted = r.IsSuccess);
-                MacClipboardManager.CompleteReadForTests(true, ReadJson);
+                CompleteReadOk();
             });
-            MacClipboardManager.CompleteReadForTests(true, ReadJson);
+            CompleteReadOk();
 
             yield return null;
             yield return null;
@@ -504,7 +635,7 @@ namespace JonghyunKim.NativeToolkit.Tests
             manager.Copy(OneByte(), null, null, _ => copyCount++);
             manager.Append(OneByte(), GeneralOwnership(), _ => appendCount++);
 
-            MacClipboardManager.CompleteOwnershipForTests(MacClipboardOperations.Copy, true, OwnershipJson);
+            MacClipboardManager.CompleteOwnership(MacClipboardOperations.Copy, None, 12);
 
             yield return null;
 
@@ -517,8 +648,6 @@ namespace JonghyunKim.NativeToolkit.Tests
         [UnityTest]
         public IEnumerator AppendCompletion_InvokesOnlyTheAppendCallback()
         {
-            // The mirror of the test above. Checking result.Operation alone would pass even if the
-            // copy slot were hard-coded, so both directions are driven.
             MacClipboardManager manager = BridgedManager();
 
             int copyCount = 0;
@@ -526,7 +655,7 @@ namespace JonghyunKim.NativeToolkit.Tests
             manager.Copy(OneByte(), null, null, _ => copyCount++);
             manager.Append(OneByte(), GeneralOwnership(), _ => appendCount++);
 
-            MacClipboardManager.CompleteOwnershipForTests(MacClipboardOperations.Append, true, OwnershipJson);
+            MacClipboardManager.CompleteOwnership(MacClipboardOperations.Append, None, 12);
 
             yield return null;
 
@@ -537,95 +666,61 @@ namespace JonghyunKim.NativeToolkit.Tests
         }
 
         [UnityTest]
-        public IEnumerator OwnershipResult_CarriesTheOperationThatProducedIt()
+        public IEnumerator OwnershipResult_CarriesTheOperationAndTheScopeOfTheCall()
         {
             MacClipboardManager manager = BridgedManager();
 
-            MacClipboardOwnershipResult? result = null;
-            manager.Append(OneByte(), GeneralOwnership(), r => result = r);
-            MacClipboardManager.CompleteOwnershipForTests(MacClipboardOperations.Append, true, OwnershipJson);
+            MacClipboardOwnershipResult? copied = null;
+            MacClipboardOwnershipResult? appended = null;
+            manager.Copy(OneByte(), MacPasteboardScope.Named("board"), null, r => copied = r);
+            manager.Append(OneByte(), GeneralOwnership(), r => appended = r);
+            MacClipboardManager.CompleteOwnership(MacClipboardOperations.Copy, None, 40);
+            MacClipboardManager.CompleteOwnership(MacClipboardOperations.Append, None, 12);
 
             yield return null;
 
-            Assert.AreEqual(MacClipboardOperations.Append, result!.Value.Operation);
-            Assert.AreEqual(12, result.Value.Ownership!.ChangeCount);
+            Assert.AreEqual(MacClipboardOperations.Copy, copied!.Value.Operation);
+            Assert.AreEqual(MacPasteboardScopeKind.Named, copied.Value.Ownership!.Scope.Kind);
+            Assert.AreEqual("board", copied.Value.Ownership.Scope.Name);
+            Assert.AreEqual(40, copied.Value.Ownership.ChangeCount);
+            Assert.AreEqual(MacClipboardOperations.Append, appended!.Value.Operation);
+            Assert.AreEqual(MacPasteboardScopeKind.General, appended.Value.Ownership!.Scope.Kind);
+            Assert.AreEqual(12, appended.Value.Ownership.ChangeCount);
         }
 
-        // ── native results ──────────────────────────────────────────────────────
+        // ── completions (D-3, D-7, D-9) ─────────────────────────────────────────
 
         [UnityTest]
-        public IEnumerator NativeFailure_IsReportedWithTheNativeCode()
-        {
-            MacClipboardManager manager = BridgedManager();
-
-            MacClipboardOwnershipResult? result = null;
-            manager.Copy(OneByte(), null, null, r => result = r);
-            MacClipboardManager.CompleteOwnershipForTests(
-                MacClipboardOperations.Copy, false, null,
-                MacClipboardErrorCodes.WriteRejected, "The clipboard rejected the write.");
-
-            yield return null;
-
-            Assert.AreEqual(MacClipboardErrorCodes.WriteRejected, result!.Value.Error!.Value.Code);
-            Assert.IsFalse(MacClipboardManager.IsInFlightForTests(MacClipboardOperations.Copy));
-            Assert.IsFalse(MacClipboardManager.HasAnyPendingCallbackForTests);
-        }
-
-        [UnityTest]
-        public IEnumerator UnparsableSuccessPayload_FailsWithResponseParseFailed()
+        public IEnumerator CompletionErrors_AreReportedWith1xCodes()
         {
             LogAssert.ignoreFailingMessages = true;
             MacClipboardManager manager = BridgedManager();
 
-            MacClipboardReadResult? result = null;
-            manager.Read(null, r => result = r);
-            MacClipboardManager.CompleteReadForTests(true, "{\"changeCount\":3}");
+            var codes = new List<int>();
+            manager.Copy(OneByte(), null, null, r => codes.Add(r.Error!.Value.Code));
+            manager.Append(OneByte(), GeneralOwnership(), r => codes.Add(r.Error!.Value.Code));
+            manager.RemovePasteboard(MacPasteboardScope.General, r => codes.Add(r.Error!.Value.Code));
+            manager.DetectMetadata(null, r => codes.Add(r.Error!.Value.Code));
+            MacClipboardManager.CompleteOwnership(MacClipboardOperations.Copy, MacClipboardCApi.ErrorWriteRejected, -1);
+            MacClipboardManager.CompleteOwnership(MacClipboardOperations.Append, MacClipboardCApi.ErrorOwnershipLost, -1);
+            MacClipboardManager.CompleteRemovePasteboard(MacClipboardCApi.ErrorCannotRemoveGeneral);
+            MacClipboardManager.CompleteDetectMetadata(MacClipboardCApi.ErrorReadNotAllowed, 0, IntPtr.Zero);
 
             yield return null;
 
-            Assert.AreEqual(MacClipboardErrorCodes.ResponseParseFailed, result!.Value.Error!.Value.Code);
-            Assert.IsFalse(
-                MacClipboardManager.IsInFlightForTests(MacClipboardOperations.Read),
-                "a parse failure is still this call's own completion, so it releases the marker");
+            Assert.AreEqual(new[] { 1509, 1511, 1508, 1514 }, codes.ToArray());
+            Assert.AreEqual(0, MacClipboardManager.InFlightCountForTests);
+            Assert.IsFalse(MacClipboardManager.HasAnyPendingCallbackForTests);
         }
 
         [UnityTest]
-        public IEnumerator ReadData_WithNoDataForTheType_IsASuccess()
-        {
-            MacClipboardManager manager = BridgedManager();
-
-            MacClipboardReadDataResult? result = null;
-            manager.ReadData("public.png", null, r => result = r);
-            MacClipboardManager.CompleteReadDataForTests(true, "{\"data\":null}");
-
-            yield return null;
-
-            Assert.IsTrue(result!.Value.IsSuccess, "a missing type is not an error");
-            Assert.IsNull(result.Value.Data);
-        }
-
-        [UnityTest]
-        public IEnumerator ReadData_WithData_DecodesThePayload()
-        {
-            MacClipboardManager manager = BridgedManager();
-
-            MacClipboardReadDataResult? result = null;
-            manager.ReadData("public.data", null, r => result = r);
-            MacClipboardManager.CompleteReadDataForTests(true, ReadDataJson);
-
-            yield return null;
-
-            Assert.AreEqual(new byte[] { 0x68, 0x69 }, result!.Value.Data);
-        }
-
-        [UnityTest]
-        public IEnumerator Read_DeliversTheDecodedRepresentations()
+        public IEnumerator Read_DeliversTheRepresentationsAndFreesTheResultOnce()
         {
             MacClipboardManager manager = BridgedManager();
 
             MacClipboardReadResult? result = null;
             manager.Read(null, r => result = r);
-            MacClipboardManager.CompleteReadForTests(true, ReadJson);
+            CompleteReadOk();
 
             yield return null;
 
@@ -634,6 +729,103 @@ namespace JonghyunKim.NativeToolkit.Tests
             Assert.AreEqual(
                 new byte[] { 0x68, 0x69 },
                 result.Value.Contents.Items[0].Representations["public.utf8-plain-text"]);
+            Assert.AreEqual(1, _fake.Frees);
+        }
+
+        [UnityTest]
+        public IEnumerator Read_AThrowingRead_Fails1599_FreesAndReleasesTheMarker()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+
+            MacClipboardReadResult? result = null;
+            manager.Read(null, r => result = r);
+            _fake.ReadThrows = new InvalidOperationException("broken");
+            MacClipboardManager.CompleteRead(None, Handle);
+
+            yield return null;
+
+            Assert.AreEqual(MacClipboardErrorCodes.Unknown, result!.Value.Error!.Value.Code);
+            Assert.AreEqual(1, _fake.Frees, "freed although the read threw");
+            Assert.IsFalse(MacClipboardManager.IsInFlightForTests(MacClipboardOperations.Read));
+        }
+
+        [UnityTest]
+        public IEnumerator Read_OverTheLimit_Fails9006()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+
+            MacClipboardReadResult? result = null;
+            manager.Read(null, r => result = r);
+            _fake.ReadThrows = new MacClipboardTooLargeException(33UL * 1024 * 1024);
+            MacClipboardManager.CompleteRead(None, Handle);
+
+            yield return null;
+
+            Assert.AreEqual(MacClipboardErrorCodes.ResponseParseFailed, result!.Value.Error!.Value.Code);
+            Assert.AreEqual(1, _fake.Frees);
+        }
+
+        [UnityTest]
+        public IEnumerator RequiredHandles_NullWithNone_Fail1599()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+
+            var codes = new List<int>();
+            manager.Read(null, r => codes.Add(r.Error!.Value.Code));
+            manager.Snapshot(null, null, r => codes.Add(r.Error!.Value.Code));
+            manager.CreatePasteboard(MacPasteboardCreationRequest.Unique, r => codes.Add(r.Error!.Value.Code));
+            manager.DetectValues(OnePattern, null, r => codes.Add(r.Error!.Value.Code));
+            MacClipboardManager.CompleteRead(None, IntPtr.Zero);
+            MacClipboardManager.CompleteSnapshot(None, IntPtr.Zero);
+            MacClipboardManager.CompleteCreatePasteboard(None, MacClipboardCApi.ScopeUnique, IntPtr.Zero);
+            MacClipboardManager.CompleteDetectValues(None, IntPtr.Zero);
+
+            yield return null;
+
+            Assert.AreEqual(new[] { 1599, 1599, 1599, 1599 }, codes.ToArray());
+            Assert.AreEqual(0, MacClipboardManager.InFlightCountForTests);
+        }
+
+        [UnityTest]
+        public IEnumerator ReadData_NullIsNoData_ZeroBytesIsAnEmptyArray()
+        {
+            MacClipboardManager manager = BridgedManager();
+
+            MacClipboardReadDataResult? missing = null;
+            manager.ReadData("public.png", null, r => missing = r);
+            MacClipboardManager.CompleteReadData(None, IntPtr.Zero);
+            yield return null;
+
+            MacClipboardReadDataResult? empty = null;
+            manager.ReadData("com.example.empty", null, r => empty = r);
+            _fake.Bytes = Array.Empty<byte>();
+            MacClipboardManager.CompleteReadData(None, Handle);
+            yield return null;
+
+            Assert.IsTrue(missing!.Value.IsSuccess, "a missing type is not an error");
+            Assert.IsNull(missing.Value.Data);
+            Assert.IsTrue(empty!.Value.IsSuccess);
+            Assert.IsNotNull(empty.Value.Data);
+            Assert.AreEqual(0, empty.Value.Data!.Length);
+            Assert.AreEqual(1, _fake.Frees, "only the handle that was there is freed");
+        }
+
+        [UnityTest]
+        public IEnumerator ReadData_WithData_DeliversTheBytes()
+        {
+            MacClipboardManager manager = BridgedManager();
+
+            MacClipboardReadDataResult? result = null;
+            manager.ReadData("public.data", null, r => result = r);
+            _fake.Bytes = new byte[] { 0x68, 0x69 };
+            MacClipboardManager.CompleteReadData(None, Handle);
+
+            yield return null;
+
+            Assert.AreEqual(new byte[] { 0x68, 0x69 }, result!.Value.Data);
         }
 
         [UnityTest]
@@ -643,7 +835,7 @@ namespace JonghyunKim.NativeToolkit.Tests
 
             MacClipboardChangeCountResult? result = null;
             manager.Clear(null, r => result = r);
-            MacClipboardManager.CompleteClearForTests(true, ChangeCountJson);
+            MacClipboardManager.CompleteClear(None, 9);
 
             yield return null;
 
@@ -665,6 +857,7 @@ namespace JonghyunKim.NativeToolkit.Tests
 
             Assert.AreEqual(0, codes.Count, "none of them completed");
             Assert.AreEqual(SingleShotOperationCount, MacClipboardManager.InFlightCountForTests);
+            Assert.AreEqual(SingleShotOperationCount, _fake.Entered.Count, "each one reached the C ABI");
         }
 
         [UnityTest]
@@ -715,27 +908,8 @@ namespace JonghyunKim.NativeToolkit.Tests
         }
 
         [UnityTest]
-        public IEnumerator EmptyPatterns_AreLeftToTheNativeLayer()
-        {
-            // Deliberately not rejected here: the native layer answers with
-            // EmptyDetectionPatterns, and checking the same condition twice would give one
-            // condition two different error codes.
-            MacClipboardManager manager = BridgedManager();
-
-            bool completed = false;
-            manager.DetectPatterns(Array.Empty<MacClipboardDetectionPattern>(), null, _ => completed = true);
-
-            yield return null;
-
-            Assert.IsFalse(completed, "the call was handed to the native layer, not rejected locally");
-            Assert.IsTrue(MacClipboardManager.IsInFlightForTests(MacClipboardOperations.DetectPatterns));
-        }
-
-        [UnityTest]
         public IEnumerator RemovePasteboard_Completion_FiresTheSharedOperationEvent()
         {
-            // The only value-less operation in this stage, so it exercises the shared
-            // MacClipboardOperationResult path and the operation-keyed slot lookup.
             MacClipboardManager manager = BridgedManager();
 
             var fromEvent = new List<MacClipboardOperationResult>();
@@ -744,7 +918,7 @@ namespace JonghyunKim.NativeToolkit.Tests
 
             MacClipboardOperationResult? perCall = null;
             manager.RemovePasteboard(MacPasteboardScope.Named("board"), r => perCall = r);
-            MacClipboardManager.CompleteOperationForTests(true);
+            MacClipboardManager.CompleteRemovePasteboard(None);
 
             yield return null;
 
@@ -757,81 +931,114 @@ namespace JonghyunKim.NativeToolkit.Tests
         }
 
         [UnityTest]
-        public IEnumerator RemovePasteboard_NativeFailure_CarriesTheNativeCode()
-        {
-            MacClipboardManager manager = BridgedManager();
-
-            MacClipboardOperationResult? result = null;
-            manager.RemovePasteboard(MacPasteboardScope.Named("font"), r => result = r);
-            MacClipboardManager.CompleteOperationForTests(
-                false, MacClipboardErrorCodes.CannotReleaseStandardPasteboard, "standard pasteboard");
-
-            yield return null;
-
-            Assert.AreEqual(
-                MacClipboardErrorCodes.CannotReleaseStandardPasteboard, result!.Value.Error!.Value.Code);
-        }
-
-        [UnityTest]
-        public IEnumerator Snapshot_DeliversTheParsedSnapshot()
+        public IEnumerator Snapshot_WithAFilter_DeliversTheNativeMatches()
         {
             MacClipboardManager manager = BridgedManager();
 
             MacClipboardSnapshotResult? result = null;
             manager.Snapshot(new[] { "public.html" }, null, r => result = r);
-            MacClipboardManager.CompleteSnapshotForTests(true, SnapshotJson);
+            _fake.Snapshot = new MacClipboardNative.SnapshotValues(
+                2, new IReadOnlyList<string>[] { new[] { "a.b", "c.d" }, new[] { "e.f" } }, new[] { 1 });
+            MacClipboardManager.CompleteSnapshot(None, Handle);
 
             yield return null;
 
             Assert.AreEqual(2L, result!.Value.Snapshot!.ChangeCount);
             Assert.AreEqual(2, result.Value.Snapshot.ItemTypes.Count);
             Assert.AreEqual(new[] { 1 }, result.Value.Snapshot.MatchingItemIndexes);
+            Assert.AreEqual(1, _fake.Frees);
         }
 
         [UnityTest]
-        public IEnumerator Snapshot_UnparsablePayload_FailsWithResponseParseFailed()
+        public IEnumerator Snapshot_WithoutAFilter_MatchesEveryItem()
         {
-            LogAssert.ignoreFailingMessages = true;
             MacClipboardManager manager = BridgedManager();
 
             MacClipboardSnapshotResult? result = null;
             manager.Snapshot(null, null, r => result = r);
-            MacClipboardManager.CompleteSnapshotForTests(true, "{\"changeCount\":2}");
+            _fake.Snapshot = new MacClipboardNative.SnapshotValues(
+                2, new IReadOnlyList<string>[] { new[] { "a.b" }, new[] { "e.f" } }, Array.Empty<int>());
+            MacClipboardManager.CompleteSnapshot(None, Handle);
 
             yield return null;
 
-            Assert.AreEqual(MacClipboardErrorCodes.ResponseParseFailed, result!.Value.Error!.Value.Code);
-            Assert.IsFalse(MacClipboardManager.IsInFlightForTests(MacClipboardOperations.Snapshot));
+            Assert.AreEqual(new[] { 0, 1 }, result!.Value.Snapshot!.MatchingItemIndexes, "1.x matched every item (R-4)");
         }
 
         [UnityTest]
-        public IEnumerator CreatePasteboard_DeliversTheGeneratedScope()
+        public IEnumerator Snapshot_AFilterOfOnlyNulTypes_MatchesNothingButReturnsTheTypes()
         {
             MacClipboardManager manager = BridgedManager();
 
-            MacPasteboardScopeResult? result = null;
-            manager.CreatePasteboard(MacPasteboardCreationRequest.Unique, r => result = r);
-            MacClipboardManager.CompleteCreatePasteboardForTests(true, ScopeResultJson);
+            MacClipboardSnapshotResult? result = null;
+            manager.Snapshot(new[] { "public.utf8-plain-text\0x" }, null, r => result = r);
+            // Called unfiltered (D-4 (f)): the C ABI's matches would be every item; none are reported.
+            _fake.Snapshot = new MacClipboardNative.SnapshotValues(
+                7, new IReadOnlyList<string>[] { new[] { "public.utf8-plain-text" } }, new[] { 0 });
+            MacClipboardManager.CompleteSnapshot(None, Handle);
 
             yield return null;
 
-            Assert.AreEqual(MacPasteboardScopeKind.Unique, result!.Value.Scope!.Kind);
-            Assert.AreEqual("gen-1", result.Value.Scope.Name);
+            Assert.IsTrue(result!.Value.IsSuccess);
+            Assert.AreEqual(7L, result.Value.Snapshot!.ChangeCount);
+            Assert.AreEqual(1, result.Value.Snapshot.ItemTypes.Count);
+            Assert.AreEqual(0, result.Value.Snapshot.MatchingItemIndexes.Count);
         }
 
         [UnityTest]
-        public IEnumerator DetectPatterns_DeliversTheMatches()
+        public IEnumerator Snapshot_AMixedFilter_UsesTheNativeMatches()
+        {
+            MacClipboardManager manager = BridgedManager();
+
+            MacClipboardSnapshotResult? result = null;
+            manager.Snapshot(new[] { "public.html\0x", "public.utf8-plain-text" }, null, r => result = r);
+            _fake.Snapshot = new MacClipboardNative.SnapshotValues(
+                7, new IReadOnlyList<string>[] { new[] { "public.html" }, new[] { "public.utf8-plain-text" } }, new[] { 1 });
+            MacClipboardManager.CompleteSnapshot(None, Handle);
+
+            yield return null;
+
+            Assert.AreEqual(new[] { 1 }, result!.Value.Snapshot!.MatchingItemIndexes);
+        }
+
+        [UnityTest]
+        public IEnumerator CreatePasteboard_DeliversTheRequestedKindWithTheReturnedName()
+        {
+            MacClipboardManager manager = BridgedManager();
+
+            MacPasteboardScopeResult? unique = null;
+            manager.CreatePasteboard(MacPasteboardCreationRequest.Unique, r => unique = r);
+            _fake.Text = "gen-1";
+            MacClipboardManager.CompleteCreatePasteboard(None, MacClipboardCApi.ScopeUnique, Handle);
+            yield return null;
+
+            MacPasteboardScopeResult? named = null;
+            manager.CreatePasteboard(MacPasteboardCreationRequest.Named("ntk.board"), r => named = r);
+            _fake.Text = "ntk.board";
+            MacClipboardManager.CompleteCreatePasteboard(None, MacClipboardCApi.ScopeNamed, Handle);
+            yield return null;
+
+            Assert.AreEqual(MacPasteboardScopeKind.Unique, unique!.Value.Scope!.Kind);
+            Assert.AreEqual("gen-1", unique.Value.Scope.Name);
+            Assert.AreEqual(MacPasteboardScopeKind.Named, named!.Value.Scope!.Kind);
+            Assert.AreEqual("ntk.board", named.Value.Scope.Name);
+            Assert.AreEqual(2, _fake.Frees);
+        }
+
+        [UnityTest]
+        public IEnumerator DetectPatterns_DeliversTheMatchesIn1xOrder()
         {
             MacClipboardManager manager = BridgedManager();
 
             MacClipboardDetectedPatternsResult? result = null;
             manager.DetectPatterns(OnePattern, null, r => result = r);
-            MacClipboardManager.CompleteDetectPatternsForTests(true, PatternsJson);
+            MacClipboardManager.CompleteDetectPatterns(None, MacClipboardCApi.PatternPhoneNumber | MacClipboardCApi.PatternLink);
 
             yield return null;
 
-            Assert.AreEqual(2, result!.Value.Patterns.Count);
-            Assert.Contains(MacClipboardDetectionPattern.Links, (System.Collections.ICollection)result.Value.Patterns);
+            Assert.AreEqual(
+                new[] { MacClipboardDetectionPattern.Links, MacClipboardDetectionPattern.PhoneNumbers },
+                result!.Value.Patterns);
         }
 
         [UnityTest]
@@ -841,7 +1048,7 @@ namespace JonghyunKim.NativeToolkit.Tests
 
             MacClipboardDetectedPatternsResult? result = null;
             manager.DetectPatterns(OnePattern, null, r => result = r);
-            MacClipboardManager.CompleteDetectPatternsForTests(true, "[]");
+            MacClipboardManager.CompleteDetectPatterns(None, 0);
 
             yield return null;
 
@@ -850,14 +1057,14 @@ namespace JonghyunKim.NativeToolkit.Tests
         }
 
         [UnityTest]
-        public IEnumerator DetectPatterns_UnavailableBefore154_ReportsTheNativeCode()
+        public IEnumerator DetectPatterns_UnavailableBefore154_Reports1513()
         {
+            LogAssert.ignoreFailingMessages = true;
             MacClipboardManager manager = BridgedManager();
 
             MacClipboardDetectedPatternsResult? result = null;
             manager.DetectPatterns(OnePattern, null, r => result = r);
-            MacClipboardManager.CompleteDetectPatternsForTests(
-                false, null, MacClipboardErrorCodes.DetectionUnavailable, "requires macOS 15.4");
+            MacClipboardManager.CompleteDetectPatterns(MacClipboardCApi.ErrorNotSupported, 0);
 
             yield return null;
 
@@ -866,49 +1073,65 @@ namespace JonghyunKim.NativeToolkit.Tests
         }
 
         [UnityTest]
-        public IEnumerator DetectValues_DeliversTheParsedValues()
+        public IEnumerator DetectValues_ParsesTheJsonAndFreesIt()
         {
             MacClipboardManager manager = BridgedManager();
 
             MacClipboardDetectedValuesResult? result = null;
             manager.DetectValues(OnePattern, null, r => result = r);
-            MacClipboardManager.CompleteDetectValuesForTests(true, DetectedValuesJson);
+            _fake.Text =
+                "{\"patterns\":[\"links\"],\"probableWebURL\":\"https://example.com\"," +
+                "\"probableWebSearch\":null,\"number\":null,\"links\":[]," +
+                "\"phoneNumbers\":[],\"emailAddresses\":[],\"postalAddresses\":[]," +
+                "\"calendarEvents\":[],\"shipmentTrackingNumbers\":[],\"flightNumbers\":[]," +
+                "\"moneyAmounts\":[]}";
+            MacClipboardManager.CompleteDetectValues(None, Handle);
 
             yield return null;
 
             Assert.IsTrue(result!.Value.IsSuccess);
             Assert.AreEqual("https://example.com", result.Value.Values!.ProbableWebUrl);
+            Assert.AreEqual(1, _fake.Frees);
         }
 
         [UnityTest]
-        public IEnumerator DetectMetadata_DeliversTheParsedMetadata()
+        public IEnumerator DetectValues_UnreadableJson_Fails9006()
         {
+            LogAssert.ignoreFailingMessages = true;
             MacClipboardManager manager = BridgedManager();
 
-            MacClipboardDetectedMetadataResult? result = null;
-            manager.DetectMetadata(null, r => result = r);
-            MacClipboardManager.CompleteDetectMetadataForTests(true, MetadataJson);
+            MacClipboardDetectedValuesResult? result = null;
+            manager.DetectValues(OnePattern, null, r => result = r);
+            _fake.Text = "{\"patterns\":";
+            MacClipboardManager.CompleteDetectValues(None, Handle);
 
             yield return null;
 
-            Assert.AreEqual("public.html", result!.Value.Metadata!.ContentTypeIdentifier);
+            Assert.AreEqual(MacClipboardErrorCodes.ResponseParseFailed, result!.Value.Error!.Value.Code);
+            Assert.AreEqual(1, _fake.Frees);
         }
 
         [UnityTest]
-        public IEnumerator DetectMetadata_PlainTextFailure_IsReportedAsDetectionFailed()
+        public IEnumerator DetectMetadata_WithAndWithoutAType()
         {
-            // The native layer cannot tell "nothing to report" from "could not report" here, so
-            // this surfaces as an ordinary failure rather than an empty success.
             MacClipboardManager manager = BridgedManager();
 
-            MacClipboardDetectedMetadataResult? result = null;
-            manager.DetectMetadata(null, r => result = r);
-            MacClipboardManager.CompleteDetectMetadataForTests(
-                false, null, MacClipboardErrorCodes.DetectionFailed, "detection failed");
-
+            MacClipboardDetectedMetadataResult? typed = null;
+            manager.DetectMetadata(null, r => typed = r);
+            _fake.Text = "public.html";
+            MacClipboardManager.CompleteDetectMetadata(None, MacClipboardCApi.MetadataContentType, Handle);
             yield return null;
 
-            Assert.AreEqual(MacClipboardErrorCodes.DetectionFailed, result!.Value.Error!.Value.Code);
+            MacClipboardDetectedMetadataResult? bare = null;
+            manager.DetectMetadata(null, r => bare = r);
+            MacClipboardManager.CompleteDetectMetadata(None, 0, IntPtr.Zero);
+            yield return null;
+
+            Assert.AreEqual("public.html", typed!.Value.Metadata!.ContentTypeIdentifier);
+            Assert.AreEqual(new[] { MacClipboardMetadataType.ContentType }, typed.Value.Metadata.MetadataTypes);
+            Assert.IsTrue(bare!.Value.IsSuccess, "a NULL type is legal (D-9)");
+            Assert.IsNull(bare.Value.Metadata!.ContentTypeIdentifier);
+            Assert.AreEqual(0, bare.Value.Metadata.MetadataTypes.Count);
         }
 
         [UnityTest]
@@ -918,27 +1141,11 @@ namespace JonghyunKim.NativeToolkit.Tests
 
             MacClipboardAccessBehaviorResult? result = null;
             manager.GetAccessBehavior(null, r => result = r);
-            MacClipboardManager.CompleteAccessBehaviorForTests(true, AccessBehaviorJson);
+            MacClipboardManager.CompleteAccessBehavior(None, 3);
 
             yield return null;
 
             Assert.AreEqual(MacClipboardAccessBehavior.AlwaysDeny, result!.Value.Behavior);
-        }
-
-        [UnityTest]
-        public IEnumerator GetAccessBehavior_Before154_IsASuccessReportingUnavailable()
-        {
-            // Older systems answer "unavailable" rather than failing, so this must not be an error.
-            MacClipboardManager manager = BridgedManager();
-
-            MacClipboardAccessBehaviorResult? result = null;
-            manager.GetAccessBehavior(null, r => result = r);
-            MacClipboardManager.CompleteAccessBehaviorForTests(true, "{\"value\":\"unavailable\"}");
-
-            yield return null;
-
-            Assert.IsTrue(result!.Value.IsSuccess);
-            Assert.AreEqual(MacClipboardAccessBehavior.Unavailable, result.Value.Behavior);
         }
 
         [UnityTest]
@@ -948,7 +1155,7 @@ namespace JonghyunKim.NativeToolkit.Tests
 
             MacClipboardForegroundChangeResult? result = null;
             manager.CheckForegroundChange(null, r => result = r);
-            MacClipboardManager.CompleteForegroundChangeForTests(true, BoolJson);
+            MacClipboardManager.CompleteForegroundChange(None, 1);
 
             yield return null;
 
@@ -959,8 +1166,6 @@ namespace JonghyunKim.NativeToolkit.Tests
         [UnityTest]
         public IEnumerator EachOperationCompletion_ReleasesOnlyItsOwnSlot()
         {
-            // Started together, completed one at a time: a completion that took the wrong slot
-            // would invoke the wrong callback and leave its own pending.
             MacClipboardManager manager = BridgedManager();
 
             var fired = new List<string>();
@@ -968,7 +1173,8 @@ namespace JonghyunKim.NativeToolkit.Tests
             manager.CreatePasteboard(MacPasteboardCreationRequest.Unique, _ => fired.Add("create"));
             manager.DetectMetadata(null, _ => fired.Add("metadata"));
 
-            MacClipboardManager.CompleteCreatePasteboardForTests(true, ScopeResultJson);
+            _fake.Text = "gen-1";
+            MacClipboardManager.CompleteCreatePasteboard(None, MacClipboardCApi.ScopeUnique, Handle);
 
             yield return null;
 
@@ -978,21 +1184,284 @@ namespace JonghyunKim.NativeToolkit.Tests
             Assert.IsFalse(MacClipboardManager.IsInFlightForTests(MacClipboardOperations.CreatePasteboard));
         }
 
-        // ── stage 3b: change observation ────────────────────────────────────────
+        // ── results decided during the call (D-4 (a), (c); D-5) ─────────────────
 
-        private static void StartObserved(
-            MacClipboardManager manager, Action<MacClipboardChangeEvent> onChanged)
+        [UnityTest]
+        public IEnumerator ContentChecks_FollowTheItemOrderOf1x()
         {
-            manager.StartObserving(null, 0.5, onChanged);
-            MacClipboardManager.CompleteObservationControlForTests(
-                MacClipboardOperations.StartObserving, true);
+            MacClipboardManager manager = BridgedManager();
+
+            var codes = new List<int>();
+            manager.Copy(MacClipboardContent.Multiple(Array.Empty<MacClipboardContentItem>()), null, null, r => codes.Add(r.Error!.Value.Code));
+            yield return Frames(3);
+            manager.Copy(MacClipboardContent.Multiple(new[]
+            {
+                MacClipboardContentItem.Data("public.data", new byte[] { 1 }),
+                MacClipboardContentItem.FromRepresentations(new Dictionary<string, byte[]>()),
+                MacClipboardContentItem.Data("not a uti", new byte[] { 1 }),
+            }), null, null, r => codes.Add(r.Error!.Value.Code));
+            yield return Frames(3);
+            manager.Copy(MacClipboardContent.Multiple(new[]
+            {
+                MacClipboardContentItem.Data("not a uti", new byte[] { 1 }),
+                MacClipboardContentItem.FromRepresentations(new Dictionary<string, byte[]>()),
+            }), null, null, r => codes.Add(r.Error!.Value.Code));
+            yield return Frames(3);
+
+            Assert.AreEqual(new[] { 1501, 1502, 1504 }, codes.ToArray());
+            Assert.AreEqual(0, _fake.Entered.Count, "none of them reached the C ABI");
+            Assert.AreEqual(0, MacClipboardManager.InFlightCountForTests);
         }
+
+        [UnityTest]
+        public IEnumerator DecidedFailures_HaveTheir1xCodes()
+        {
+            MacClipboardManager manager = BridgedManager();
+
+            var codes = new List<int>();
+            manager.Snapshot(Array.Empty<string>(), null, r => codes.Add(r.Error!.Value.Code));
+            manager.DetectPatterns(Array.Empty<MacClipboardDetectionPattern>(), null, r => codes.Add(r.Error!.Value.Code));
+            manager.DetectValues(Array.Empty<MacClipboardDetectionPattern>(), null, r => codes.Add(r.Error!.Value.Code));
+            manager.ReadData(null!, null, r => codes.Add(r.Error!.Value.Code));
+            yield return Frames(3);
+            manager.ReadData("", null, r => codes.Add(r.Error!.Value.Code));
+            yield return Frames(3);
+            manager.ReadData("\0public.data", null, r => codes.Add(r.Error!.Value.Code));
+            yield return Frames(3);
+
+            Assert.AreEqual(new[] { 1512, 1503, 1503, 1302, 1302, 1302 }, codes.ToArray());
+            Assert.AreEqual(0, _fake.Entered.Count);
+        }
+
+        [UnityTest]
+        public IEnumerator ReadData_ATypeCutAtNul_IsAccepted()
+        {
+            MacClipboardManager manager = BridgedManager();
+
+            manager.ReadData("public.data\0x");
+            yield return null;
+
+            Assert.AreEqual(new[] { MacClipboardOperations.ReadData }, _fake.Entered.ToArray(), "1.x's C string also ended there (D-4 (f))");
+        }
+
+        [UnityTest]
+        public IEnumerator InvalidIntervals_Fail1523()
+        {
+            MacClipboardManager manager = BridgedManager();
+
+            var codes = new List<int>();
+            foreach (double interval in new[] { 0, 61, -1, double.NaN })
+            {
+                manager.StartObserving(null, interval, null, r => codes.Add(r.Error!.Value.Code));
+                yield return Frames(3);
+            }
+
+            Assert.AreEqual(new[] { 1523, 1523, 1523, 1523 }, codes.ToArray());
+            Assert.AreEqual(0, _fake.Added.Count);
+            Assert.IsFalse(MacClipboardManager.HasPendingChangeRegistrationForTests);
+        }
+
+        [UnityTest]
+        public IEnumerator DecidedFailure_KeepsTheMarker_SoTheSameFrameSecondCallIsBusy()
+        {
+            // MC-14b: 1.x took the marker for an empty copy too, and answered from its native layer later.
+            MacClipboardManager manager = BridgedManager();
+
+            var codes = new List<int>();
+            manager.Copy(MacClipboardContent.Multiple(Array.Empty<MacClipboardContentItem>()), null, null, r => codes.Add(r.Error!.Value.Code));
+            manager.Copy(OneByte(), null, null, r => codes.Add(r.Error!.Value.Code));
+
+            Assert.IsTrue(MacClipboardManager.IsInFlightForTests(MacClipboardOperations.Copy));
+            Assert.AreEqual(1, MacClipboardManager.LaterCountForTests);
+
+            yield return Frames(3);
+
+            CollectionAssert.AreEquivalent(new[] { 1501, MacClipboardErrorCodes.Busy }, codes);
+            Assert.AreEqual(2, codes.Count);
+            Assert.IsFalse(MacClipboardManager.IsInFlightForTests(MacClipboardOperations.Copy));
+        }
+
+        [UnityTest]
+        public IEnumerator DecidedFailure_IsHandedOverOnALaterFrameOnce()
+        {
+            MacClipboardManager manager = BridgedManager();
+
+            int count = 0;
+            manager.DetectPatterns(Array.Empty<MacClipboardDetectionPattern>(), null, _ => count++);
+            int queuedFrame = Time.frameCount;
+
+            MacClipboardManager.DeliverLater(queuedFrame);
+            Assert.AreEqual(1, MacClipboardManager.LaterCountForTests, "not in the frame it was queued in");
+
+            yield return Frames(4);
+
+            Assert.AreEqual(1, count);
+            Assert.AreEqual(0, MacClipboardManager.LaterCountForTests);
+        }
+
+        [UnityTest]
+        public IEnumerator CallingAgainFromTheCallback_GoesToTheNextFrame()
+        {
+            // R-1: a callback that calls again must not keep one frame going.
+            MacClipboardManager manager = BridgedManager();
+
+            var frames = new List<int>();
+            void Again(MacClipboardDetectedPatternsResult _)
+            {
+                frames.Add(Time.frameCount);
+                if (frames.Count < 3) manager.DetectPatterns(Array.Empty<MacClipboardDetectionPattern>(), null, Again);
+            }
+            manager.DetectPatterns(Array.Empty<MacClipboardDetectionPattern>(), null, Again);
+
+            yield return Frames(12);
+
+            Assert.AreEqual(3, frames.Count);
+            Assert.Less(frames[0], frames[1]);
+            Assert.Less(frames[1], frames[2]);
+        }
+
+        [UnityTest]
+        public IEnumerator DecidedFailure_AfterDestroy_IsDropped()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+
+            bool delivered = false;
+            manager.Snapshot(Array.Empty<string>(), null, _ => delivered = true);
+            UnityEngine.Object.DestroyImmediate(manager.gameObject);
+
+            yield return Frames(4);
+
+            Assert.IsFalse(delivered);
+            Assert.AreEqual(0, MacClipboardManager.LaterCountForTests);
+        }
+
+        [UnityTest]
+        public IEnumerator DecidedFailure_HandedToTheDispatcherThenDestroyed_IsDropped()
+        {
+            // Codex C-1: the pump handed it over, and the Manager is destroyed before the dispatcher runs it.
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+
+            int common = 0;
+            int perCall = 0;
+            manager.SnapshotCompleted += _ => common++;
+            manager.Snapshot(Array.Empty<string>(), null, _ => perCall++);
+            MacClipboardManager.DeliverLater(Time.frameCount + 1);
+            Assert.AreEqual(0, MacClipboardManager.LaterCountForTests, "handed to the dispatcher");
+            UnityEngine.Object.DestroyImmediate(manager.gameObject);
+
+            yield return Frames(3);
+
+            Assert.AreEqual(0, common);
+            Assert.AreEqual(0, perCall);
+        }
+
+        [UnityTest]
+        public IEnumerator DecidedFailure_HandedToTheDispatcherThenReset_IsDropped()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+
+            int perCall = 0;
+            manager.Snapshot(Array.Empty<string>(), null, _ => perCall++);
+            MacClipboardManager.DeliverLater(Time.frameCount + 1);
+            MacClipboardManager.ResetForTests();
+
+            yield return Frames(3);
+
+            Assert.AreEqual(0, perCall);
+        }
+
+        [UnityTest]
+        public IEnumerator DecidedFailure_WithTheDispatcherDestroyed_IsStillDelivered()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+
+            bool delivered = false;
+            manager.Snapshot(Array.Empty<string>(), null, _ => delivered = true);
+            GameObject? dispatcherObject = GameObject.Find("UnityMainThreadDispatcher");
+            Assert.IsNotNull(dispatcherObject);
+            UnityEngine.Object.DestroyImmediate(dispatcherObject);
+
+            yield return Frames(4);
+
+            Assert.IsTrue(delivered, "Dispatch takes the dispatcher again (D-5)");
+        }
+
+        [UnityTest]
+        public IEnumerator ThePump_DestroyedAlone_IsCreatedAgainByTheNextCall()
+        {
+            // C4-1: the queue is static; the next public operation makes a new pump.
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+            manager.Read();
+            Assert.IsTrue(MacClipboardManager.HasPumpForTests);
+
+            GameObject? pumpObject = GameObject.Find(nameof(MacClipboardLaterPump));
+            Assert.IsNotNull(pumpObject);
+            UnityEngine.Object.DestroyImmediate(pumpObject);
+            Assert.IsFalse(MacClipboardManager.HasPumpForTests);
+
+            bool delivered = false;
+            manager.Snapshot(Array.Empty<string>(), null, _ => delivered = true);
+            Assert.IsTrue(MacClipboardManager.HasPumpForTests);
+
+            yield return Frames(4);
+
+            Assert.IsTrue(delivered);
+        }
+
+        [UnityTest]
+        public IEnumerator EntryRejection_IsDeliveredLaterWithThe1xCode()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+            _fake.EntryResult = op => op switch
+            {
+                MacClipboardOperations.Append => MacClipboardCApi.ErrorWriteRejected,
+                MacClipboardOperations.Snapshot => MacClipboardCApi.ErrorInvalidParameter,
+                MacClipboardOperations.RemovePasteboard => MacClipboardCApi.ErrorCannotRemoveGeneral,
+                _ => MacClipboardCApi.ErrorInvalidParameter,
+            };
+
+            var codes = new List<int>();
+            manager.Append(OneByte(), GeneralOwnership(), r => codes.Add(r.Error!.Value.Code));
+            manager.Snapshot(new[] { "public.html" }, null, r => codes.Add(r.Error!.Value.Code));
+            manager.RemovePasteboard(MacPasteboardScope.General, r => codes.Add(r.Error!.Value.Code));
+            manager.Read(null, r => codes.Add(r.Error!.Value.Code));
+
+            Assert.AreEqual(4, MacClipboardManager.InFlightCountForTests, "the marks are kept until delivery");
+            Assert.AreEqual(4, MacClipboardManager.LaterCountForTests, "nothing is delivered in the frame of the call");
+
+            yield return Frames(4);
+
+            Assert.AreEqual(new[] { 1510, 1512, 1508, 1599 }, codes.ToArray());
+            Assert.AreEqual(0, MacClipboardManager.InFlightCountForTests);
+        }
+
+        [UnityTest]
+        public IEnumerator AThrowingEntry_FailsWithBridgeUnavailable()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+            MacClipboardNative.Enter = (_, _) => throw new EntryPointNotFoundException("gone");
+
+            MacClipboardReadResult? result = null;
+            manager.Read(null, r => result = r);
+
+            yield return null;
+
+            Assert.AreEqual(MacClipboardErrorCodes.BridgeUnavailable, result!.Value.Error!.Value.Code);
+            Assert.IsFalse(MacClipboardManager.IsInFlightForTests(MacClipboardOperations.Read));
+        }
+
+        // ── change observation (D-8) ────────────────────────────────────────────
 
         [UnityTest]
         public IEnumerator ObservationCalls_ShareOneSingleFlightKey()
         {
-            // Both mutate the same native subscription, so serialising them stops a stop
-            // completion from landing after a newer start and clearing its registration.
             MacClipboardManager manager = BridgedManager();
 
             MacClipboardOperationResult? rejected = null;
@@ -1012,6 +1481,31 @@ namespace JonghyunKim.NativeToolkit.Tests
         }
 
         [UnityTest]
+        public IEnumerator Start_ReportsOnlyAfterTheDoneAndTheRestartsCheck()
+        {
+            MacClipboardManager manager = BridgedManager();
+
+            MacClipboardOperationResult? started = null;
+            manager.StartObserving(null, 0.5, null, r => started = r);
+            long generation = MacClipboardManager.PendingGenerationForTests;
+            Assert.AreNotEqual(0, generation);
+            Assert.AreEqual(generation, _fake.Added[0].Generation, "user_data is the generation (D-2)");
+
+            MacClipboardManager.CompleteListenerDone(generation, None);
+            Assert.AreEqual(new[] { generation }, _fake.Checks.ToArray(), "the restart's own check, on the pending generation");
+            yield return null;
+            Assert.IsNull(started, "not before the check completes");
+
+            MacClipboardManager.CompleteInternalCheck(generation, None);
+            yield return null;
+
+            Assert.IsTrue(started!.Value.IsSuccess);
+            Assert.AreEqual(generation, MacClipboardManager.CurrentGenerationForTests);
+            Assert.AreEqual(0, MacClipboardManager.PendingGenerationForTests);
+            Assert.AreEqual(0, MacClipboardManager.InFlightCountForTests);
+        }
+
+        [UnityTest]
         public IEnumerator SuccessfulStart_PromotesItsRegistrationAndReceivesEvents()
         {
             MacClipboardManager manager = BridgedManager();
@@ -1021,51 +1515,55 @@ namespace JonghyunKim.NativeToolkit.Tests
             void OnCommon(MacClipboardChangeEvent e) => fromEvent.Add(e.ChangeCount);
             manager.ClipboardChanged += OnCommon;
 
-            StartObserved(manager, e => fromRegistration.Add(e.ChangeCount));
+            long generation = StartObserved(manager, e => fromRegistration.Add(e.ChangeCount));
 
             yield return null;
 
             Assert.IsTrue(MacClipboardManager.HasChangeRegistrationForTests);
             Assert.IsFalse(MacClipboardManager.HasPendingChangeRegistrationForTests);
 
-            MacClipboardManager.DeliverChangeEventForTests(ChangeEventJson);
+            DeliverChange(generation);
 
             yield return null;
 
             manager.ClipboardChanged -= OnCommon;
             Assert.AreEqual(new[] { 5L }, fromEvent.ToArray());
             Assert.AreEqual(new[] { 5L }, fromRegistration.ToArray());
+            Assert.AreEqual(1, _fake.Frees, "the change is freed");
         }
 
         [UnityTest]
-        public IEnumerator PendingRestart_DoesNotDivertEventsFromTheActiveRegistration()
+        public IEnumerator Restart_RemovesThePreviousListenerOnlyAfterTheCheck_AndDropsPendingEvents()
         {
-            // The window between issuing a restart and its completion. The native layer is still
-            // running the old observation there, so the old registration is the correct target.
-            // Checking only the post-completion cases would let an implementation that swaps the
-            // active slot in stage 7 pass, provided it rewinds correctly on completion.
             MacClipboardManager manager = BridgedManager();
 
             var a = new List<long>();
             var b = new List<long>();
-            StartObserved(manager, e => a.Add(e.ChangeCount));
+            long first = StartObserved(manager, e => a.Add(e.ChangeCount));
+            IntPtr firstListener = MacClipboardManager.CurrentListenerForTests;
             yield return null;
 
             manager.StartObserving(null, 0.5, e => b.Add(e.ChangeCount));
+            long second = MacClipboardManager.PendingGenerationForTests;
             Assert.IsTrue(MacClipboardManager.HasPendingChangeRegistrationForTests);
 
-            MacClipboardManager.DeliverChangeEventForTests(ChangeEventJson);
+            DeliverChange(first);
+            DeliverChange(second);   // the pending listener's own event: dropped
+            MacClipboardManager.CompleteListenerDone(second, None);
+            Assert.AreEqual(0, _fake.Removed.Count, "the previous listener stays until the check completes");
+            DeliverChange(first);
             yield return null;
 
-            Assert.AreEqual(1, a.Count, "the pending restart must not take delivery yet");
+            Assert.AreEqual(2, a.Count, "the pending restart must not take delivery yet");
             Assert.AreEqual(0, b.Count);
 
-            MacClipboardManager.CompleteObservationControlForTests(
-                MacClipboardOperations.StartObserving, true);
-            MacClipboardManager.DeliverChangeEventForTests(ChangeEventJson);
+            MacClipboardManager.CompleteInternalCheck(second, None);
+            Assert.AreEqual(new[] { firstListener }, _fake.Removed.ToArray());
+            DeliverChange(first);    // a late event of the removed listener: dropped
+            DeliverChange(second);
             yield return null;
 
-            Assert.AreEqual(1, a.Count, "after promotion the old registration stops receiving");
+            Assert.AreEqual(2, a.Count, "after promotion the old registration stops receiving");
             Assert.AreEqual(1, b.Count);
             Assert.IsFalse(MacClipboardManager.HasPendingChangeRegistrationForTests);
         }
@@ -1073,26 +1571,28 @@ namespace JonghyunKim.NativeToolkit.Tests
         [UnityTest]
         public IEnumerator FailedRestart_KeepsTheRegistrationItAlreadyHad()
         {
-            // The native layer validates the interval and resolves the scope before touching the
-            // running observation, so a failed restart leaves the old one running. C# has to match.
+            LogAssert.ignoreFailingMessages = true;
             MacClipboardManager manager = BridgedManager();
 
             var a = new List<long>();
             var b = new List<long>();
-            StartObserved(manager, e => a.Add(e.ChangeCount));
+            long first = StartObserved(manager, e => a.Add(e.ChangeCount));
             yield return null;
 
-            manager.StartObserving(null, 999, e => b.Add(e.ChangeCount));
-            MacClipboardManager.CompleteObservationControlForTests(
-                MacClipboardOperations.StartObserving, false,
-                MacClipboardErrorCodes.InvalidConfiguration, "interval out of range");
+            MacClipboardOperationResult? restart = null;
+            manager.StartObserving(MacPasteboardScope.Named("gone"), 0.5, e => b.Add(e.ChangeCount), r => restart = r);
+            long second = MacClipboardManager.PendingGenerationForTests;
+            IntPtr secondListener = MacClipboardManager.PendingListenerForTests;
+            MacClipboardManager.CompleteListenerDone(second, MacClipboardCApi.ErrorUnavailable);
 
             yield return null;
 
+            Assert.AreEqual(1507, restart!.Value.Error!.Value.Code);
+            Assert.AreEqual(new[] { secondListener }, _fake.Removed.ToArray(), "only the new listener is removed");
             Assert.IsTrue(MacClipboardManager.HasChangeRegistrationForTests);
             Assert.IsFalse(MacClipboardManager.HasPendingChangeRegistrationForTests);
 
-            MacClipboardManager.DeliverChangeEventForTests(ChangeEventJson);
+            DeliverChange(first);
             yield return null;
 
             Assert.AreEqual(1, a.Count, "the observation that was already running still delivers");
@@ -1100,78 +1600,206 @@ namespace JonghyunKim.NativeToolkit.Tests
         }
 
         [UnityTest]
-        public IEnumerator RestartRejectedBeforeReachingNative_KeepsBothSlotsUntouched()
+        public IEnumerator RejectedAdd_KeepsTheCurrentListenerAndReports1523Later()
         {
-            // A stage 6 rejection owns neither slot: they belong to the control call in flight.
+            LogAssert.ignoreFailingMessages = true;
             MacClipboardManager manager = BridgedManager();
 
-            var a = new List<long>();
-            var b = new List<long>();
-            var c = new List<long>();
-            StartObserved(manager, e => a.Add(e.ChangeCount));
+            long first = StartObserved(manager, _ => { });
             yield return null;
+            _fake.AddError = MacClipboardCApi.ErrorInvalidParameter;
 
-            manager.StartObserving(null, 0.5, e => b.Add(e.ChangeCount));   // pending
-            manager.StartObserving(null, 0.5, e => c.Add(e.ChangeCount));   // rejected as busy
+            MacClipboardOperationResult? restart = null;
+            manager.StartObserving(null, 0.5, _ => { }, r => restart = r);
+            Assert.AreEqual(0, MacClipboardManager.PendingGenerationForTests);
 
-            yield return null;
+            yield return Frames(3);
 
-            MacClipboardManager.CompleteObservationControlForTests(
-                MacClipboardOperations.StartObserving, true);
-            MacClipboardManager.DeliverChangeEventForTests(ChangeEventJson);
-
-            yield return null;
-
-            Assert.AreEqual(1, b.Count, "the pending registration is the one that gets promoted");
-            Assert.AreEqual(0, c.Count, "the rejected call never reached a slot");
+            Assert.AreEqual(1523, restart!.Value.Error!.Value.Code);
+            Assert.AreEqual(first, MacClipboardManager.CurrentGenerationForTests);
+            Assert.AreEqual(0, _fake.Removed.Count);
         }
 
         [UnityTest]
-        public IEnumerator SuccessfulStop_ReleasesTheRegistration()
+        public IEnumerator RejectedAdd_ThatReturnedAHandle_RemovesItOnce()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+            _fake.AddError = MacClipboardCApi.ErrorInvalidParameter;
+            _fake.AddReturnsHandleOnError = true;
+
+            manager.StartObserving();
+
+            yield return Frames(3);
+
+            Assert.AreEqual(1, _fake.Added.Count);
+            Assert.AreEqual(new[] { _fake.Added[0].Listener }, _fake.Removed.ToArray());
+            Assert.AreEqual(IntPtr.Zero, MacClipboardManager.PendingListenerForTests);
+        }
+
+        [UnityTest]
+        public IEnumerator TheRestartsCheck_DoesNotTouchTheUsersCheck()
+        {
+            MacClipboardManager manager = BridgedManager();
+
+            int userChecks = 0;
+            void OnCommon(MacClipboardForegroundChangeResult _) => userChecks++;
+            manager.ForegroundChangeChecked += OnCommon;
+            manager.CheckForegroundChange();   // the user's check, in flight
+
+            StartObserved(manager, null);
+            yield return null;
+
+            manager.ForegroundChangeChecked -= OnCommon;
+            Assert.AreEqual(0, userChecks, "the internal check reported nothing of its own");
+            Assert.IsTrue(MacClipboardManager.IsInFlightForTests(MacClipboardOperations.CheckForegroundChange));
+        }
+
+        [UnityTest]
+        public IEnumerator TheRestartsCheck_RejectedAtEntry_StillStarts()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+            _fake.CheckError = MacClipboardCApi.ErrorInvalidParameter;
+
+            MacClipboardOperationResult? started = null;
+            manager.StartObserving(null, 0.5, null, r => started = r);
+            long generation = MacClipboardManager.PendingGenerationForTests;
+            MacClipboardManager.CompleteListenerDone(generation, None);
+
+            yield return null;
+
+            Assert.IsTrue(started!.Value.IsSuccess);
+            Assert.AreEqual(generation, MacClipboardManager.CurrentGenerationForTests);
+        }
+
+        [UnityTest]
+        public IEnumerator TheRestartsCheck_FailingInItsCompletion_StillStarts()
+        {
+            // Review v1, R-2: a check the C ABI accepted and then failed starts the observation too (D-8).
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+
+            long first = StartObserved(manager, null);
+            IntPtr firstListener = MacClipboardManager.CurrentListenerForTests;
+            yield return null;
+
+            MacClipboardOperationResult? restart = null;
+            manager.StartObserving(null, 0.5, null, r => restart = r);
+            long second = MacClipboardManager.PendingGenerationForTests;
+            MacClipboardManager.CompleteListenerDone(second, None);
+            MacClipboardManager.CompleteInternalCheck(second, MacClipboardCApi.ErrorUnknown);
+
+            yield return null;
+
+            Assert.IsTrue(restart!.Value.IsSuccess);
+            Assert.AreEqual(second, MacClipboardManager.CurrentGenerationForTests);
+            Assert.AreNotEqual(first, second);
+            Assert.AreEqual(new[] { firstListener }, _fake.Removed.ToArray());
+        }
+
+        [UnityTest]
+        public IEnumerator Stop_WhoseRemovalThrows_FailsAndDeliversNoMoreEvents()
+        {
+            // Review v1, R-4: the listener is forgotten before the removal, so its events stop and it is not removed again.
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+
+            var received = new List<long>();
+            long generation = StartObserved(manager, e => received.Add(e.ChangeCount));
+            yield return null;
+            _fake.RemoveThrows = new InvalidOperationException("broken");
+
+            MacClipboardOperationResult? stopped = null;
+            manager.StopObserving(r => stopped = r);
+            _fake.RemoveThrows = null;
+            DeliverChange(generation);
+
+            yield return null;
+
+            Assert.AreEqual(MacClipboardErrorCodes.BridgeUnavailable, stopped!.Value.Error!.Value.Code);
+            Assert.AreEqual(0, received.Count);
+            Assert.AreEqual(IntPtr.Zero, MacClipboardManager.CurrentListenerForTests);
+            Assert.AreEqual(1, _fake.Removed.Count);
+        }
+
+        [UnityTest]
+        public IEnumerator AThrowingDoneBody_RemovesTheNewListener_Fails1599_AndReleasesTheMarker()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+
+            long first = StartObserved(manager, null);
+            yield return null;
+            _fake.CheckThrows = new InvalidOperationException("broken");
+
+            MacClipboardOperationResult? restart = null;
+            manager.StartObserving(null, 0.5, null, r => restart = r);
+            long second = MacClipboardManager.PendingGenerationForTests;
+            IntPtr secondListener = MacClipboardManager.PendingListenerForTests;
+            MacClipboardManager.CompleteListenerDone(second, None);
+            MacClipboardManager.CompleteInternalCheck(second, None);   // late: no longer pending
+
+            yield return null;
+
+            Assert.AreEqual(1599, restart!.Value.Error!.Value.Code);
+            Assert.AreEqual(new[] { secondListener }, _fake.Removed.ToArray());
+            Assert.AreEqual(first, MacClipboardManager.CurrentGenerationForTests);
+            Assert.AreEqual(0, MacClipboardManager.InFlightCountForTests);
+        }
+
+        [UnityTest]
+        public IEnumerator AThrowingRemovalAfterPromotion_StillReportsTheStart()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+
+            StartObserved(manager, null);
+            yield return null;
+            _fake.RemoveThrows = new InvalidOperationException("broken");
+
+            MacClipboardOperationResult? restart = null;
+            manager.StartObserving(null, 0.5, null, r => restart = r);
+            long second = MacClipboardManager.PendingGenerationForTests;
+            MacClipboardManager.CompleteListenerDone(second, None);
+            MacClipboardManager.CompleteInternalCheck(second, None);
+
+            yield return null;
+
+            _fake.RemoveThrows = null;   // TearDown's destroy removes the current listener
+            Assert.IsTrue(restart!.Value.IsSuccess, "the new listener is running (D-8 (2))");
+            Assert.AreEqual(second, MacClipboardManager.CurrentGenerationForTests);
+            Assert.AreEqual(1, _fake.Removed.Count, "the previous listener was removed once, not again");
+            Assert.AreEqual(0, MacClipboardManager.InFlightCountForTests);
+        }
+
+        [UnityTest]
+        public IEnumerator Stop_RemovesTheListenerAndReportsOnALaterFrame()
         {
             MacClipboardManager manager = BridgedManager();
 
             var received = new List<long>();
-            StartObserved(manager, e => received.Add(e.ChangeCount));
+            long generation = StartObserved(manager, e => received.Add(e.ChangeCount));
+            IntPtr listener = MacClipboardManager.CurrentListenerForTests;
             yield return null;
 
-            manager.StopObserving();
-            MacClipboardManager.CompleteObservationControlForTests(
-                MacClipboardOperations.StopObserving, true);
-
-            yield return null;
-
+            MacClipboardOperationResult? stopped = null;
+            manager.StopObserving(r => stopped = r);
+            Assert.AreEqual(new[] { listener }, _fake.Removed.ToArray());
             Assert.IsFalse(MacClipboardManager.HasChangeRegistrationForTests);
 
-            MacClipboardManager.DeliverChangeEventForTests(ChangeEventJson);
-            yield return null;
+            DeliverChange(generation);
+            yield return Frames(3);
 
+            Assert.IsTrue(stopped!.Value.IsSuccess);
             Assert.AreEqual(0, received.Count);
-        }
 
-        [UnityTest]
-        public IEnumerator FailedStop_KeepsTheRegistrationBecauseNativeIsStillObserving()
-        {
-            MacClipboardManager manager = BridgedManager();
+            MacClipboardOperationResult? again = null;
+            manager.StopObserving(r => again = r);
+            yield return Frames(3);
 
-            var received = new List<long>();
-            StartObserved(manager, e => received.Add(e.ChangeCount));
-            yield return null;
-
-            manager.StopObserving();
-            MacClipboardManager.CompleteObservationControlForTests(
-                MacClipboardOperations.StopObserving, false, MacClipboardErrorCodes.Unknown, "failed");
-
-            yield return null;
-
-            Assert.IsTrue(
-                MacClipboardManager.HasChangeRegistrationForTests,
-                "dropping it here would silently discard events the native layer keeps sending");
-
-            MacClipboardManager.DeliverChangeEventForTests(ChangeEventJson);
-            yield return null;
-
-            Assert.AreEqual(1, received.Count);
+            Assert.IsTrue(again!.Value.IsSuccess, "stopping when nothing is observed succeeds (MC-34)");
+            Assert.AreEqual(1, _fake.Removed.Count);
         }
 
         [UnityTest]
@@ -1183,15 +1811,11 @@ namespace JonghyunKim.NativeToolkit.Tests
             void OnCommon(MacClipboardOperationResult r) => operations.Add(r.Operation);
             manager.ClipboardOperationCompleted += OnCommon;
 
-            manager.StartObserving();
-            MacClipboardManager.CompleteObservationControlForTests(
-                MacClipboardOperations.StartObserving, true);
+            StartObserved(manager, null);
             yield return null;
 
             manager.StopObserving();
-            MacClipboardManager.CompleteObservationControlForTests(
-                MacClipboardOperations.StopObserving, true);
-            yield return null;
+            yield return Frames(3);
 
             manager.ClipboardOperationCompleted -= OnCommon;
             Assert.AreEqual(
@@ -1201,19 +1825,21 @@ namespace JonghyunKim.NativeToolkit.Tests
         }
 
         [UnityTest]
-        public IEnumerator UnparsableChangeEvent_IsDroppedWithoutAResult()
+        public IEnumerator UnreadableChangeEvent_IsDroppedAndFreed()
         {
             LogAssert.ignoreFailingMessages = true;
             MacClipboardManager manager = BridgedManager();
 
             var received = new List<long>();
-            StartObserved(manager, e => received.Add(e.ChangeCount));
+            long generation = StartObserved(manager, e => received.Add(e.ChangeCount));
             yield return null;
 
-            MacClipboardManager.DeliverChangeEventForTests("{\"changeCount\":5}");
+            _fake.ReadThrows = new InvalidOperationException("broken");
+            MacClipboardManager.DeliverChange(generation, Handle);
             yield return null;
 
             Assert.AreEqual(0, received.Count, "a change event carries no contract to fail");
+            Assert.AreEqual(1, _fake.Frees);
         }
 
         [UnityTest]
@@ -1225,10 +1851,8 @@ namespace JonghyunKim.NativeToolkit.Tests
             void OnCommon(MacClipboardChangeEvent _) => commonCount++;
             manager.ClipboardChanged += OnCommon;
 
-            manager.StartObserving();   // no onChanged supplied
-            MacClipboardManager.CompleteObservationControlForTests(
-                MacClipboardOperations.StartObserving, true);
-            MacClipboardManager.DeliverChangeEventForTests(ChangeEventJson);
+            long generation = StartObserved(manager, null);
+            DeliverChange(generation);
 
             yield return null;
 
@@ -1236,109 +1860,69 @@ namespace JonghyunKim.NativeToolkit.Tests
             Assert.AreEqual(1, commonCount);
         }
 
-        // ── teardown racing an in-flight start ──────────────────────────────────
+        // ── teardown and observation ────────────────────────────────────────────
 
         [UnityTest]
-        public IEnumerator Teardown_IssuesOneStopOfItsOwn()
-        {
-            LogAssert.ignoreFailingMessages = true;
-            MacClipboardManager manager = BridgedManager();
-            MacClipboardManager.TeardownStopIssueCountForTests = 0;
-
-            UnityEngine.Object.DestroyImmediate(manager.gameObject);
-
-            yield return null;
-
-            Assert.AreEqual(
-                1, MacClipboardManager.TeardownStopIssueCountForTests,
-                "the baseline every reissue assertion is measured against");
-        }
-
-        [UnityTest]
-        public IEnumerator LateSuccessfulStart_AfterTeardown_ReissuesTheStop()
-        {
-            // The native start and stop tasks carry no ordering guarantee, so teardown's stop can
-            // run before a start that was already submitted. The tombstone silences the managed
-            // side but leaves the native poller running, which only a second stop ends.
-            LogAssert.ignoreFailingMessages = true;
-            MacClipboardManager manager = BridgedManager();
-            MacClipboardManager.TeardownStopIssueCountForTests = 0;
-
-            manager.StartObserving(null, 0.5, _ => { });
-            UnityEngine.Object.DestroyImmediate(manager.gameObject);
-            Assert.AreEqual(1, MacClipboardManager.TeardownStopIssueCountForTests);
-
-            MacClipboardManager.CompleteObservationControlForTests(
-                MacClipboardOperations.StartObserving, true);
-
-            yield return null;
-
-            Assert.AreEqual(
-                2, MacClipboardManager.TeardownStopIssueCountForTests,
-                "the count is the total, so a missing reissue would leave it at 1");
-        }
-
-        [UnityTest]
-        public IEnumerator LateFailedStart_AfterTeardown_DoesNotReissueTheStop()
-        {
-            // A start that failed never began observing, so there is nothing left to stop.
-            LogAssert.ignoreFailingMessages = true;
-            MacClipboardManager manager = BridgedManager();
-            MacClipboardManager.TeardownStopIssueCountForTests = 0;
-
-            manager.StartObserving(null, 0.5, _ => { });
-            UnityEngine.Object.DestroyImmediate(manager.gameObject);
-
-            MacClipboardManager.CompleteObservationControlForTests(
-                MacClipboardOperations.StartObserving, false,
-                MacClipboardErrorCodes.InvalidConfiguration, "interval out of range");
-
-            yield return null;
-
-            Assert.AreEqual(1, MacClipboardManager.TeardownStopIssueCountForTests);
-        }
-
-        [UnityTest]
-        public IEnumerator LateStopCompletion_AfterTeardown_DoesNotReissueTheStop()
-        {
-            LogAssert.ignoreFailingMessages = true;
-            MacClipboardManager manager = BridgedManager();
-            MacClipboardManager.TeardownStopIssueCountForTests = 0;
-
-            manager.StopObserving();
-            UnityEngine.Object.DestroyImmediate(manager.gameObject);
-
-            MacClipboardManager.CompleteObservationControlForTests(
-                MacClipboardOperations.StopObserving, true);
-
-            yield return null;
-
-            Assert.AreEqual(
-                1, MacClipboardManager.TeardownStopIssueCountForTests,
-                "only a start can leave a native poller behind");
-        }
-
-        [UnityTest]
-        public IEnumerator Teardown_ClearsBothChangeRegistrations()
+        public IEnumerator Teardown_RemovesTheCurrentAndThePendingListenerOnce()
         {
             LogAssert.ignoreFailingMessages = true;
             MacClipboardManager manager = BridgedManager();
 
             StartObserved(manager, _ => { });
+            IntPtr current = MacClipboardManager.CurrentListenerForTests;
             yield return null;
-            manager.StartObserving(null, 0.5, _ => { });   // leaves a pending registration
+            manager.StartObserving(null, 0.5, _ => { });   // pending, before its done
+            long pendingGeneration = MacClipboardManager.PendingGenerationForTests;
+            IntPtr pending = MacClipboardManager.PendingListenerForTests;
+            int checks = _fake.Checks.Count;
 
             UnityEngine.Object.DestroyImmediate(manager.gameObject);
+            MacClipboardManager.CompleteListenerDone(pendingGeneration, None);   // late
+            MacClipboardManager.CompleteInternalCheck(pendingGeneration, None);  // late
 
             yield return null;
 
+            CollectionAssert.AreEquivalent(new[] { current, pending }, _fake.Removed);
+            Assert.AreEqual(checks, _fake.Checks.Count, "a late done after destroy starts nothing");
             Assert.IsFalse(MacClipboardManager.HasChangeRegistrationForTests);
             Assert.IsFalse(MacClipboardManager.HasPendingChangeRegistrationForTests);
             Assert.IsFalse(MacClipboardManager.HasAnyPendingCallbackForTests);
         }
 
         [UnityTest]
-        public IEnumerator LateChangeEvent_AfterTeardown_IsDiscarded()
+        public IEnumerator Teardown_DuringTheRestartsCheck_RemovesThePendingListenerOnce()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+
+            manager.StartObserving(null, 0.5, _ => { });
+            long generation = MacClipboardManager.PendingGenerationForTests;
+            IntPtr pending = MacClipboardManager.PendingListenerForTests;
+            MacClipboardManager.CompleteListenerDone(generation, None);
+
+            UnityEngine.Object.DestroyImmediate(manager.gameObject);
+            MacClipboardManager.CompleteInternalCheck(generation, None);   // late
+
+            yield return null;
+
+            Assert.AreEqual(new[] { pending }, _fake.Removed.ToArray());
+        }
+
+        [UnityTest]
+        public IEnumerator Teardown_WithNothingObserved_RemovesNothing()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            MacClipboardManager manager = BridgedManager();
+
+            UnityEngine.Object.DestroyImmediate(manager.gameObject);
+
+            yield return null;
+
+            Assert.AreEqual(0, _fake.Removed.Count);
+        }
+
+        [UnityTest]
+        public IEnumerator LateChangeEvent_AfterTeardown_IsDiscardedAndFreed()
         {
             LogAssert.ignoreFailingMessages = true;
             MacClipboardManager manager = BridgedManager();
@@ -1347,17 +1931,18 @@ namespace JonghyunKim.NativeToolkit.Tests
             var fromEvent = new List<long>();
             void OnCommon(MacClipboardChangeEvent e) => fromEvent.Add(e.ChangeCount);
             manager.ClipboardChanged += OnCommon;
-            StartObserved(manager, e => received.Add(e.ChangeCount));
+            long generation = StartObserved(manager, e => received.Add(e.ChangeCount));
             yield return null;
 
             UnityEngine.Object.DestroyImmediate(manager.gameObject);
-            MacClipboardManager.DeliverChangeEventForTests(ChangeEventJson);
+            DeliverChange(generation);
 
             yield return null;
 
             manager.ClipboardChanged -= OnCommon;
             Assert.AreEqual(0, received.Count);
             Assert.AreEqual(0, fromEvent.Count);
+            Assert.AreEqual(1, _fake.Frees);
         }
 
         // ── tombstone ───────────────────────────────────────────────────────────
@@ -1449,7 +2034,7 @@ namespace JonghyunKim.NativeToolkit.Tests
         }
 
         [UnityTest]
-        public IEnumerator LateNativeResult_AfterDestroy_IsDiscarded()
+        public IEnumerator LateNativeResult_AfterDestroy_IsDiscardedAndFreed()
         {
             LogAssert.ignoreFailingMessages = true;
             MacClipboardManager manager = BridgedManager();
@@ -1458,11 +2043,12 @@ namespace JonghyunKim.NativeToolkit.Tests
             manager.Read(null, _ => delivered = true);
 
             UnityEngine.Object.DestroyImmediate(manager.gameObject);
-            MacClipboardManager.CompleteReadForTests(true, ReadJson);
+            CompleteReadOk();
 
             yield return null;
 
             Assert.IsFalse(delivered, "a callback from a destroyed lifetime has no live caller");
+            Assert.AreEqual(1, _fake.Frees, "its handle is still freed (D-9)");
         }
 
         [UnityTest]
@@ -1483,11 +2069,12 @@ namespace JonghyunKim.NativeToolkit.Tests
         }
 
         [UnityTest]
-        public IEnumerator ResetForTests_ClearsTheTombstoneAndTheOverrides()
+        public IEnumerator ResetForTests_ClearsTheTombstoneTheOverridesAndTheNativeTable()
         {
             LogAssert.ignoreFailingMessages = true;
             MacClipboardManager manager = BridgedManager();
             MacClipboardManager.MaxRequestBytesOverrideForTests = 4;
+            Func<string, Func<int>, int> fake = MacClipboardNative.Enter;
 
             UnityEngine.Object.DestroyImmediate(manager.gameObject);
             Assert.IsTrue(MacClipboardManager.IsTerminated);
@@ -1497,6 +2084,7 @@ namespace JonghyunKim.NativeToolkit.Tests
             Assert.IsFalse(MacClipboardManager.IsTerminated);
             Assert.IsFalse(MacClipboardManager.BridgeAvailableOverrideForTests);
             Assert.IsNull(MacClipboardManager.MaxRequestBytesOverrideForTests);
+            Assert.AreNotSame(fake, MacClipboardNative.Enter);
             yield return null;
         }
 
@@ -1517,7 +2105,7 @@ namespace JonghyunKim.NativeToolkit.Tests
         // ── dispatcher lifetime ─────────────────────────────────────────────────
 
         [UnityTest]
-        public IEnumerator DestroyedDispatcher_IsDetectedAndTheResultIsNotSilentlyQueued()
+        public IEnumerator DestroyedDispatcher_IsTakenAgainAndTheResultIsDelivered()
         {
             LogAssert.ignoreFailingMessages = true;
 
@@ -1525,7 +2113,7 @@ namespace JonghyunKim.NativeToolkit.Tests
 
             // Destroying the dispatcher leaves a non-null managed wrapper behind. Only Unity's null
             // operator sees that it is dead; a plain reference check would enqueue into a queue
-            // that Update will never flush again.
+            // that Update will never flush again. 2.0.0 takes it again (design D-5, R3-3).
             GameObject? dispatcherObject = GameObject.Find("UnityMainThreadDispatcher");
             Assert.IsNotNull(dispatcherObject, "Awake creates the dispatcher");
             UnityEngine.Object.DestroyImmediate(dispatcherObject);
@@ -1536,7 +2124,7 @@ namespace JonghyunKim.NativeToolkit.Tests
             yield return null;
             yield return null;
 
-            Assert.IsFalse(delivered, "the result is reported as dropped rather than queued forever");
+            Assert.IsTrue(delivered);
         }
     }
 }

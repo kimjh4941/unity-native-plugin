@@ -3,10 +3,10 @@
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR
 using System;
 using System.IO;
-using JonghyunKim.NativeToolkit.Runtime.Share;
 using UnityEngine;
 using UnityEngine.UIElements;
 
+using JonghyunKim.NativeToolkit.Runtime.macOS.Share;
 /// <summary>
 /// Example controller demonstrating the macOS sharing service picker and direct service
 /// invocation via <see cref="MacShareManager"/>.
