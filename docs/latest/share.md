@@ -45,6 +45,7 @@ Language:
   - [Receive results](#receive-results)
   - [Error Handling](#error-handling-1)
 - [macOS](#macos)
+  - [Changes in 1.15.0](#changes-in-1150)
   - [Setup](#setup-2)
   - [Share Text](#share-text-2)
   - [Share URL](#share-url-2)
@@ -68,7 +69,7 @@ Since 1.13.0 Android Share runs on native-toolkit's C ABI 2.0.0 instead of the 1
 
 #### Updating your code
 
-- Replace `using JonghyunKim.NativeToolkit.Runtime.Share;` with `using JonghyunKim.NativeToolkit.Runtime.Android.Share;` in your Android code. Keep the old line in macOS code: its types did not move. The iOS types moved in 1.14.0 (see [Changes in 1.14.0](#changes-in-1140)).
+- Replace `using JonghyunKim.NativeToolkit.Runtime.Share;` with `using JonghyunKim.NativeToolkit.Runtime.Android.Share;` in your Android code. Keep the old line in macOS code: its types did not move. The macOS types moved too in 1.15.0 (see [Changes in 1.15.0](#changes-in-1150)). The iOS types moved in 1.14.0 (see [Changes in 1.14.0](#changes-in-1140)).
 - Rename the types listed below in your code. Unity does not do this for you: the API Updater does not rewrite references to this package's types, so a script that still uses the 1.12.0 names fails to compile. Code inside `#if UNITY_ANDROID && !UNITY_EDITOR` (as in the examples on this page) is not compiled in the Editor, so the errors appear only when you build the Android player.
 - Data you saved with `[SerializeReference]` under a 1.12.0 name loads as the new type with its values: each renamed type records its 1.12.0 name with `[MovedFrom]`.
 
@@ -546,7 +547,7 @@ Since 1.14.0 iOS Share runs on native-toolkit's C ABI 2.0.0 instead of the 1.x U
 
 #### Updating your code
 
-- Replace `using JonghyunKim.NativeToolkit.Runtime.Share;` with `using JonghyunKim.NativeToolkit.Runtime.iOS.Share;` in your iOS code. Keep the old line in macOS code: its types did not move.
+- Replace `using JonghyunKim.NativeToolkit.Runtime.Share;` with `using JonghyunKim.NativeToolkit.Runtime.iOS.Share;` in your iOS code. Keep the old line in macOS code: its types did not move. The macOS types moved too in 1.15.0 (see [Changes in 1.15.0](#changes-in-1150)).
 - The type names are unchanged: `IosShareManager`, `IosShareContentPayload`, `IosShareItem` and `IosShareResult` only moved to the new namespace. Unity does not change the `using` for you: the API Updater does not rewrite references to this package's types, so a script that still uses the old namespace fails to compile. Code inside `#if UNITY_IOS || UNITY_EDITOR` (as in the examples on this page) is also compiled in the Editor, so the errors appear as soon as Unity compiles your scripts.
 - Data you saved with `[SerializeReference]` under the old namespace loads as the same type with its values: each moved type records its old namespace with `[MovedFrom]`.
 
@@ -893,15 +894,70 @@ macOS sharing is provided through `MacShareManager`. It exposes two entry points
 
 > **Note:** `Share` (the picker) must be invoked from a user-initiated action, such as a button click, since `NSSharingServicePicker.show(...)` requires a `mouseDown` event context. `ShareViaService` does not have this requirement and is the more reliable path when you need a deterministic result (for example, always sharing via Mail).
 
+### Changes in 1.15.0
+
+Since 1.15.0 macOS Share runs on native-toolkit's C ABI 2.0.0 instead of the 1.x Unity bridge. The `Share` and `ShareViaService` methods and the `ShareCompleted` event of `MacShareManager`, their arguments, the payload fields, the values in `MacShareServiceNames` and the result properties are unchanged. A share with valid input opens the same picker, and a named service runs as before. What you need to change, and what differs from 1.14.0:
+
+#### Updating your code
+
+- Replace `using JonghyunKim.NativeToolkit.Runtime.Share;` with `using JonghyunKim.NativeToolkit.Runtime.macOS.Share;` in your macOS code. This is the line the iOS changes in 1.14.0 told you to keep in macOS code. The old namespace `JonghyunKim.NativeToolkit.Runtime.Share` was removed. An old `using` line fails to compile in code for any platform: change it as above in macOS code, and delete it in code that does not use the Mac types (for example a line kept in Android, iOS or Windows code as the 1.13.0 and 1.14.0 notes said).
+- The type names are unchanged: `MacShareManager`, `MacShareContentPayload`, `MacShareItem`, `MacShareResult` and `MacShareServiceNames` only moved to the new namespace, and their fields, methods and defaults are the same. Unity does not change the `using` for you: the API Updater does not rewrite references to this package's types, so a script that uses the Mac types through the old namespace fails to compile. Code inside `#if UNITY_STANDALONE_OSX || UNITY_EDITOR` (as in the examples on this page) is also compiled in the Editor, so the errors appear as soon as Unity compiles your scripts. Code inside `#if UNITY_STANDALONE_OSX && !UNITY_EDITOR` is compiled only when you build the macOS player, so its errors appear only then.
+- Data you saved with `[SerializeReference]` under the old namespace loads as the same type with its values: each moved type records its old namespace with `[MovedFrom]`.
+- **`MacShareJsonBuilder` was removed.** In 1.14.0 `MacShareManager` used it (`BuildShareContentJson`) to turn the payload into JSON for the 1.x bridge. The manager now passes the payload to the native library itself, so nothing uses that JSON any more. Pass a `MacShareContentPayload` to `MacShareManager.Share` or `ShareViaService`, as the examples on this page do. There is no replacement for the JSON string.
+
+#### Breaking changes shared by every macOS feature
+
+- **The 1.x native library is no longer bundled.** `UnityMacPlugin.framework` (the 1.x Unity bridge) was removed. The package ships `mac-native-toolkit-2.0.0.xcframework` and `mac-native-toolkit-capi-2.0.0.xcframework` (native-toolkit's C ABI 2.0.0). Code that called the 1.x bridge directly no longer works. Appending (Append) to an Xcode project that still references the 1.x library (`unity-mac-native-toolkit-1.3.0.xcframework`), such as one that 1.14.0's "Configure Xcode Project" was applied to, stops the build: build with Replace or into a new folder.
+- **"Configure Xcode Project" is gone.** The menu Tools > Native Toolkit > macOS > Configure Xcode Project, its window and the public `MacFrameworkPatcher` were removed. On every export, a step after the build links and embeds the two libraries and prepares notifications (`Main.cpp`).
+- **"Create Xcode Project" is required.** Build for macOS with Create Xcode Project turned on in the Build Profile (or Build Settings), and build the app from the exported Xcode project. In the macOS Editor, with it off, the build stops with a message at the start, even in an app that uses no macOS feature. So does a build that the Test Runner makes to run tests on a macOS Player (read from the code; not tried). The Windows Editor does not stop the build, but every macOS feature of the app it gives fails as unavailable (see [macOS requirements](index.md#macos-requirements)).
+- **macOS 15.0 or later.** The build stops with a message when Player Settings > Other Settings > Minimum macOS Version (or the same setting in the active build profile) is below 15.0. See [macOS requirements](index.md#macos-requirements).
+
+#### Behavior differences from 1.14.0
+
+| Case | 1.14.0 | 1.15.0 |
+| --- | --- | --- |
+| Calling `Share` again before the earlier result arrives | The newer call replaced the per-call callback: the earlier callback was never called, and the earlier result reached only `ShareCompleted` | Each result goes to the callback passed with its own call |
+| Calling `Share` or `ShareViaService` again while the picker is shown | Failed at once with `A share operation is already in progress.` An item with an invalid URL failed first with `Invalid URL: <URL>.` | Fails with `A share operation is already in progress, or the sharing picker could not be shown.` before the picker is closed, even when an item's URL is invalid (a null payload or empty `items` still fails with `No shareable items were provided.`) |
+| After the user chose a service that reports no result | Every later `Share` and `ShareViaService` failed with `A share operation is already in progress.` | They still fail, with `A share operation is already in progress, or the sharing picker could not be shown.` Not verified |
+| Calling `MacDialogManager.ShowDialog` while the picker is shown | The alert appeared at once, and the picker closed when it did. The dialog result arrived before the share result | The alert does not appear until the picker is closed. The share result arrives before the dialog result |
+| Calling `ShareViaService` while the app is not in the foreground | The service ran without checking the foreground (an unknown service failed with `Sharing service unavailable: <name>.`) | Fails with `The app is not in the foreground.` |
+| Calling `ShareViaService` while the app is in the foreground but has no visible window | The service ran without checking the windows | Expected to fail with `The app is not in the foreground.` Not verified |
+| Calling `Share` with an invalid URL item while the app is not in the foreground | `Invalid URL: <URL>.` | `No key window available to anchor the sharing picker.` (the foreground is checked first) |
+| Calling `Share` while the window is minimized to the Dock or is on another Space | If the main window was still there, the picker was anchored to it | No picker is shown; fails with `No key window available to anchor the sharing picker.` Not verified |
+| Calling `Share` while the app's own modal window is shown | The picker was shown | Expected to fail with `A share operation is already in progress, or the sharing picker could not be shown.` Not verified |
+| A `ShareCompleted` subscriber throws | The exception was logged and the call's own callback was not called | The exception is logged and the call's own callback is still called |
+| Calling a share whose items are all left out (only null items, for example) and destroying and recreating `MacShareManager` before the result arrives | The result went to `ShareCompleted` of the manager that existed when the result arrived | The result goes to `ShareCompleted` of the manager that existed when you called. Not verified |
+| A null item, an item whose `type` is not `text`, `url`, `image` or `file`, or an item whose `value` is null | Left out silently | Left out in the same way, with a warning in the log. The warning gives the number of items and their `type`, not the values |
+| `excludedServiceTitles` or `recipients` that contains null | The whole list was ignored silently | The whole list is ignored in the same way, with a warning in the log |
+| U+0000 in an item's `value`, `subject`, `excludedServiceTitles`, `recipients` or the service name | Passed in full | Cut at that character, with a warning in the log |
+
+The `ErrorMessage` of a failure changed as follows.
+
+| Case | 1.14.0 | 1.15.0 |
+| --- | --- | --- |
+| A `MacShareItem.Url` that is not a valid URL | `Invalid URL: <URL>.` | `Invalid URL.` |
+| A `MacShareItem.Image` that cannot be loaded as an image (including a missing file) | `Failed to load image at path: <path>.` | `Failed to load image.` |
+| A `MacShareItem.File` that does not exist | `File not found at path: <path>.` | `File not found.` |
+| An earlier share has not finished, or the picker cannot be shown | `A share operation is already in progress.` | `A share operation is already in progress, or the sharing picker could not be shown.` |
+| The service the user chose failed | `Failed to share: <reason>` | `Failed to share: the sharing service failed.` |
+| `ShareViaService` while the app is not in the foreground | — | `The app is not in the foreground.` |
+| The native library did not accept an item | — | `Invalid share item.` |
+| The native library did not accept the request | — | `Failed to share: the request was rejected (<error name>).` |
+| Any other error | — | `Failed to share: <error name>.` (for example `Failed to share: UNKNOWN.`) |
+
+"—" marks a message that is new in 1.15.0. The native library reports only the kind of error, so the messages no longer include the URL or path you passed. The service name is still included in `Sharing service unavailable: <name>.`
+
+Unchanged: a null payload or empty `items` fails with `No shareable items were provided.`, and so does a payload with nothing left after the items above are left out. `ShareViaService` fails with `Sharing service name must not be empty.` when the service name is null or empty, and with `Sharing service unavailable: <name>.` for a service that does not exist. `Share` while the app is not in the foreground fails with `No key window available to anchor the sharing picker.` A blank `subject` is left out. In the Editor every share fails with `macOS share is only available on a macOS Standalone player.` Results arrive after `Share` or `ShareViaService` returns, `ShareCompleted` first and then the per-call callback, and a cancellation by the user is a success with `Completed = false` and `ServiceName = null`. If you destroy `MacShareManager` before the native library returns the result, that call's callback is not called, and the result goes to `ShareCompleted` of the manager that exists when the result returns (to none if there is no manager). If you destroy it after the result returned but before Unity delivers it on the next `Update`, `ShareCompleted` of the manager that existed when it returned (the destroyed one) and that call's callback are still called, once each; `ShareCompleted` of a manager made again does not get it. Write handlers that are safe to call after the manager is destroyed.
+
 ### Setup
 
 #### Import the namespace
 
-`MacShareManager` compiles whenever the macOS Standalone build target is selected, including in the Editor. Calling `Share` or `ShareViaService` in the Editor or on a non-macOS player does not crash; it returns an immediate failure result instead (see [Error Handling](#error-handling-2)).
+`MacShareManager` is compiled for the macOS player and in the Editor (`UNITY_STANDALONE_OSX || UNITY_EDITOR`), so the examples on this page also compile in the Editor, whatever the build target. In the Editor `Share` and `ShareViaService` do not show anything: they report a failure with `macOS share is only available on a macOS Standalone player.` (see [Error Handling](#error-handling-2)).
 
 ```csharp
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Share;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Share;
 #endif
 ```
 
@@ -1152,21 +1208,21 @@ MacShareManager.Instance.Share(new MacShareContentPayload
 });
 
 // Invalid URL string: fails with a native validation error.
-// ErrorMessage: "Invalid URL: not a valid url."
+// ErrorMessage: "Invalid URL."
 MacShareManager.Instance.Share(new MacShareContentPayload
 {
     items = new[] { MacShareItem.Url("not a valid url") }
 });
 
 // Missing file: fails when the native layer cannot find the file.
-// ErrorMessage: "File not found at path: /nonexistent/share-missing.txt."
+// ErrorMessage: "File not found."
 MacShareManager.Instance.Share(new MacShareContentPayload
 {
     items = new[] { MacShareItem.File("/nonexistent/share-missing.txt") }
 });
 
 // Missing image: fails when the native layer cannot load the image.
-// ErrorMessage: "Failed to load image at path: /nonexistent/share-missing.png."
+// ErrorMessage: "Failed to load image."
 MacShareManager.Instance.Share(new MacShareContentPayload
 {
     items = new[] { MacShareItem.Image("/nonexistent/share-missing.png") }

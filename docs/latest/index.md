@@ -4,11 +4,11 @@
 
 - A toolkit that provides native features for Unity 6+.
 - The package includes native plugins and sample scenes for Android/iOS/Windows/macOS, and exposes native features such as dialogs, notifications, and sharing via singleton APIs per platform.
-- On Android, the build adds the native libraries and their Gradle dependencies by itself. On iOS, Unity links and embeds the native libraries by itself. For macOS, an editor window adds the native library to the built Xcode project.
+- On Android, the build adds the native libraries and their Gradle dependencies by itself. On iOS, Unity links and embeds the native libraries by itself. On macOS, the build links and embeds the native libraries in the exported Xcode project by itself.
 
 # Version
 
-## 1.14.0
+## 1.15.0
 
 # Supported OS Versions
 
@@ -39,6 +39,22 @@ Since 1.13.0 every Android feature runs on native-toolkit's C ABI 2.0.0. The And
 ## Changes in 1.14.0 (iOS)
 
 Since 1.14.0 every iOS feature runs on native-toolkit's C ABI 2.0.0. The iOS types moved from `JonghyunKim.NativeToolkit.Runtime.<Feature>` to `JonghyunKim.NativeToolkit.Runtime.iOS.<Feature>`, the five notification payload types without a prefix were replaced on iOS by `Ios` types, `IosShareJsonBuilder`, `IosClipboardJsonBuilder` and the six unused delegate types nested in `IosDialogManager` were removed, and the 1.x native libraries and "Configure Xcode Project" for iOS were removed. Unity does not update your scripts for you. What to change, per feature: [Dialog](dialog.md#changes-in-1140), [Notification](notification.md#changes-in-1140), [Share](share.md#changes-in-1140), [Clipboard](clipboard.md#changes-in-1140).
+
+## macOS requirements
+
+- Minimum macOS: 15.0. Set Player Settings > Other Settings > Minimum macOS Version (or the one in the active build profile) to 15.0 or later. A lower value stops the build with a message before anything else runs.
+- Create Xcode Project: required. Turn on Create Xcode Project in Build Profiles > macOS, export, and build the app from the exported Xcode project in Xcode. In the macOS Editor, with it off, the build stops with a message before anything else runs, even in an app that uses no macOS feature. A build that the Test Runner makes to run tests on a macOS Player also stops when it is off (read from the code; not tried with the Test Runner). The Windows Editor does not stop the build (see the next item).
+- Build on a macOS Editor. The Create Xcode Project check and the post-export step run only in the macOS Editor. A macOS build from the Windows Editor does not stop and gives an app, but the app has no native libraries and every macOS feature fails as unavailable (a build from the Windows Editor was not tried).
+- Xcode project: nothing to set up. On every export, the post-export step links `mac-native-toolkit-2.0.0.xcframework` and `mac-native-toolkit-capi-2.0.0.xcframework`, embeds them in the app, and adds the notification setup to `Main.cpp` (with IL2CPP it also passes the library to the link of `GameAssembly`). Building with "Append" into a project exported with 1.14.0 or earlier that still refers to the 1.x library stops the build: build with "Replace" instead.
+- Notifications: the code added to `Main.cpp` sets the notification delegate when the app starts (nothing appears on screen). How to leave it out, and how it works with other notification packages: [Notification](notification.md).
+- Signing and the Hardened Runtime: to turn on the Hardened Runtime, sign the app and both libraries with a certificate of the same team; `com.apple.security.cs.disable-library-validation` is then not needed. With an ad-hoc signature and the Hardened Runtime, the libraries do not load without `disable-library-validation`, and the app quits right after launch. A Mono build needs `com.apple.security.cs.allow-jit` (IL2CPP does not).
+- App Sandbox: to use the open and save panels ([Dialog](dialog.md)), add `com.apple.security.files.user-selected.read-write` (Xcode: Signing & Capabilities > App Sandbox > User Selected File).
+- Architecture: both libraries contain Apple silicon and Intel. The app's architecture follows Architecture in the build profile (the package does not change it). To run on an Intel Mac, set Architecture to Intel 64-bit or Intel 64-bit + Apple silicon; the sample's macOS Profile is Apple silicon only. An Intel 64-bit app was checked with every feature under Rosetta on macOS 15 and 26 VMs.
+- Unity: 6000.0 or later. Every feature was checked with 6000.4.2f1; installing, building and launching were checked with 6000.0.44f1.
+
+## Changes in 1.15.0 (macOS)
+
+Since 1.15.0 every macOS feature runs on native-toolkit's C ABI 2.0.0. The macOS types moved from `JonghyunKim.NativeToolkit.Runtime.<Feature>` to `JonghyunKim.NativeToolkit.Runtime.macOS.<Feature>`. The macOS types without a prefix (`DialogButton`, `DialogOptions`, `IconConfiguration` and the four notification payload types) were also renamed with `Mac`. The old namespaces (`Runtime.Dialog`, `Runtime.Notification`, `Runtime.Share`, `Runtime.Clipboard`) were removed, so also delete any old `using` line left in code that does not use the Mac types. `DialogButtonsWrapper`, `LocationTriggerPayload`, `MacShareJsonBuilder`, `MacClipboardJsonBuilder`, the 1.x native library (`UnityMacPlugin.framework`) and "Configure Xcode Project" for macOS were removed. A macOS build needs Create Xcode Project and macOS 15.0 or later ([macOS requirements](#macos-requirements)). Unity does not update your scripts for you. What to change, per feature: [Dialog](dialog.md#changes-in-1150), [Notification](notification.md#changes-in-1150), [Share](share.md#changes-in-1150), [Clipboard](clipboard.md#changes-in-1150).
 
 # Features
 
@@ -186,7 +202,7 @@ Since 1.14.0 every iOS feature runs on native-toolkit's C ABI 2.0.0. The iOS typ
 - Window -> Package Manager.
 - Select "install from Git URL...".
 - Enter the Git URL for this package:
-  - https://github.com/kimjh4941/unity-native-plugin.git?path=/Packages/com.jonghyunkim.nativetoolkit#1.14.0
+  - https://github.com/kimjh4941/unity-native-plugin.git?path=/Packages/com.jonghyunkim.nativetoolkit#1.15.0
 - Click "install".
 - Requirements:
   - Unity 6+ (Android: 6000.0.61f1, 6000.3.1f1, 6000.4.1f1 or later)
@@ -221,15 +237,8 @@ Since 1.14.0 every iOS feature runs on native-toolkit's C ABI 2.0.0. The iOS typ
 
 - macOS sample
   - The sample UI appears in the Game view.
-  - From Build Profiles, run "macOS Profile" -> Build.
-  - Tools -> Native Toolkit -> macOS -> Configure Xcode Project.
-  <p align="center">
-    <img src="images/editor/MacConfigureXcodeProject.png" alt="MacConfigureXcodeProject" width="720" />
-  </p>
-
-  - Click "Browse" and select the built macOS project.
-  - Click "Run: Add UnityMacNativeToolkit.xcframework" to add NativeToolkit libraries.
-  - Install the sample app from Xcode.
+  - From Build Profiles, run "macOS Profile" -> Build (Create Xcode Project is on). The built Xcode project already links and embeds the NativeToolkit libraries.
+  - Build and run the sample app in Xcode.
     - <a href="https://developer.apple.com/xcode" target="_blank" rel="noopener noreferrer">Reference</a>
 
 # API Usage

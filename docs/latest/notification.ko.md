@@ -46,16 +46,18 @@
   - [쿼리](#쿼리)
   - [이벤트 수신](#이벤트-수신-1)
 - [macOS](#macos)
-  - [지원 기능](#지원-기능-1)
+  - [1.15.0 변경 사항](#1150-변경-사항)
+  - [지원 기능](#지원-기능-2)
   - [기본 설정](#기본-설정-1)
+  - [알림 델리게이트](#알림-델리게이트-1)
   - [권한](#권한-1)
-  - [알림 표시](#알림-표시)
+  - [알림 표시](#알림-표시-1)
   - [업데이트, 취소 및 삭제](#업데이트-취소-및-삭제)
-  - [예약 알림](#예약-알림-1)
+  - [예약 알림](#예약-알림-2)
   - [조회](#조회)
   - [배지](#배지)
   - [카테고리와 액션](#카테고리와-액션)
-  - [이벤트 수신](#이벤트-수신-1)
+  - [이벤트 수신](#이벤트-수신-2)
 
 ---
 
@@ -67,7 +69,7 @@
 
 #### 코드 수정 방법
 
-- Android 코드의 `using JonghyunKim.NativeToolkit.Runtime.Notification;`를 `using JonghyunKim.NativeToolkit.Runtime.Android.Notification;`로 바꿔 주세요. macOS 코드의 줄은 그대로 두세요(해당 타입은 옮겨지지 않았습니다). iOS 타입은 1.14.0에서 옮겨졌습니다([1.14.0 변경 사항](#1140-변경-사항) 참고).
+- Android 코드의 `using JonghyunKim.NativeToolkit.Runtime.Notification;`를 `using JonghyunKim.NativeToolkit.Runtime.Android.Notification;`로 바꿔 주세요. macOS 코드의 줄은 그대로 두세요(해당 타입은 옮겨지지 않았습니다). macOS 타입도 1.15.0에서 옮겨졌습니다([1.15.0 변경 사항](#1150-변경-사항) 참고). iOS 타입은 1.14.0에서 옮겨졌습니다([1.14.0 변경 사항](#1140-변경-사항) 참고).
 - 아래 표의 타입 이름을 바꿔 주세요. Unity는 자동으로 고쳐 주지 않습니다. API Updater는 이 패키지의 타입에 대한 참조를 다시 쓰지 않으므로, 1.12.0의 이름을 그대로 쓰는 스크립트는 컴파일에 실패합니다. 이 페이지의 예처럼 `#if UNITY_ANDROID && !UNITY_EDITOR` 안에 작성한 코드는 Editor에서 컴파일되지 않으므로, 오류는 Android Player를 빌드할 때 처음 나타납니다.
 - 1.12.0의 이름으로 `[SerializeReference]`에 저장한 데이터는 새 타입으로 값과 함께 불러와집니다. 이름이 바뀐 타입은 1.12.0의 이름을 `[MovedFrom]`으로 기록하고 있습니다.
 
@@ -789,10 +791,10 @@ bool isScheduled = AndroidNotificationManager.Instance.IsNotificationScheduled(1
 
 #### 코드 수정 방법
 
-- iOS 코드의 `using JonghyunKim.NativeToolkit.Runtime.Notification;`를 `using JonghyunKim.NativeToolkit.Runtime.iOS.Notification;`로 바꿔 주세요. macOS 코드의 줄은 그대로 두세요(macOS 타입은 옮겨지지 않았습니다).
+- iOS 코드의 `using JonghyunKim.NativeToolkit.Runtime.Notification;`를 `using JonghyunKim.NativeToolkit.Runtime.iOS.Notification;`로 바꿔 주세요. macOS 코드의 줄은 그대로 두세요(macOS 타입은 옮겨지지 않았습니다). macOS 타입도 1.15.0에서 옮겨졌습니다([1.15.0 변경 사항](#1150-변경-사항) 참고).
 - iOS 코드에서 아래 표의 페이로드 타입 5개의 이름을 바꿔 주세요. `IosNotificationJsonBuilder`는 새 타입만 받습니다. Unity는 자동으로 고쳐 주지 않습니다. API Updater는 이 패키지의 타입에 대한 참조를 다시 쓰지 않으므로, 1.13.0의 네임스페이스나 이름을 그대로 쓰는 스크립트는 컴파일에 실패합니다. 이 페이지의 예처럼 `#if UNITY_IOS && !UNITY_EDITOR` 안에 작성한 코드는 Editor에서 컴파일되지 않으므로, 오류는 iOS Player를 빌드할 때 처음 나타납니다.
-- 새 타입의 필드와 기본값은 이전 타입과 같고, Builder가 만드는 JSON도 바뀌지 않습니다. 이전 타입은 macOS용으로 그대로 남아 있습니다. 하나의 페이로드를 iOS와 macOS의 Builder 양쪽에 넘기고 있었다면, 각 타입으로 값을 따로 만들어 주세요.
-- 그 밖의 iOS 알림 타입은 이름이 그대로이고 네임스페이스만 옮겨졌습니다. 이 타입들은 1.13.0의 네임스페이스를 `[MovedFrom]`으로 기록하고 있으므로, `[SerializeReference]`에 저장한 데이터는 지금도 불러올 수 있습니다. 이름이 바뀐 타입 5개에는 `[MovedFrom]`이 없습니다(이전 타입이 macOS용으로 남아 있기 때문입니다). 이전 타입으로 `[SerializeReference]`에 저장한 데이터는 새 타입으로 옮겨지지 않습니다.
+- 새 타입의 필드와 기본값은 이전 타입과 같고, Builder가 만드는 JSON도 바뀌지 않습니다. 이전 타입은 macOS용으로 그대로 남아 있습니다(1.15.0에서 macOS 타입도 `Mac`이 붙은 이름으로 바뀌었습니다. [1.15.0 변경 사항](#1150-변경-사항) 참고). 하나의 페이로드를 iOS와 macOS의 Builder 양쪽에 넘기고 있었다면, 각 타입으로 값을 따로 만들어 주세요.
+- 그 밖의 iOS 알림 타입은 이름이 그대로이고 네임스페이스만 옮겨졌습니다. 이 타입들은 1.13.0의 네임스페이스를 `[MovedFrom]`으로 기록하고 있으므로, `[SerializeReference]`에 저장한 데이터는 지금도 불러올 수 있습니다. 이름이 바뀐 타입 5개에는 `[MovedFrom]`이 없습니다(이전 타입이 macOS용으로 남아 있기 때문입니다). 이전 타입으로 `[SerializeReference]`에 저장한 데이터는 새 타입으로 옮겨지지 않습니다. 1.15.0부터는 이전 이름으로 `[SerializeReference]`에 저장한 값이 macOS의 `Mac`이 붙은 타입(`MacNotificationContentPayload` 등)으로 읽히며, iOS의 `Ios`가 붙은 타입이 되지는 않습니다. `LocationTriggerPayload`로 저장한 값은 읽을 수 없습니다.
 
 이름이 바뀐 타입입니다(iOS만). `IosNotificationManager`, `IosNotificationJsonBuilder`와 그 밖의 `IosNotification*` 타입은 이름이 그대로이고 네임스페이스만 옮겨졌습니다.
 
@@ -1105,7 +1107,7 @@ Windows 알림은 `WindowsNotificationManager`를 통해 제공됩니다. 샘플
 
 1.12.0부터 Windows 알림은 native-toolkit의 C ABI 2.0.0(`windows-native-toolkit-capi-2.0.0.dll`)으로 동작합니다. 메서드, 이벤트, JSON 페이로드와 그 단위는 바뀌지 않았습니다. 1.11.0과 다른 점은 다음과 같습니다.
 
-- **네임스페이스.** `WindowsNotificationManager`와 페이로드·빌더·결과 타입은 `JonghyunKim.NativeToolkit.Runtime.Windows.Notification`에 있습니다. Windows 코드의 `using JonghyunKim.NativeToolkit.Runtime.Notification;`를 바꿔 주세요. iOS / macOS 타입의 네임스페이스는 그대로입니다. Android 타입은 1.13.0에서 `JonghyunKim.NativeToolkit.Runtime.Android.Notification`으로 옮겨졌습니다([1.13.0 변경 사항](#1130-변경-사항) 참고).
+- **네임스페이스.** `WindowsNotificationManager`와 페이로드·빌더·결과 타입은 `JonghyunKim.NativeToolkit.Runtime.Windows.Notification`에 있습니다. Windows 코드의 `using JonghyunKim.NativeToolkit.Runtime.Notification;`를 바꿔 주세요. iOS / macOS 타입의 네임스페이스는 그대로입니다(macOS 타입은 1.15.0에서 옮겨졌습니다. [1.15.0 변경 사항](#1150-변경-사항) 참고). Android 타입은 1.13.0에서 `JonghyunKim.NativeToolkit.Runtime.Android.Notification`으로 옮겨졌습니다([1.13.0 변경 사항](#1130-변경-사항) 참고).
 - **클릭이 전달됩니다.** 패키지화하지 않은 앱(Unity의 Windows 스탠드얼론 빌드는 모두 해당)에서 앱이 실행 중일 때 알림이나 그 버튼을 클릭하면 `NotificationInvoked`가 발생합니다. 1.11.0에서는 클릭이 전달되지 않았습니다. 앱이 실행 중이 아닐 때 클릭하면 앱이 시작되고, `Initialize` 후에 클릭이 한 번 전달됩니다.
 - **등록.** `Initialize`는 `HKCU\Software\Classes\AppUserModelId\<displayName>\CustomActivator`도 기록하며, 이를 통해 클릭이 이 실행 파일로 전달됩니다. **같은 `displayName`을 쓰는 앱끼리는 클릭을 서로 가져갑니다.** 빌드마다 다른 표시 이름을 사용해 주세요.
 - **오류 코드 `-4`**("Native library unavailable"). `Initialize`만 반환합니다. 네이티브 라이브러리가 없거나, 함수가 없거나, 불러올 수 없거나, C ABI 2.x가 아닐 때입니다. Manager가 만들어지지 않으므로 이후 작업은 `1`로 실패합니다.
@@ -1419,6 +1421,82 @@ private void OnNotificationInvoked(string argsJson)
 
 macOS 알림은 `MacNotificationManager`를 통해 제공됩니다. 샘플 씬에서는 권한 흐름, 즉시 알림, 예약 알림, 카테고리와 액션 등록, 배지 관리, 조회 작업을 확인할 수 있습니다.
 
+### 1.15.0 변경 사항
+
+1.15.0부터 macOS 알림은 1.x의 Unity용 브리지가 아니라 native-toolkit의 C ABI 2.0.0(`mac-native-toolkit-capi-2.0.0.xcframework`)으로 동작합니다. `MacNotificationManager`의 메서드, 이벤트, `Operation*` 상수, 1.14.0의 오류 번호는 바뀌지 않았고(사용할 수 없을 때의 -1이 추가되었습니다), 지금도 `MacNotificationJsonBuilder`로 만든 JSON을 받습니다. Builder가 만드는 JSON은 1.14.0과 같은 규칙으로 읽습니다(직접 만든 JSON을 읽는 방법의 차이는 아래 표에 있습니다). 고쳐야 할 것과 1.14.0과 다른 점은 다음과 같습니다.
+
+#### 코드 수정 방법
+
+- macOS 코드의 `using JonghyunKim.NativeToolkit.Runtime.Notification;`를 `using JonghyunKim.NativeToolkit.Runtime.macOS.Notification;`로 바꿔 주세요. `MacNotificationManager`, `MacNotificationJsonBuilder`, 결과와 카테고리 타입 등 macOS 알림 타입은 모두 이 네임스페이스로 옮겨졌습니다. 이전 네임스페이스 `JonghyunKim.NativeToolkit.Runtime.Notification`는 제거되었습니다. 이전 `using` 줄은 어느 OS용 코드에서든 컴파일 오류가 됩니다. macOS 코드에서는 위와 같이 바꾸고, Mac 타입을 쓰지 않는 코드(1.13.0·1.14.0의 안내에 따라 Android·iOS·Windows 코드에 남겨 둔 줄 등)에서는 지워 주세요.
+- 아래 표의 페이로드 타입 4개의 이름을 바꿔 주세요. `MacNotificationJsonBuilder`는 새 타입만 받습니다. 새 타입의 필드와 기본값은 이전 타입과 같고, Builder가 만드는 JSON도 바뀌지 않습니다. Unity는 자동으로 고쳐 주지 않습니다. API Updater는 이 패키지의 타입에 대한 참조를 다시 쓰지 않으므로, 이전 네임스페이스나 이름을 그대로 쓰는 스크립트는 컴파일에 실패합니다. 이 페이지의 예처럼 `#if UNITY_STANDALONE_OSX && !UNITY_EDITOR` 안에 작성한 코드는 macOS Player를 빌드할 때만 컴파일되므로, 오류는 그때 처음 나타납니다.
+- 이전 이름으로 `[SerializeReference]`에 저장한 페이로드 값은 새 타입으로 불러옵니다. 네임스페이스만 옮겨진 타입도 이전 네임스페이스를 `[MovedFrom]`으로 기록하고 있습니다.
+
+이름이 바뀐 타입과 없어진 타입입니다. 1.14.0의 타입은 `JonghyunKim.NativeToolkit.Runtime.Notification`, 1.15.0의 타입은 `JonghyunKim.NativeToolkit.Runtime.macOS.Notification`에 있습니다.
+
+| 1.14.0 | 1.15.0 |
+| --- | --- |
+| `NotificationContentPayload` | `MacNotificationContentPayload` |
+| `NotificationAttachmentPayload` | `MacNotificationAttachmentPayload` |
+| `TimeIntervalTriggerPayload` | `MacTimeIntervalTriggerPayload` |
+| `CalendarTriggerPayload` | `MacCalendarTriggerPayload` |
+| `LocationTriggerPayload` | 삭제(macOS에서는 쓸 수 없었습니다. iOS는 `IosLocationTriggerPayload`를 사용합니다) |
+
+#### macOS 전체 기능에 공통인 호환성이 깨지는 변경
+
+- **1.x 네이티브 라이브러리를 더 이상 포함하지 않습니다.** `UnityMacPlugin.framework`(1.x의 Unity용 브리지)를 제거했습니다. 패키지에 포함된 것은 `mac-native-toolkit-2.0.0.xcframework`와 `mac-native-toolkit-capi-2.0.0.xcframework`(native-toolkit의 C ABI 2.0.0)입니다. 1.x 브리지를 직접 호출하던 코드는 동작하지 않습니다. 1.14.0의 "Configure Xcode Project"를 적용한 프로젝트처럼 1.x 라이브러리(`unity-mac-native-toolkit-1.3.0.xcframework`)를 계속 참조하는 Xcode 프로젝트에 "Append"로 내보내면 빌드가 중단됩니다. "Replace"로 내보내거나 새 폴더로 내보내 주세요.
+- **"Configure Xcode Project"가 없어졌습니다.** 메뉴 Tools > Native Toolkit > macOS > Configure Xcode Project와 그 창, 공개 `MacFrameworkPatcher`를 삭제했습니다. 내보낼 때마다 빌드 후 처리가 두 라이브러리의 링크와 임베드, 알림 준비(`Main.cpp`)를 합니다.
+- **"Create Xcode Project"가 필요합니다.** macOS 빌드는 Build Profile(또는 Build Settings)의 Create Xcode Project를 켜고, 내보낸 Xcode 프로젝트에서 앱을 빌드해 주세요. macOS Editor에서는 꺼져 있으면 macOS 기능을 쓰지 않는 앱이라도 빌드가 처음에 메시지를 표시하고 중단됩니다. Test Runner가 macOS Player에서 테스트를 실행하기 위해 하는 빌드도 마찬가지입니다(코드에서 읽은 것이며, 확인하지 않았습니다). Windows Editor에서는 빌드가 중단되지 않지만, 만들어진 앱에서는 macOS 기능이 모두 '사용할 수 없음' 실패가 됩니다([macOS 요구 사항](index.ko.md#macos-요구-사항) 참고).
+- **macOS 15.0 이상이 필요합니다.** Player Settings > Other Settings > Minimum macOS Version(또는 사용 중인 빌드 프로필의 같은 설정)이 15.0보다 낮으면 빌드는 메시지를 표시하고 중단됩니다. [macOS 요구 사항](index.ko.md#macos-요구-사항)을 참고해 주세요.
+
+#### 알림 변경 사항
+
+- **알림 델리게이트는 앱이 시작될 때 설정됩니다.** 빌드는 내보낸 Xcode 프로젝트의 `Main.cpp`에 알림 준비를 추가하고, 앱은 시작 초기에 native-toolkit의 알림 델리게이트를 설정합니다(화면에는 아무것도 표시되지 않습니다). 1.14.0에서는 `MacNotificationManager`가 만들어질 때마다 `Awake`에서(`Initialize()`를 통해) 델리게이트를 설정했습니다. 이제는 Manager를 만들어도 이벤트 수신자를 등록할 뿐입니다. 이 패키지만 사용한다면 고칠 것은 없습니다. 이 준비를 빼려면 `NATIVETOOLKIT_MACOS_SKIP_NOTIFICATION_INSTALL`을 정의해 주세요([알림 델리게이트](#알림-델리게이트-1) 참고).
+- **권한이 없을 때의 알림 표시는 실패가 됩니다.** 알림 권한이 없을 때(상태가 authorized, provisional 중 어느 것도 아닐 때. 아직 사용자에게 묻지 않은 때도 포함합니다) `ShowNotification`, `ScheduleNotification`, `UpdateNotification`은 1002(`Notification permission denied.`)를 알리고 아무것도 추가하지 않습니다. 1.14.0은 성공을 알리고 알림을 추가했습니다. 먼저 `HasPermission`을 확인하거나 `RequestPermission`을 호출해 주세요.
+- **호출마다 결과가 전달됩니다.** 1.14.0에서는 첫 결과가 오기 전에 같은 작업을 다시 호출하면 나중 호출의 콜백만 호출되었습니다. 이제는 각 호출의 콜백이 한 번씩 호출되고, 그 뒤에 `NotificationOperationCompleted`가 발생합니다.
+- **앱을 실행시킨 알림의 클릭이 전달됩니다.** 1.14.0에서는 전달되지 않았습니다. 이제는 첫 `MacNotificationManager`를 만든 뒤에 `NotificationActionReceived`(텍스트 입력 액션이면 `NotificationTextInputActionReceived`)로 한 번 전달됩니다.
+- **실패 메시지는 번호마다 고정된 문장이 됩니다.** 1.14.0의 일부 메시지는 이유나 값을 포함했습니다(아래 표 참고). 오류 번호는 바뀌지 않습니다. 실패의 종류는 `ErrorMessage`가 아니라 `ErrorCode`로 구별해 주세요.
+
+#### 1.14.0과의 동작 차이
+
+| 상황 | 1.14.0 | 1.15.0 |
+| --- | --- | --- |
+| 첫 결과가 오기 전에 같은 작업을 다시 호출 | 나중 호출의 콜백만 호출됨. `NotificationOperationCompleted`는 양쪽에서 발생 | 각 호출의 콜백이 한 번씩 호출되고, 그 뒤에 `NotificationOperationCompleted` |
+| 알림 권한이 없을 때의 `ShowNotification`, `ScheduleNotification`, `UpdateNotification` | 성공하고 알림을 추가함 | 실패: 1002. 아무것도 추가하지 않음 |
+| 앱을 실행시킨 알림의 클릭 | 전달되지 않음 | 첫 `MacNotificationManager`를 만든 뒤에 이벤트로 한 번 전달 |
+| 첫 `MacNotificationManager`를 만들기 전에 온, 알림에 대한 다른 응답 | 전달되지 않은 것으로 보임(확인하지 않았습니다) | 32건까지 보관되고, 첫 Manager를 만든 뒤에 전달 |
+| 이전 실행에서 등록한 카테고리 | 앱이 새 실행에서 카테고리를 등록하면 사라짐 | 남음(등록한 카테고리가 추가됨) |
+| `UpdateNotification`의, 반복하지 않는 1초 미만의 시간 간격 | 그 초가 지난 뒤에 전달됨 | 바로 전달 |
+| 반복하는 60초 미만의 시간 간격(`ShowNotification`, `ScheduleNotification`, `UpdateNotification`), `UpdateNotification`의 0 이하의 시간 간격 | 앱이 비정상 종료됨 | 실패: 1102 |
+| 날짜 항목이 하나도 없는 캘린더 트리거, 범위 밖의 값(13월 등)을 가진 캘린더 트리거 | 성공했지만 예약되지 않음 | 실패: 1102 |
+| 64자를 넘는 `categoryIdentifier`, `userInfo`의 최상위 키 `com.jonghyunkim.nativetoolkit`, `userInfo`의 빈 키 | 성공 | 실패: 1101 |
+| `RemoveCategory`의 64자를 넘는 식별자 | 성공 | 실패: 1103 |
+| `RegisterCategory`의 64자를 넘는 카테고리 식별자 | 확인하지 않았습니다 | 실패: 1103 |
+| 식별자가 빈 액션 | 버튼이 표시된 것으로 보임(확인하지 않았습니다) | 그 액션만 빼고, 나머지는 등록 |
+| 카테고리나 액션의 식별자, `categoryIdentifier`, `userInfo` 키에 포함된 U+0000 | 전체를 그대로 넘김 | 실패: 알림 표시에서는 1101, `RegisterCategory`에서는 1103 |
+| 제목, 부제목, 본문, 액션 제목, 플레이스홀더, `userInfo` 값에 포함된 U+0000 | 전체를 그대로 넘김 | U+0000 앞에서 잘라서 넘김(로그에 경고가 남음) |
+| content의 음수 `badge` | 그대로 넘김 | 배지를 설정하지 않음. 결과는 같은 성공(표시 뒤의 배지 수가 1.14.0과 같은지는 확인하지 않았습니다) |
+| 1.14.0으로 보낸 알림이나 이 패키지가 보내지 않은 알림에 대한 응답(앱에 다른 알림 델리게이트가 있을 때) | 이벤트가 발생함 | 그 델리게이트로 넘어가고, 이벤트는 발생하지 않음(확인하지 않았습니다) |
+| 예외를 던지는 콜백 | `NotificationOperationCompleted`가 발생하지 않음 | `NotificationOperationCompleted`는 발생 |
+| Editor에서 호출 | 콜백이 호출되지 않음 | 다음 프레임에 실패: -1. `HasPermission`은 false |
+| BOM으로 시작하는 JSON, 64단을 넘는 중첩, 사용하지 않는 키의 읽을 수 없는 수(`1e400` 등), int32에 들어가지 않는 정수(content의 `"badge": 2147483648` 등). `MacNotificationJsonBuilder`가 만드는 JSON에는 나오지 않습니다 | 읽었음(`badge`의 2147483648은 그대로 OS에 넘겼음) | 1301, 1101, 1102로 실패할 수 있습니다. `"badge": 2147483648`은 1101입니다. 코드에서 읽은 것이며, 확인하지 않았습니다 |
+| 제목(상한 128자)이나 본문(상한 1024자)이 상한을 넘고, 이모지(서로게이트 쌍)나 결합 문자 등 Swift와 C#에서 세는 방법이 다를 수 있는 문자를 포함하며, trigger의 오류나 권한 부족도 있음 | 1101 | 1101보다 먼저 1102(trigger)나 1002(권한)가 전달될 수 있습니다. 예를 들어 U+1F600 이모지를 129개 늘어놓은 제목과 `{"type":"timeInterval","seconds":0,"repeats":false}` trigger의 `ShowNotification`은 1102입니다. 코드에서 읽은 것이며, 확인하지 않았습니다 |
+
+`ErrorMessage`가 바뀐 번호입니다.
+
+| `ErrorCode` | 1.14.0 | 1.15.0 |
+| --- | --- | --- |
+| 1001 | `Unsupported OS. Requires <버전> or later.` | `Unsupported OS.` |
+| 1101 | `Invalid notification content: <이유>` | `Invalid notification content.` |
+| 1102 | `Invalid notification trigger: <이유>` | `Invalid notification trigger.` |
+| 1103 | `Invalid notification category: <이유>` | `Invalid notification category.` |
+| -1 | (없음) | `Notification is not available yet on this build.` C ABI를 쓸 수 없음(Editor나, 내보내기 후 처리가 닿지 않은 빌드) |
+
+다른 번호의 메시지는 바뀌지 않습니다: 1002 `Notification permission denied.`, 1003 `Failed to request notification permission.`, 1201 `Failed to add notification request.`, 1204 `Failed to set badge count.`, 1205 `Failed to open notification settings.`, 1999 `Unknown notification error.`, 읽을 수 없는 JSON의 1301 `Failed to parse JSON: <이유>`(이유의 문장도 1.14.0과 같습니다). 1.14.0의 번호에 해당하지 않는 실패는 1999가 됩니다. `RequestPermission`에서 사용자가 거부했을 때는 지금도 1003입니다.
+
+바뀌지 않은 것: 메서드, 이벤트, `Operation*` 상수, 1.14.0의 오류 번호(-1이 추가되었습니다). Builder가 만드는 JSON과 그 JSON을 읽는 방법(`id`와 `title`은 필수). `UpdateNotification(identifier, contentJson, …)`은 지금도 `identifier`를 사용하지 않습니다. content의 `id` 알림을 추가하거나 교체하고, `identifier`의 알림은 그대로 남습니다. `CancelNotification`과 `CancelAllNotifications`는 예약만 취소하고 전달된 알림은 남깁니다. `ShowNotification`과 `ScheduleNotification`의 1초 미만 시간 간격과 트리거가 없는 `ScheduleNotification`은 1102, `SetBadgeCount`의 음수는 1204, `RemoveCategory("")`는 1103. 텍스트 입력이 아닌 액션의 플레이스홀더는 무시되는 것. `GetScheduledNotifications`와 `GetDeliveredNotifications`의 JSON 키(`identifier`, `title`, `body`, 전달된 알림만 `date`)와 날짜 형식(UTC의 ISO 8601), `GetAuthorizationStatus`의 JSON. `UserInfo` 값의 `/`가 `\/` 형태로 전달되는 것. Manager를 파기한 뒤에도 콜백이 호출되는 것.
+
+<!-- 根拠（2026-12-02）: artifact/macos/notification/designs/2026-12-02-macos-notification-cabi-design-v3.md の 3 章と 6 章、results/2026-12-02-macos-notification-cabi-result-v1.md、VM の項目の表 v4 の 8 章（1.x の記録）と 10.4（2.0.0 の記録）。VM で確かめた違い: 権限が無いときの 1002、繰り返しの 60 秒未満と calendar の 1102、同じ操作の 2 回の呼び出し、65 文字の RemoveCategory・categoryIdentifier、予約のキーと空のキー、前の起動のカテゴリ、起動のクリック。確かめていないもの: 印の無い古い通知と前の delegate、RegisterCategory の 65 文字の 1.x、空の id の action の 1.x、負の badge の表示の後、最初の Manager の前の応答の 1.x。文言は Runtime/macOS/Notification/MacNotificationCApi.cs の Message と、native-toolkit 8f06a8a1 の NotificationDomainError.swift の errorMessage を照らした。update の identifier を使わないことは段 4 の計画 v1 の Q-1（利用者の判断、2026-12-02） -->
+
 ### 지원 기능
 
 - 권한 요청 / 인증 상태 확인 / 시스템 알림 설정 열기
@@ -1434,9 +1512,31 @@ macOS 알림은 `MacNotificationManager`를 통해 제공됩니다. 샘플 씬�
 ```csharp
 // Guard: macOS Standalone 전용. 에디터에서의 네이티브 호출을 방지합니다.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Notification;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Notification;
 #endif
 ```
+
+---
+
+### 알림 델리게이트
+
+빌드는 내보낸 Xcode 프로젝트의 `Main.cpp`에 알림 준비를 추가하고, 앱은 시작 초기에 native-toolkit의 알림 델리게이트를 설정합니다(화면에는 아무것도 표시되지 않습니다). 이를 위해 호출할 것은 없습니다. 앱을 실행시킨 알림의 클릭은 첫 `MacNotificationManager`를 만든 뒤에 `NotificationActionReceived`(텍스트 입력 액션이면 `NotificationTextInputActionReceived`)로 전달됩니다. `MacNotificationManager.Instance`를 처음 읽은 직후에 이벤트를 구독해 주세요. 다른 빌드 처리도 `Main.cpp`를 바꾸는 경우에는 `PlayerMain(argc, argv)` 호출을 하나만 남겨 주세요. 남지 않으면 빌드는 메시지를 표시하고 중단됩니다(`NATIVETOOLKIT_MACOS_SKIP_NOTIFICATION_INSTALL`을 정의하면 준비를 추가하지 않고 빌드할 수 있습니다).
+
+라이브러리의 델리게이트는 그때까지의 델리게이트 앞에 들어가고, 그때까지의 델리게이트는 이 패키지가 보내지 않은 알림을 계속 받습니다. 앱이 시작된 뒤에 다른 코드가 자신의 알림 델리게이트를 설정한다면, 그 뒤에 Unity 메인 스레드에서 `MacNotificationManager.Instance.Initialize()`를 호출해 주세요. `Initialize()`는 이 패키지의 델리게이트를 다시 설정합니다. macOS에서 다른 알림 델리게이트와 함께 쓰는 형태는 확인하지 않았습니다.
+
+빌드가 알림 준비를 추가하지 않게 하려면, Player Settings > Other Settings > Scripting Define Symbols(Standalone 탭. Windows와 Linux Player에도 적용됩니다)나 빌드에 사용하는 빌드 프로필의 Scripting Defines에 `NATIVETOOLKIT_MACOS_SKIP_NOTIFICATION_INSTALL`을 추가해 주세요. 빌드는 `Main.cpp`에 준비를 추가하지 않습니다(이전 내보내기가 추가한 준비는 제거합니다). 이 패키지로 알림을 표시하기 전, 또는 알림의 클릭을 받기 전에 Unity 메인 스레드에서 `Initialize()`를 호출해 주세요. 델리게이트가 설정될 때까지 Manager는 이벤트 수신자를 등록할 수 없으므로, `NotificationActionReceived`와 `NotificationTextInputActionReceived`는 발생하지 않습니다. 또한 다른 알림 델리게이트가 없으면, `Initialize()`를 호출할 때까지 앱이 앞에 있는 동안 표시한 알림은 나타나지 않을 것으로 보입니다(`ShowNotification`은 성공을 알립니다). macOS는 델리게이트가 없으면 앞에 있는 앱의 알림을 표시하지 않으며, 1.14.0에서는 `Awake`가 델리게이트를 설정했기 때문입니다. 이는 코드와 macOS의 규칙에서 읽은 것이며, 가상 머신에서는 확인하지 않았습니다. 앱을 실행시킨 알림의 클릭은 전달되지 않을 것으로 보입니다(확인하지 않았습니다).
+
+```csharp
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+// Call on Unity's main thread: with NATIVETOOLKIT_MACOS_SKIP_NOTIFICATION_INSTALL,
+// or after other code has set its own notification delegate.
+MacNotificationManager.Instance.Initialize();
+#endif
+```
+
+> **참고:** 빌드 프로필의 Scripting Defines는 Player Settings의 정의에 더해집니다. Player Settings에 정의가 있으면, 빌드 프로필에서 빼도 없어지지 않습니다.
+
+<!-- 根拠（2026-12-02）: Editor/macOS/MacXcodeProjectSetup.cs（NATIVETOOLKIT_MACOS_SKIP_NOTIFICATION_INSTALL で Main.cpp の塊を足さず、前の書き出しの塊を外す）と MacMainCppPatch.cs。ビルドプロファイルの Scripting Defines の経路は 3-S の結果 V-4（Test macOS SkipInstall Profile、VM で delegate=<none>）で確かめた。Player Settings の経路と、SKIP で Initialize() を呼んだ後のイベントは VM で流していません。Initialize() と受け手の登録は Runtime/macOS/Notification/MacNotificationManager.cs（Awake は受け手だけ、主スレッドの外は install しない）。前のデリゲートへの受け渡しは Notification.h の ntk_notification_install の説明と native-toolkit の NotificationDelegateRouter.swift。SKIP のときの起動のクリックは設計 v3 の D-15 -->
 
 ---
 
@@ -1490,7 +1590,7 @@ MacNotificationManager.Instance.OpenSettings(result =>
 
 ```csharp
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-var content = new NotificationContentPayload
+var content = new MacNotificationContentPayload
 {
     id = "mac-sample-notification",
     title = "Energy Refilled",
@@ -1520,13 +1620,13 @@ MacNotificationManager.Instance.ShowNotification(contentJson, null, result =>
 
 ```csharp
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-var content = new NotificationContentPayload
+var content = new MacNotificationContentPayload
 {
     id = "mac-sample-notification",
     title = "Guild Battle Countdown",
     body = "Your team queue opens in 5 seconds. Rally your party and get ready."
 };
-var trigger = new TimeIntervalTriggerPayload { interval = 5.0, repeats = false };
+var trigger = new MacTimeIntervalTriggerPayload { interval = 5.0, repeats = false };
 var contentJson = MacNotificationJsonBuilder.BuildContentJson(content);
 var triggerJson = MacNotificationJsonBuilder.BuildTimeIntervalTriggerJson(trigger);
 MacNotificationManager.Instance.ShowNotification(contentJson, triggerJson, result =>
@@ -1545,13 +1645,13 @@ MacNotificationManager.Instance.ShowNotification(contentJson, triggerJson, resul
 ```csharp
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
 var now = DateTime.Now.AddMinutes(1);
-var content = new NotificationContentPayload
+var content = new MacNotificationContentPayload
 {
     id = "mac-sample-notification",
     title = "Daily Reward Ready",
     body = "Your login streak chest is ready in town. Claim it before reset."
 };
-var trigger = new CalendarTriggerPayload
+var trigger = new MacCalendarTriggerPayload
 {
     year = now.Year,
     month = now.Month,
@@ -1580,9 +1680,11 @@ MacNotificationManager.Instance.ShowNotification(contentJson, triggerJson, resul
 
 #### 업데이트
 
+`UpdateNotification`은 첫 번째 인수 `identifier`를 사용하지 않습니다. content의 `id` 알림을 추가하거나 교체합니다(1.14.0과 같습니다). 교체하려는 알림의 `id`를 content에 넣어 주세요.
+
 ```csharp
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-var content = new NotificationContentPayload
+var content = new MacNotificationContentPayload
 {
     id = "mac-sample-notification",
     title = "Town Entry Bonus",
@@ -1634,13 +1736,13 @@ MacNotificationManager.Instance.RemoveAllDeliveredNotifications();
 
 ```csharp
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-var content = new NotificationContentPayload
+var content = new MacNotificationContentPayload
 {
     id = "mac-sample-notification",
     title = "Guild Battle Starts Soon",
     body = "Battle queue opens in 10 seconds. Finalize your loadout and deploy."
 };
-var trigger = new TimeIntervalTriggerPayload { interval = 10.0, repeats = false };
+var trigger = new MacTimeIntervalTriggerPayload { interval = 10.0, repeats = false };
 var contentJson = MacNotificationJsonBuilder.BuildContentJson(content);
 var triggerJson = MacNotificationJsonBuilder.BuildTimeIntervalTriggerJson(trigger);
 MacNotificationManager.Instance.ScheduleNotification(contentJson, triggerJson, result =>
@@ -1655,13 +1757,13 @@ MacNotificationManager.Instance.ScheduleNotification(contentJson, triggerJson, r
 ```csharp
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
 var future = DateTime.Now.AddMinutes(1);
-var content = new NotificationContentPayload
+var content = new MacNotificationContentPayload
 {
     id = "mac-sample-notification",
     title = "Daily Reward Window",
     body = "Your daily reward window is open. Check in now to keep your streak."
 };
-var trigger = new CalendarTriggerPayload
+var trigger = new MacCalendarTriggerPayload
 {
     year = future.Year,
     month = future.Month,

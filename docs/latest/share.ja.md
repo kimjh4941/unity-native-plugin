@@ -45,6 +45,7 @@
   - [結果の受信](#結果の受信)
   - [エラーハンドリング](#エラーハンドリング-1)
 - [macOS](#macos)
+  - [1.15.0 での変更](#1150-での変更)
   - [セットアップ](#セットアップ-2)
   - [テキスト共有](#テキスト共有-2)
   - [URL共有](#url共有-2)
@@ -68,7 +69,7 @@
 
 #### コードの直し方
 
-- Android のコードの `using JonghyunKim.NativeToolkit.Runtime.Share;` を `using JonghyunKim.NativeToolkit.Runtime.Android.Share;` に書き換えてください。macOS のコードの行はそのままにしてください（型は移っていません）。iOS の型は 1.14.0 で移りました（[1.14.0 での変更](#1140-での変更)を見てください）。
+- Android のコードの `using JonghyunKim.NativeToolkit.Runtime.Share;` を `using JonghyunKim.NativeToolkit.Runtime.Android.Share;` に書き換えてください。macOS のコードの行はそのままにしてください（型は移っていません）。1.15.0 で macOS の型も移りました（[1.15.0 での変更](#1150-での変更)を見てください）。iOS の型は 1.14.0 で移りました（[1.14.0 での変更](#1140-での変更)を見てください）。
 - 下の表の型の名前を書き換えてください。Unity は自動では直しません。API Updater はこのパッケージの型への参照を書き換えないので、1.12.0 の名前のままのスクリプトはコンパイルに失敗します。このページの例のように `#if UNITY_ANDROID && !UNITY_EDITOR` の中に書いたコードは Editor ではコンパイルされないので、エラーは Android の Player をビルドしたときに初めて出ます。
 - 1.12.0 の名前で `[SerializeReference]` に保存したデータは、新しい型として値ごと読み込まれます。改名した型は、1.12.0 の名前を `[MovedFrom]` で記録しています。
 
@@ -546,7 +547,7 @@ AndroidShareManager.Instance.ShareFile(new AndroidShareFilePayload
 
 #### コードの直し方
 
-- iOS のコードの `using JonghyunKim.NativeToolkit.Runtime.Share;` を `using JonghyunKim.NativeToolkit.Runtime.iOS.Share;` に書き換えてください。macOS のコードの行はそのままにしてください（型は移っていません）。
+- iOS のコードの `using JonghyunKim.NativeToolkit.Runtime.Share;` を `using JonghyunKim.NativeToolkit.Runtime.iOS.Share;` に書き換えてください。macOS のコードの行はそのままにしてください（型は移っていません）。1.15.0 で macOS の型も移りました（[1.15.0 での変更](#1150-での変更)を見てください）。
 - 型の名前は変わりません。`IosShareManager`、`IosShareContentPayload`、`IosShareItem`、`IosShareResult` は名前空間が移っただけです。Unity は `using` を自動では直しません。API Updater はこのパッケージの型への参照を書き換えないので、古い名前空間のままのスクリプトはコンパイルに失敗します。このページの例のように `#if UNITY_IOS || UNITY_EDITOR` の中に書いたコードは Editor でもコンパイルされるので、エラーは Unity がスクリプトをコンパイルした時点で出ます。
 - 古い名前空間で `[SerializeReference]` に保存したデータは、同じ型として値ごと読み込まれます。移った型は、古い名前空間を `[MovedFrom]` で記録しています。
 
@@ -893,15 +894,70 @@ macOS の共有機能は `MacShareManager` を通じて提供されます。2つ
 
 > **注意:** `Share`（ピッカー）は、`NSSharingServicePicker.show(...)` が `mouseDown` イベントコンテキストを要求するため、ボタンクリックなどユーザー起点のアクションから呼び出す必要があります。`ShareViaService` にはこの制約がなく、確定的な結果が必要な場合（例: 常に Mail 経由で共有する）はより信頼できる方法です。
 
+### 1.15.0 での変更
+
+1.15.0 から、macOS の共有機能は 1.x の Unity 向けのブリッジではなく、native-toolkit の C ABI 2.0.0 で動きます。`MacShareManager` の `Share`・`ShareViaService` メソッドと `ShareCompleted` イベント、引数、Payload のフィールド、`MacShareServiceNames` の値、結果のプロパティは変わりません。正しい入力で共有すれば、今までと同じピッカーが開き、名前で指定したサービスが動きます。直すところと、1.14.0 との違いは次のとおりです。
+
+#### コードの直し方
+
+- macOS のコードの `using JonghyunKim.NativeToolkit.Runtime.Share;` を `using JonghyunKim.NativeToolkit.Runtime.macOS.Share;` に書き換えてください。1.14.0 の iOS の変更で「macOS のコードではそのまま」とした行です。古い名前空間 `JonghyunKim.NativeToolkit.Runtime.Share` は無くなりました。古い `using` の行は、どの OS のコードでもコンパイルエラーになります。macOS のコードでは上のとおり書き換え、Mac の型を使わないコード（1.13.0・1.14.0 の案内に従って Android・iOS・Windows のコードに残した行など）では消してください。
+- 型の名前は変わりません。`MacShareManager`、`MacShareContentPayload`、`MacShareItem`、`MacShareResult`、`MacShareServiceNames` は名前空間が移っただけで、フィールド、メソッド、既定値も同じです。Unity は `using` を自動では直しません。API Updater はこのパッケージの型への参照を書き換えないので、古い名前空間のまま Mac の型を使うスクリプトはコンパイルに失敗します。このページの例のように `#if UNITY_STANDALONE_OSX || UNITY_EDITOR` の中に書いたコードは Editor でもコンパイルされるので、エラーは Unity がスクリプトをコンパイルした時点で出ます。`#if UNITY_STANDALONE_OSX && !UNITY_EDITOR` の中に書いたコードは macOS の Player をビルドするときにだけコンパイルされるので、エラーもそのときに初めて出ます。
+- 古い名前空間で `[SerializeReference]` に保存したデータは、同じ型として値ごと読み込まれます。移った型は、古い名前空間を `[MovedFrom]` で記録しています。
+- **`MacShareJsonBuilder` を削除しました。** 1.14.0 では、`MacShareManager` がこのクラス（`BuildShareContentJson`）で Payload から JSON を組み立て、1.x のブリッジに渡していました。今は Manager が Payload をそのままネイティブライブラリに渡すので、この JSON を使うところはありません。このページの例のように、`MacShareContentPayload` を `MacShareManager.Share` か `ShareViaService` に渡してください。JSON の文字列に代わるものはありません。
+
+#### macOS の全機能に共通の破壊的変更
+
+- **1.x のネイティブライブラリを同梱しなくなりました。** `UnityMacPlugin.framework`（1.x の Unity 向けブリッジ）を外しました。パッケージに入っているのは `mac-native-toolkit-2.0.0.xcframework` と `mac-native-toolkit-capi-2.0.0.xcframework`（native-toolkit の C ABI 2.0.0）です。1.x のブリッジを直接呼んでいたコードは動きません。1.14.0 で「Configure Xcode Project」を当てたプロジェクトのように、1.x のライブラリ（`unity-mac-native-toolkit-1.3.0.xcframework`）を参照したままの Xcode プロジェクトに「Append」で書き出すと、ビルドは止まります。「Replace」で書き出すか、新しいフォルダーに書き出してください。
+- **「Configure Xcode Project」は無くなりました。** メニューの Tools > Native Toolkit > macOS > Configure Xcode Project と、そのウィンドウ、公開の `MacFrameworkPatcher` を削除しました。書き出しのたびに、ビルドの後の処理が 2 つのライブラリのリンクと埋め込み、通知の準備（`Main.cpp`）を行います。
+- **「Create Xcode Project」が必要です。** macOS のビルドは、Build Profile（または Build Settings）の Create Xcode Project を有効にして、書き出した Xcode プロジェクトからアプリを組んでください。macOS の Editor では、無効のままだと、macOS の機能を使わないアプリでも、ビルドは最初にメッセージを出して止まります。Test Runner で macOS の Player に向けてテストを走らせるときのビルドも同じです（コードから読んだもので、確かめていません）。Windows の Editor ではビルドは止まりませんが、できたアプリでは macOS の機能がすべて「使えない」の失敗になります（[macOS の要件](index.ja.md#macos-の要件)を見てください）。
+- **macOS 15.0 以降が必要です。** Player Settings > Other Settings > Minimum macOS Version（または使っているビルドプロファイルの同じ設定）が 15.0 より低いと、ビルドはメッセージを出して止まります。[macOS の要件](index.ja.md#macos-の要件)を見てください。
+
+#### 1.14.0 との動作の違い
+
+| 場面 | 1.14.0 | 1.15.0 |
+| --- | --- | --- |
+| 結果が届く前に `Share` をもう一度呼ぶ | 後の呼び出しがコールバックを置き換えました。先のコールバックは呼ばれず、先の結果は `ShareCompleted` にだけ届きました | それぞれの結果は、その呼び出しで渡したコールバックに届きます |
+| ピッカーを出している間に、もう一度 `Share` か `ShareViaService` を呼ぶ | すぐに `A share operation is already in progress.` で失敗しました。項目の URL が正しくないときは、先に `Invalid URL: <URL>.` で失敗しました | ピッカーを閉じる前に `A share operation is already in progress, or the sharing picker could not be shown.` で失敗します。項目の URL が正しくなくても、この文です（payload が null か `items` が空なら、今までどおり `No shareable items were provided.` です） |
+| 結果を報告しないサービスをユーザーが選んだ後 | 以後の `Share` と `ShareViaService` は `A share operation is already in progress.` で失敗しました | 以後も失敗し、文は `A share operation is already in progress, or the sharing picker could not be shown.` です。確かめていません |
+| ピッカーを出している間に `MacDialogManager.ShowDialog` を呼ぶ | アラートはすぐに出て、出たときにピッカーは閉じました。結果はダイアログ、共有の順に届きました | アラートはピッカーが閉じるまで出ません。結果は共有、ダイアログの順に届きます |
+| アプリが前面にないときに `ShareViaService` を呼ぶ | 前面かどうかを見ずにサービスを動かしました（無いサービスなら `Sharing service unavailable: <名前>.`） | `The app is not in the foreground.` で失敗します |
+| アプリは前面にあるが、見える窓が無いときに `ShareViaService` を呼ぶ | 窓を見ずにサービスを動かしました | `The app is not in the foreground.` で失敗する見込みです。確かめていません |
+| アプリが前面にないときに、正しくない URL の項目で `Share` を呼ぶ | `Invalid URL: <URL>.` | `No key window available to anchor the sharing picker.`（前面かどうかを先に見ます） |
+| 窓を Dock にしまったとき、または窓が別の Space にあるときに `Share` を呼ぶ | 主の窓が残っていれば、それを基点にピッカーを出そうとしました | ピッカーは出ず、`No key window available to anchor the sharing picker.` で失敗します。確かめていません |
+| アプリ自身のモーダルの窓が出ている間に `Share` を呼ぶ | ピッカーを出しました | `A share operation is already in progress, or the sharing picker could not be shown.` で失敗する見込みです。確かめていません |
+| `ShareCompleted` の購読者が例外を投げる | 例外をログに出し、その呼び出しのコールバックは呼ばれませんでした | 例外をログに出し、その呼び出しのコールバックも呼びます |
+| すべての項目が除かれる共有（null の項目だけなど）を呼び、結果が届く前に `MacShareManager` を破棄して作り直す | 結果は、届いた時点の Manager の `ShareCompleted` に出ました | 結果は、呼んだ時点の Manager の `ShareCompleted` に出ます。確かめていません |
+| null の項目、`type` が `text`・`url`・`image`・`file` のどれでもない項目、`value` が null の項目 | 黙って除きました | 同じく除き、ログに警告を出します。警告に出るのは項目の数と `type` だけで、値は出ません |
+| null を含む `excludedServiceTitles` か `recipients` | 一覧ごと黙って無視しました | 同じく一覧ごと無視し、ログに警告を出します |
+| 項目の `value`、`subject`、`excludedServiceTitles`、`recipients`、サービスの名前に U+0000 がある | 全体が渡りました | その文字のところで切れ、ログに警告を出します |
+
+失敗のときの `ErrorMessage` の文は次のように変わりました。
+
+| 場面 | 1.14.0 | 1.15.0 |
+| --- | --- | --- |
+| `MacShareItem.Url` が正しい URL でない | `Invalid URL: <URL>.` | `Invalid URL.` |
+| `MacShareItem.Image` を画像として読み込めない（ファイルが無い場合も含む） | `Failed to load image at path: <パス>.` | `Failed to load image.` |
+| `MacShareItem.File` のファイルが無い | `File not found at path: <パス>.` | `File not found.` |
+| 先の共有が終わっていない、またはピッカーを出せない | `A share operation is already in progress.` | `A share operation is already in progress, or the sharing picker could not be shown.` |
+| ユーザーが選んだサービスが失敗した | `Failed to share: <理由>` | `Failed to share: the sharing service failed.` |
+| アプリが前面にないときの `ShareViaService` | — | `The app is not in the foreground.` |
+| ネイティブライブラリが項目を受け付けなかった | — | `Invalid share item.` |
+| ネイティブライブラリが要求を受け付けなかった | — | `Failed to share: the request was rejected (<エラーの名前>).` |
+| そのほかのエラー | — | `Failed to share: <エラーの名前>.`（例: `Failed to share: UNKNOWN.`） |
+
+「—」は 1.15.0 で増えた文です。ネイティブライブラリはエラーの種類しか返さないので、入力の URL やパスは文に入りません。サービスの名前は、今までどおり `Sharing service unavailable: <名前>.` に入ります。
+
+変わらないもの: payload が null か `items` が空なら `No shareable items were provided.` で失敗します。上の項目を除いて何も残らないときも同じです。`ShareViaService` のサービスの名前が null か空なら `Sharing service name must not be empty.`、無いサービスなら `Sharing service unavailable: <名前>.` で失敗します。アプリが前面にないときの `Share` は `No key window available to anchor the sharing picker.` で失敗します。空白だけの `subject` は省きます。Editor ではどの共有も `macOS share is only available on a macOS Standalone player.` で失敗します。結果は `Share` と `ShareViaService` から戻った後に、`ShareCompleted`、呼び出しごとのコールバックの順で届きます。ユーザーのキャンセルは `Completed = false`、`ServiceName = null` の成功です。ネイティブライブラリが結果を返す前に `MacShareManager` を破棄すると、その呼び出しのコールバックは呼ばれず、結果は返った時点の Manager の `ShareCompleted` に出ます（Manager が無ければ出ません）。結果が返った後、Unity が次の `Update` で届ける前に破棄した場合は、返った時点の Manager（破棄した Manager）の `ShareCompleted` と、その呼び出しのコールバックが、どちらも 1 回呼ばれます。作り直した Manager の `ShareCompleted` には出ません。Manager を破棄した後に呼ばれても困らないハンドラーにしてください。
+
 ### セットアップ
 
 #### 名前空間のインポート
 
-`MacShareManager` は macOS Standalone ビルドターゲットが選択されている限り、エディタを含めてコンパイルされます。エディタや非 macOS プレイヤー上で `Share` や `ShareViaService` を呼び出してもクラッシュせず、代わりに即座に失敗結果が返ります（[エラーハンドリング](#エラーハンドリング-2)を参照）。
+`MacShareManager` は macOS の Player と Editor（`UNITY_STANDALONE_OSX || UNITY_EDITOR`）でコンパイルされるので、このページの例はビルドターゲットに関係なく Editor でもコンパイルできます。Editor では `Share` と `ShareViaService` は何も表示せず、`macOS share is only available on a macOS Standalone player.` の失敗が届きます（[エラーハンドリング](#エラーハンドリング-2)を参照）。
 
 ```csharp
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Share;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Share;
 #endif
 ```
 
@@ -1152,21 +1208,21 @@ MacShareManager.Instance.Share(new MacShareContentPayload
 });
 
 // 無効なURL文字列: ネイティブ側の検証エラーで失敗します。
-// ErrorMessage: "Invalid URL: not a valid url."
+// ErrorMessage: "Invalid URL."
 MacShareManager.Instance.Share(new MacShareContentPayload
 {
     items = new[] { MacShareItem.Url("not a valid url") }
 });
 
 // ファイル不在: ネイティブ側がファイルを見つけられない場合に失敗します。
-// ErrorMessage: "File not found at path: /nonexistent/share-missing.txt."
+// ErrorMessage: "File not found."
 MacShareManager.Instance.Share(new MacShareContentPayload
 {
     items = new[] { MacShareItem.File("/nonexistent/share-missing.txt") }
 });
 
 // 画像不在: ネイティブ側が画像を読み込めない場合に失敗します。
-// ErrorMessage: "Failed to load image at path: /nonexistent/share-missing.png."
+// ErrorMessage: "Failed to load image."
 MacShareManager.Instance.Share(new MacShareContentPayload
 {
     items = new[] { MacShareItem.Image("/nonexistent/share-missing.png") }

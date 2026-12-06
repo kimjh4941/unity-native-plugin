@@ -62,6 +62,7 @@ Language:
   - [Receive Events](#receive-events-1)
   - [Error Handling](#error-handling-1)
 - [macOS](#macos)
+  - [Changes in 1.15.0](#changes-in-1150)
   - [Setup](#setup-2)
   - [Pasteboard Scopes](#pasteboard-scopes-1)
   - [Copy Plain Text](#copy-plain-text-2)
@@ -121,7 +122,7 @@ Since 1.13.0 the Android clipboard runs on native-toolkit's C ABI 2.0.0 (`androi
 
 #### Updating your code
 
-- Replace `using JonghyunKim.NativeToolkit.Runtime.Clipboard;` with `using JonghyunKim.NativeToolkit.Runtime.Android.Clipboard;` in your Android code. Keep the old line in macOS code: its types did not move. The iOS types moved in 1.14.0 (see [Changes in 1.14.0](#changes-in-1140)).
+- Replace `using JonghyunKim.NativeToolkit.Runtime.Clipboard;` with `using JonghyunKim.NativeToolkit.Runtime.Android.Clipboard;` in your Android code. Keep the old line in macOS code: its types did not move. The macOS types moved too in 1.15.0 (see [Changes in 1.15.0](#changes-in-1150)). The iOS types moved in 1.14.0 (see [Changes in 1.14.0](#changes-in-1140)).
 - Rename the types listed below in your code. Unity does not do this for you: the API Updater does not rewrite references to this package's types, so a script that still uses the 1.12.0 names fails to compile. Code inside `#if UNITY_ANDROID && !UNITY_EDITOR` (as in the examples on this page) is not compiled in the Editor, so the errors appear only when you build the Android player.
 - Data you saved with `[SerializeReference]` under a 1.12.0 name loads as the new type with its values: each renamed type records its 1.12.0 name with `[MovedFrom]`.
 
@@ -681,7 +682,7 @@ Since 1.14.0 the iOS clipboard runs on native-toolkit's C ABI 2.0.0 (`ios-native
 
 #### Updating your code
 
-- Replace `using JonghyunKim.NativeToolkit.Runtime.Clipboard;` with `using JonghyunKim.NativeToolkit.Runtime.iOS.Clipboard;` in your iOS code, and change fully qualified names the same way. Keep the old line in macOS code: the macOS types (`Mac*`) did not move. A script that uses both needs both lines.
+- Replace `using JonghyunKim.NativeToolkit.Runtime.Clipboard;` with `using JonghyunKim.NativeToolkit.Runtime.iOS.Clipboard;` in your iOS code, and change fully qualified names the same way. Keep the old line in macOS code: the macOS types (`Mac*`) did not move. The macOS types moved too in 1.15.0 (see [Changes in 1.15.0](#changes-in-1150)). A script that uses both needs both lines.
 - Unity does not do this for you: the API Updater does not rewrite references to this package's types, so a script that still uses the 1.13.0 namespace fails to compile. Code inside `#if UNITY_IOS || UNITY_EDITOR` (as in the examples on this page) is also compiled in the Editor, so the errors appear as soon as Unity compiles your scripts.
 - Data you saved with `[SerializeReference]` under the 1.13.0 namespace loads as the same type with its values: each moved type records its 1.13.0 namespace with `[MovedFrom]`.
 
@@ -1540,15 +1541,74 @@ Some inputs never reach a result at all: they throw from the factory that builds
 
 ## macOS
 
+### Changes in 1.15.0
+
+Since 1.15.0 the macOS clipboard runs on native-toolkit's C ABI 2.0.0 (`mac-native-toolkit-capi-2.0.0.xcframework`) instead of the 1.x Unity bridge. The type names, the methods and events of `MacClipboardManager`, their arguments and defaults, the content, scope, option and result types, and the `MacClipboardErrorCodes` numbers are unchanged. The namespace of the types changed. What you need to change, and what behaves differently from 1.14.0:
+
+#### Updating your code
+
+- Replace `using JonghyunKim.NativeToolkit.Runtime.Clipboard;` with `using JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard;` in your macOS code, and change fully qualified names the same way. The type names (`MacClipboardManager`, `MacClipboardContent` and so on) do not change.
+- The old namespace `JonghyunKim.NativeToolkit.Runtime.Clipboard` was removed. An old `using` line fails to compile in code for any platform: change it as above in macOS code, and delete it in code that does not use the Mac types (for example a line kept in Android, iOS or Windows code as the 1.13.0 and 1.14.0 notes said).
+- **`MacClipboardJsonBuilder` was removed.** In 1.14.0 the manager used it to build the JSON it sent to the bridge. In 1.15.0 the manager passes the content, scope and options to the C ABI directly. If your code called the builder (`BuildContentJson`, `BuildScopeJson` and the like), pass the same `MacClipboardContent`, `MacPasteboardScope`, `MacClipboardCopyOptions`, `MacPasteboardOwnership`, `MacPasteboardCreationRequest`, type list or `MacClipboardDetectionPattern` values to the matching `MacClipboardManager` method instead. There is no replacement that returns the JSON string.
+- Unity does not do this for you: the API Updater does not rewrite references to this package's types, so a script that still uses the 1.14.0 namespace fails to compile. Code inside `#if UNITY_STANDALONE_OSX || UNITY_EDITOR` (as in the examples on this page) is also compiled in the Editor, so the errors appear as soon as Unity compiles your scripts. Code inside `#if UNITY_STANDALONE_OSX && !UNITY_EDITOR` is compiled only when you build the macOS Player, so its errors appear only then.
+
+#### Breaking changes shared by every macOS feature
+
+- **The 1.x native library is no longer bundled.** `UnityMacPlugin.framework` (the 1.x Unity bridge) was removed. The package ships `mac-native-toolkit-2.0.0.xcframework` and `mac-native-toolkit-capi-2.0.0.xcframework` (native-toolkit's C ABI 2.0.0). Code that called the 1.x bridge directly no longer works. Appending (Append) to an Xcode project that still references the 1.x library (`unity-mac-native-toolkit-1.3.0.xcframework`), such as one that 1.14.0's "Configure Xcode Project" was applied to, stops the build: build with Replace or into a new folder.
+- **"Configure Xcode Project" is gone.** The menu Tools > Native Toolkit > macOS > Configure Xcode Project, its window and the public `MacFrameworkPatcher` were removed. On every export, a step after the build links and embeds the two libraries and prepares notifications (`Main.cpp`).
+- **"Create Xcode Project" is required.** Build for macOS with Create Xcode Project turned on in the Build Profile (or Build Settings), and build the app from the exported Xcode project. In the macOS Editor, with it off, the build stops with a message at the start, even in an app that uses no macOS feature. So does a build that the Test Runner makes to run tests on a macOS Player (read from the code; not tried). The Windows Editor does not stop the build, but every macOS feature of the app it gives fails as unavailable (see [macOS requirements](index.md#macos-requirements)).
+- **macOS 15.0 or later.** The build stops with a message when Player Settings > Other Settings > Minimum macOS Version (or the same setting in the active build profile) is below 15.0. See [macOS requirements](index.md#macos-requirements).
+
+#### Behavior differences from 1.14.0
+
+| Case | 1.14.0 | 1.15.0 |
+| --- | --- | --- |
+| The system could not detect the content (for example `DetectMetadata` on plain text) | Failed with `DetectionFailed` (1515) | Fails with `DetectionDenied` (1514), even though the user denied nothing. `DetectPatterns` and `DetectValues` also give 1514 when they fail for the same reason, but only `DetectMetadata` on plain text has been checked |
+| `DetectPatterns` or `DetectValues` gets a value outside `MacClipboardDetectionPattern` (for example `(MacClipboardDetectionPattern)99`) | Failed with `BridgeUnavailable` (9002) | Fails with `InvalidRequest` (9005). As in 1.14.0, the native library is not called and the operation is not marked as in progress |
+| A pasteboard name contains U+0000 (an operation given a scope such as `MacPasteboardScope.Named("a\0b")`, and `CreatePasteboard` with `MacPasteboardCreationRequest.Named("a\0b")`) | Accepted, with the part after U+0000 kept in the name | Fails with `InvalidPasteboardName` (1505). The native library is not called and the operation is not marked as in progress |
+| A type in the `matchingTypes` of `Snapshot` contains U+0000 | Not checked | That type is left out of the filter. When no type is left, the pasteboard is inspected without a filter: `ItemTypes` and `ChangeCount` are returned, and `MatchingItemIndexes` is empty |
+| `Message` of a failure (1501-1599) | Built by the native library; it could contain values such as an item index, a type identifier or a pasteboard name | A fixed English sentence per code (table below), with no values. `Code` is the same as in 1.14.0, so branch on `Code` |
+| In one frame, observation of the same scope is restarted with `StartObserving` and then `CheckForegroundChange` is called | The restart reset the baseline change count to the current value first, so `Changed` was `false` | The check inside the restart runs later, so `Changed` can be `true` when the pasteboard changed after the previous baseline. Neither 1.14.0 nor 1.15.0 has been checked by running it |
+
+The 1.15.0 messages:
+
+| `Code` | `Message` |
+| --- | --- |
+| 1302 | `Bridge contract violation: A required argument was missing.` (same as 1.14.0) |
+| 1501 | `No clipboard content was provided.` |
+| 1502 | `A clipboard item has no representations.` |
+| 1503 | `No detection patterns were specified.` |
+| 1504 | `Invalid uniform type identifier.` |
+| 1505 | `Invalid pasteboard name.` |
+| 1506 | `Clipboard content is too large.` |
+| 1507 | `Pasteboard is unavailable.` |
+| 1508 | `Standard pasteboard cannot be released.` |
+| 1509 | `The pasteboard rejected the write operation.` |
+| 1510 | `The pasteboard rejected the append operation.` |
+| 1511 | `Pasteboard ownership was lost. Append is only possible while this app owns the pasteboard.` |
+| 1512 | `The type filter must not be empty. Pass nil to disable filtering.` |
+| 1513 | `Pasteboard detection requires macOS 15.4 or later.` |
+| 1514 | `The user denied access to the pasteboard contents.` (also when the user denied nothing) |
+| 1515 | `Pasteboard detection failed.` |
+| 1523 | `Invalid configuration.` |
+| 1599 | `An unknown clipboard error occurred.` |
+| 9005 (a value outside the patterns) | `patterns contain a value outside MacClipboardDetectionPattern.` |
+
+On the first `StartObserving` and on a restart for a different scope, a change made before the new observation takes effect may not reach `ClipboardChanged`. A change made after it takes effect can reach it even when it happens before the start result arrives. 1.14.0 did not promise this either.
+
+The 1.14.0 manual said that the catch-up is not collapsed (three changes in the background give three events). That was wrong: 1.14.0 also delivers one event when the app comes back, with the change count of the last change (checked for both 1.14.0 and 1.15.0 on macOS 15 and 26 virtual machines). A clipboard history feature sees only the last change made while the app was not in front.
+
+Unchanged: the values, counts and order of results and events that the package's tests check on macOS 15 and 26 virtual machines, apart from change count values and the rows above. For example, a successful `Append` keeps the change count; `Read` of a released pasteboard succeeds with zero items; `ReadData` of a missing or invalid type succeeds with `Data == null`; an empty `matchingTypes` gives 1512; an observation interval out of range (0 included) gives 1523; a failed restart keeps the previous observation running. Also unchanged: `Busy` (9001) for a second call of a running operation (a call that fails the content check, such as `Copy` with zero items, stays in progress until its result arrives); the main-thread requirement (9003); `BridgeUnavailable` (9002) in the Editor; the 32 MiB limits (9007, 9006); a `ReadData` type is used up to its first U+0000; the `Message` of 9001-9007. Not checked in 1.15.0: `Read` of content over 32 MiB placed by another app (the path to 9006 is checked by the Editor tests), and handoff through Universal Clipboard (the direction in which `localOnly` is passed to the C ABI is checked by the Editor tests).
+
 ### Setup
 
 #### Import the namespace
 
-`MacClipboardManager` compiles whenever the macOS standalone build target is selected, including in the Editor. Calling it in the Editor does not crash: every operation returns an immediate `BridgeUnavailable` (9002) failure without touching the native bridge, so the same code can stay in a scene that also runs in the Editor.
+`MacClipboardManager` is compiled for the macOS player and in the Editor (`UNITY_STANDALONE_OSX || UNITY_EDITOR`), so the examples on this page also compile in the Editor, whatever the build target. Calling it in the Editor does not crash: every operation returns an immediate `BridgeUnavailable` (9002) failure without touching the native library, so the same code can stay in a scene that also runs in the Editor.
 
 ```csharp
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Clipboard;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard;
 #endif
 ```
 
@@ -1600,7 +1660,7 @@ Every operation runs against a scope. Passing `null` (the default for the `scope
 | Named | `MacPasteboardScope.Named(name)` | An app-defined pasteboard. Create it once with `CreatePasteboard`. |
 | Unique | `MacPasteboardScope.Unique(name)` | A pasteboard whose name the system generates; obtain the name from `CreatePasteboard`. |
 
-`Named` and `Unique` throw `ArgumentException` when the name is blank or whitespace only. The native layer would accept such a name and operate on an unintended pasteboard, so this check exists only in C#: validate user input before constructing a scope.
+`Named` and `Unique` throw `ArgumentException` when the name is blank or whitespace only. The native layer would accept such a name and operate on an unintended pasteboard, so this check exists only in C#: validate user input before constructing a scope. A scope whose name contains U+0000 is not an exception but an `InvalidPasteboardName` (1505) failure.
 
 ```csharp
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR
@@ -1783,7 +1843,7 @@ MacClipboardManager.Instance.Copy(
 | `MacClipboardCopyOptions.Create(false)` | The write is offered to nearby Apple devices signed in to the same Apple Account. |
 | `null` | The system default. |
 
-Both behaviours are confirmed on hardware: with `localOnly: false` the text appears on a second device, and with `localOnly: true` that device keeps whatever it had.
+Both behaviours were confirmed on hardware with 1.14.0: with `localOnly: false` the text appears on a second device, and with `localOnly: true` that device keeps whatever it had. 1.15.0 has not been checked with a second device.
 
 ```csharp
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR
@@ -1904,7 +1964,7 @@ MacClipboardManager.Instance.ReadData(MacClipboardTypes.PlainText, _scope, resul
     <img src="images/mac/clipboard/Example_MacClipboardManager_ReadData.png" alt="Example_MacClipboardManager_ReadData" width="800" />
 </p>
 
-An empty `utType` is different: it is rejected by the native layer with `ContractViolation` (1302).
+An empty `utType` is different: it fails with `ContractViolation` (1302).
 
 ---
 
@@ -2021,7 +2081,7 @@ MacClipboardManager.Instance.DetectValues(
     <img src="images/mac/clipboard/Example_MacClipboardManager_DetectValues.png" alt="Example_MacClipboardManager_DetectValues" width="800" />
 </p>
 
-Reading values can require the user's permission. When it is refused, the call fails with `DetectionDenied` (1514). No prompt appeared on the tested machines, whose access behaviour was `AlwaysAllow`, so handle 1514 defensively rather than assuming it cannot happen.
+Reading values can require the user's permission. When it is refused, the call fails with `DetectionDenied` (1514). Since 1.15.0, 1514 is also returned when the system could not detect the content (see [Detect Metadata](#detect-metadata)). No prompt appeared on the tested machines, whose access behaviour was `AlwaysAllow`, so handle 1514 defensively rather than assuming it cannot happen.
 
 ---
 
@@ -2029,7 +2089,7 @@ Reading values can require the user's permission. When it is refused, the call f
 
 `DetectMetadata` reports the content type without reading the payload.
 
-**Plain text fails with `DetectionFailed` (1515).** The native layer cannot distinguish "there is nothing to report" from "the report could not be produced", so a plain text pasteboard, which is the common case, always takes the failure path. Treat 1515 as "no metadata available" rather than as an error worth surfacing.
+**Plain text fails with `DetectionDenied` (1514)** (it was `DetectionFailed` (1515) in 1.14.0). The native layer cannot distinguish "there is nothing to report" from "the report could not be produced", so a plain text pasteboard, which is the common case, always takes the failure path. It is 1514 even though the user denied nothing. Treat 1514 here as "no metadata available" rather than as an error worth surfacing.
 
 ```csharp
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR
@@ -2037,7 +2097,7 @@ MacClipboardManager.Instance.DetectMetadata(_scope, result =>
 {
     if (!result.IsSuccess || result.Metadata == null)
     {
-        // 1515 for plain text, 1513 below macOS 15.4.
+        // 1514 for plain text, 1513 below macOS 15.4.
         return;
     }
 
@@ -2120,10 +2180,10 @@ MacClipboardManager.Instance.StopObserving(result =>
 #endif
 ```
 
-Two behaviours are specific to macOS and both are confirmed on hardware:
+Two behaviours are specific to macOS (checked on macOS 15 and 26 VMs):
 
 - **Polling stops while the app is not frontmost and catches up when it returns.** A change made in another app is reported when the user comes back, not at the moment it happens.
-- **The catch-up is not collapsed.** Three changes made while the app was in the background arrive as three events in change count order, so a clipboard history feature does not lose entries.
+- **The catch-up is collapsed.** However many changes are made while the app is in the background, one event arrives when it comes back, with the change count of the last change. The contents in between cannot be read, so a clipboard history feature sees only the last change made while the app was not in front.
 
 > **Note:** A failed restart leaves the previous observation running. `StartObserving` validates the interval and resolves the scope before touching the existing observation, so a call that fails with 1523 has not stopped anything.
 
@@ -2248,13 +2308,13 @@ Every failure comes back as a result, not an exception. The only exception is `M
 
 | Code | Constant | When |
 | --- | --- | --- |
-| 1301 | `ParseFailed` | The native layer could not parse the request. |
+| 1301 | `ParseFailed` | Not returned in 1.15.0 (the code for a JSON request the 1.x bridge could not parse). |
 | 1302 | `ContractViolation` | A required native argument was empty, such as an empty `utType`. |
 | 1501 | `EmptyContent` | The content had no items. |
 | 1502 | `EmptyRepresentations` | An item had no representations. |
 | 1503 | `EmptyDetectionPatterns` | An empty pattern collection was passed. |
 | 1504 | `InvalidTypeIdentifier` | The uniform type identifier was rejected. |
-| 1505 | `InvalidPasteboardName` | The pasteboard name was rejected. |
+| 1505 | `InvalidPasteboardName` | The pasteboard name was rejected, including a name that contains U+0000. |
 | 1506 | `ContentTooLarge` | The native layer refused the payload size. |
 | 1507 | `PasteboardUnavailable` | The pasteboard could not be read. |
 | 1508 | `CannotReleaseStandardPasteboard` | `general`, `font`, `ruler`, `find` or `drag` was passed to `RemovePasteboard`. |
@@ -2263,15 +2323,15 @@ Every failure comes back as a result, not an exception. The only exception is `M
 | 1511 | `OwnershipLost` | Another app took the pasteboard before the append. |
 | 1512 | `EmptyTypeFilter` | An empty array was passed to `Snapshot`. |
 | 1513 | `DetectionUnavailable` | macOS is earlier than 15.4. |
-| 1514 | `DetectionDenied` | The user refused the read. |
-| 1515 | `DetectionFailed` | Detection produced nothing, including plain text metadata. |
+| 1514 | `DetectionDenied` | The user refused the read, or the system could not detect the content (such as plain text metadata). |
+| 1515 | `DetectionFailed` | Detection failed for another reason. Plain text metadata is 1514 in 1.15.0. |
 | 1523 | `InvalidConfiguration` | The observation interval was outside `0 < interval <= 60`. |
 | 1599 | `Unknown` | Unclassified native failure. |
 | 9001 | `Busy` | The same operation is already running. |
 | 9002 | `BridgeUnavailable` | Called in the Editor or on another platform. |
 | 9003 | `MainThreadRequired` | Called off the Unity main thread. |
 | 9004 | `ManagerDestroyed` | The manager was destroyed. |
-| 9005 | `InvalidRequest` | A required argument was null. |
+| 9005 | `InvalidRequest` | A required argument was null, or a value outside `MacClipboardDetectionPattern` was passed as a pattern. |
 | 9006 | `ResponseParseFailed` | The response could not be parsed, including a representation over 32 MiB. |
 | 9007 | `RequestTooLarge` | The payload exceeded 32 MiB. |
 
@@ -2300,7 +2360,7 @@ MacClipboardManager.Instance.Read(_scope, result =>
 #endif
 ```
 
-> **Note:** `Error.Message` is built by the native layer and can contain a pasteboard name. Log the `Code` and your own wording rather than the raw message when the text could reach a user-visible surface.
+> **Note:** `Error.Message` is a fixed English sentence per code and holds no values such as a pasteboard name (in 1.14.0 it was built by the native layer and could hold them). Branch on `Code`, and show your own wording for each `Code` when the text could reach a user-visible surface.
 
 ---
 
@@ -2310,7 +2370,7 @@ MacClipboardManager.Instance.Read(_scope, result =>
 
 Since 1.12.0 the Windows clipboard runs on the native-toolkit C ABI 2.0.0 (`windows-native-toolkit-capi-2.0.0.dll`). The methods, the events, the `Operation*` values, the result types, the error code values, `WindowsClipboardJsonBuilder`, the payload types and the threading rules are unchanged. What differs from 1.11.0:
 
-- **Namespace.** `WindowsClipboardManager` and its result, payload and builder types are in `JonghyunKim.NativeToolkit.Runtime.Windows.Clipboard`. Replace `using JonghyunKim.NativeToolkit.Runtime.Clipboard;` in Windows code. The macOS types keep their namespace; the iOS types moved to `JonghyunKim.NativeToolkit.Runtime.iOS.Clipboard` in 1.14.0 (see [Changes in 1.14.0](#changes-in-1140)), and the Android types moved to `JonghyunKim.NativeToolkit.Runtime.Android.Clipboard` in 1.13.0 (see [Changes in 1.13.0](#changes-in-1130)).
+- **Namespace.** `WindowsClipboardManager` and its result, payload and builder types are in `JonghyunKim.NativeToolkit.Runtime.Windows.Clipboard`. Replace `using JonghyunKim.NativeToolkit.Runtime.Clipboard;` in Windows code. The macOS types keep their namespace (they moved in 1.15.0; see [Changes in 1.15.0](#changes-in-1150)); the iOS types moved to `JonghyunKim.NativeToolkit.Runtime.iOS.Clipboard` in 1.14.0 (see [Changes in 1.14.0](#changes-in-1140)), and the Android types moved to `JonghyunKim.NativeToolkit.Runtime.Android.Clipboard` in 1.13.0 (see [Changes in 1.13.0](#changes-in-1130)).
 
 | Case | 1.11.0 | 1.12.0 |
 | --- | --- | --- |
