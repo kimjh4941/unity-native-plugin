@@ -46,8 +46,10 @@ squash は使用しない。
 | manual 整合 | `./scripts/verify_manual.sh <version>` が停止項目 0 件で終了すること（画像リンク切れ・アンカー切れ・バージョン参照の不一致・docs 未同期を検出する。警告項目は ❌ にしない） |
 | package.json バージョン | `Packages/com.jonghyunkim.nativetoolkit/package.json` の `"version"` フィールドが `<version>` と一致すること |
 | package.json 内容の鮮度 | `package.json` の `"description"` / `"keywords"` が、`README.md` の `## Features` 見出しに列挙された機能（Dialog / Notification / Share / Clipboard 等）を漏れなく反映していること |
+| README と Documentation~ の鮮度 | `README.md`・`README.ja.md`・`README.ko.md` の版の行と、インストールの Git の URL の `#<タグ>` が `<version>` であること。あわせて、この版で変わった OS の説明（冒頭の箇条、「〜から上げる場合」の行）と、`Packages/com.jonghyunkim.nativetoolkit/Documentation~/index.md`・`index.ja.md`・`index.ko.md` の同じ説明・サンプルの手順・例のコード（名前空間と型の名前）が、`manual/<version>/` と食い違っていないこと。食い違いは直してコミットしてから続ける（2026-12-06 に追加。1.15.0 の照合で、README と Documentation~ の macOS の記述が 1.14.0 のまま〈Configure Xcode Project の手順、旧い名前空間と型の名前〉だったのを見つけた） |
 
 - `package.json` のバージョンが異なる場合は自動的に更新し、コミットしてから続行する
+- README の版の行と Git の URL の `#<タグ>` が `<version>` と異なる場合は、自動で直し、コミットしてから続行する
 - `package.json` の `description` / `keywords` が `README.md` の機能一覧と食い違う場合（新機能追加時にこれらの更新が漏れているケースが多い）は自動修正せず、不足している機能名を提示してユーザーに更新するか確認する
 
 **manual 整合が ❌ の場合は、続行前に内訳を提示する。**
