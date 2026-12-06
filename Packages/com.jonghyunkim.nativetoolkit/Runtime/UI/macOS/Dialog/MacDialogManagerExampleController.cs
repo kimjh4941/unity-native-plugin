@@ -5,8 +5,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using System.Collections.Generic;
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Common;
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 
 /// <summary>
@@ -172,24 +171,24 @@ public class MacDialogManagerExampleController : MonoBehaviour
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
         string title = "Hello from Unity";
         string message = "This is a native macOS dialog!";
-        DialogButton[] buttons = {
-            new DialogButton(title: "OK", isDefault: true),
-            new DialogButton(title: "Cancel", keyEquivalent: "\u001b"),
-            new DialogButton(title: "Delete", keyEquivalent: "d")
+        MacDialogButton[] buttons = {
+            new MacDialogButton(title: "OK", isDefault: true),
+            new MacDialogButton(title: "Cancel", keyEquivalent: "\u001b"),
+            new MacDialogButton(title: "Delete", keyEquivalent: "d")
         };
-        DialogOptions options = new DialogOptions(
-            alertStyle: DialogOptions.AlertStyle.Informational,
+        MacDialogOptions options = new MacDialogOptions(
+            alertStyle: MacDialogOptions.AlertStyle.Informational,
             showsHelp: true,
             showsSuppressionButton: true,
             suppressionButtonTitle: "Don't show this again",
-            icon: new IconConfiguration(
-                type: IconConfiguration.IconType.SystemSymbol,
+            icon: new MacIconConfiguration(
+                type: MacIconConfiguration.IconType.SystemSymbol,
                 value: "info.square.fill",
-                mode: IconConfiguration.RenderingMode.Palette,
+                mode: MacIconConfiguration.RenderingMode.Palette,
                 colors: new List<string> { "white", "systemblue", "systemblue" },
                 size: 64f,
-                weight: IconConfiguration.Weight.Regular,
-                scale: IconConfiguration.Scale.Medium
+                weight: MacIconConfiguration.Weight.Regular,
+                scale: MacIconConfiguration.Scale.Medium
             )
         );
         MacDialogManager.Instance.ShowDialog(title, message, buttons, options);
@@ -197,7 +196,7 @@ public class MacDialogManagerExampleController : MonoBehaviour
     }
 
     /// <summary>
-    /// Opens a single file selection dialog restricted to the specified content types (UTI based filtering).
+    /// Opens a single file selection dialog restricted to the given file name extensions (such as "txt").
     /// </summary>
     /// <remarks>The result is delivered via <see cref="OnFileDialogResult"/>.</remarks>
     private void OnShowFileDialogClicked()
@@ -327,7 +326,7 @@ public class MacDialogManagerExampleController : MonoBehaviour
     /// Callback for results of <see cref="MacDialogManager.ShowFileDialog"/>.
     /// </summary>
     /// <param name="filePaths">Array of selected file paths or null on failure.</param>
-    /// <param name="fileCount">Number of file paths returned (may be 0 if cancelled).</param>
+    /// <param name="fileCount">Number of file paths returned (-1 when the panel was cancelled).</param>
     /// <param name="directoryURL">Directory URL where selection occurred (may be null).</param>
     /// <param name="isCancelled">True if the user cancelled the dialog.</param>
     /// <param name="isSuccess">True if the native operation succeeded.</param>
@@ -351,7 +350,7 @@ public class MacDialogManagerExampleController : MonoBehaviour
     /// Callback for results of <see cref="MacDialogManager.ShowMultiFileDialog"/>.
     /// </summary>
     /// <param name="filePaths">Array of selected file paths or null on failure.</param>
-    /// <param name="fileCount">Number of file paths returned (may be 0 if cancelled).</param>
+    /// <param name="fileCount">Number of file paths returned (-1 when the panel was cancelled).</param>
     /// <param name="directoryURL">Directory URL where selection occurred (may be null).</param>
     /// <param name="isCancelled">True if the user cancelled the dialog.</param>
     /// <param name="isSuccess">True if the native operation succeeded.</param>

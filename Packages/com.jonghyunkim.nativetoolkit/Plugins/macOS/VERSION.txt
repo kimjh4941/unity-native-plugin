@@ -1,0 +1,52 @@
+# Which native-toolkit artifacts this folder holds, and where they came from.
+#
+# PreBuildProcessor (the development copy from dist) and MacXcodeProjectSetup
+# (the copy into the exported Xcode project) READ the keys
+# below from this file (Editor/XcframeworkPin.cs). They do not take the highest
+# dist version, or the highest-sorting folder that starts with a name prefix:
+# the build used to take whichever dist folder was newest, for whichever OS that
+# release was, and a prefix such as "mac-native-toolkit-" also matches
+# mac-native-toolkit-capi-*, which sorts after mac-native-toolkit-2.0.0.
+# If a required key is missing, or an XCFramework it names is not there, the build
+# FAILS rather than using something else.
+# PreBuildProcessor deletes every other XCFramework in this folder.
+#
+# Change these keys in the same commit as the XCFrameworks. The point is that the
+# binaries in this folder and the lines that name them move together.
+#
+# A development build replaces a release XCFramework here with its -debug one when
+# dist publishes it, and a release build puts the release one back. Do not commit
+# the folder in that state. dist has never published a -debug variant for macOS.
+#
+# Commit a versioned framework (Versions/A, Versions/Current and the links at its
+# top) with its symbolic links: PreBuildProcessor copies them as links (ditto). A
+# git URL install loses them in Library/PackageCache, and dist up to 1.14.0 has
+# them as real copies; the copy into the exported Xcode project puts them back
+# (Editor/macOS/MacFrameworkLinks.cs).
+#
+# dist_version   the folder under native-toolkit/dist to copy from (required)
+# xcframeworks   the release XCFrameworks, comma-separated full folder names
+#                (required). A development build uses <name>-debug.xcframework
+#                when dist has it, and the release one otherwise.
+
+# One key is NOT read by the build:
+#
+# verified_native_toolkit_commit
+#                the native-toolkit commit whose dist/<dist_version>/mac the XCFrameworks
+#                here were copied from and the last full verification ran against
+#                (the macOS VM harness, scripts/verify_unity_mac.sh, and the git URL
+#                check). The release checklist compares dist/<dist_version>/mac between
+#                it and the tag <dist_version>, and the XCFrameworks here with the tag's.
+#                Rewrite it whenever the XCFrameworks are copied again.
+
+# native-toolkit 2.0.0: the Swift library and its C ABI (MacLibrary.framework and
+# MacLibraryCApi.framework; minimum macOS 15.0). dist/1.15.0/mac was built on
+# native-toolkit's feature/NTKIT-19 branch (artifact/topics/macos-c-abi-2, 3-S design v3, 1.1).
+dist_version: 1.15.0
+xcframeworks: mac-native-toolkit-2.0.0.xcframework, mac-native-toolkit-capi-2.0.0.xcframework
+# 6eda1a40 rebuilt dist/1.15.0/mac after a9e44211, where the full verification ran: MacLibrary fixes a Swift API
+# call the C ABI never makes (Clipboard with a nil completion), MacLibraryCApi is rebuilt from the same source,
+# the headers change in comments only, and both binaries export the same symbols. So the lighter rerun of the
+# release checklist's macOS row was used (2026-12-06): EditMode, build-only, the VM harness's default steps on
+# 15 Mono and 26 IL2CPP, and the git URL form (with the symlinks in the final .app's frameworks).
+verified_native_toolkit_commit: 6eda1a40dfa4e6d34076fd4bdb2a38c0af1b0cbf

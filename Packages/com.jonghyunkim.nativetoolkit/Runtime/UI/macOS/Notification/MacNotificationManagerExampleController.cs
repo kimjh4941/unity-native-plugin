@@ -2,7 +2,7 @@
 
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR
 using System;
-using JonghyunKim.NativeToolkit.Runtime.Notification;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Notification;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -245,7 +245,7 @@ public class MacNotificationManagerExampleController : MonoBehaviour
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
         ExecuteIfNotificationPermissionGranted("ShowImmediate", () =>
         {
-            var content = new NotificationContentPayload
+            var content = new MacNotificationContentPayload
             {
                 id = SampleNotificationId,
                 title = "Energy Refilled",
@@ -271,13 +271,13 @@ public class MacNotificationManagerExampleController : MonoBehaviour
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
         ExecuteIfNotificationPermissionGranted("ShowTimeInterval", () =>
         {
-            var content = new NotificationContentPayload
+            var content = new MacNotificationContentPayload
             {
                 id = SampleNotificationId,
                 title = "Guild Battle Countdown",
                 body = "Your team queue opens in 5 seconds. Rally your party and get ready."
             };
-            var trigger = new TimeIntervalTriggerPayload { interval = 5.0, repeats = false };
+            var trigger = new MacTimeIntervalTriggerPayload { interval = 5.0, repeats = false };
             var contentJson = MacNotificationJsonBuilder.BuildContentJson(content);
             var triggerJson = MacNotificationJsonBuilder.BuildTimeIntervalTriggerJson(trigger);
             MacNotificationManager.Instance.ShowNotification(contentJson, triggerJson, result =>
@@ -297,13 +297,13 @@ public class MacNotificationManagerExampleController : MonoBehaviour
         ExecuteIfNotificationPermissionGranted("ShowCalendar", () =>
         {
             var now = DateTime.Now.AddMinutes(1);
-            var content = new NotificationContentPayload
+            var content = new MacNotificationContentPayload
             {
                 id = SampleNotificationId,
                 title = "Daily Reward Ready",
                 body = "Your login streak chest is ready in town. Claim it before reset."
             };
-            var trigger = new CalendarTriggerPayload
+            var trigger = new MacCalendarTriggerPayload
             {
                 year = now.Year,
                 month = now.Month,
@@ -331,7 +331,7 @@ public class MacNotificationManagerExampleController : MonoBehaviour
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
         ExecuteIfNotificationPermissionGranted("UpdateById", () =>
         {
-            var content = new NotificationContentPayload
+            var content = new MacNotificationContentPayload
             {
                 id = SampleNotificationId,
                 title = "Town Entry Bonus",
@@ -410,13 +410,13 @@ public class MacNotificationManagerExampleController : MonoBehaviour
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
         ExecuteIfNotificationPermissionGranted("ScheduleTimeInterval", () =>
         {
-            var content = new NotificationContentPayload
+            var content = new MacNotificationContentPayload
             {
                 id = SampleNotificationId,
                 title = "Guild Battle Starts Soon",
                 body = "Battle queue opens in 10 seconds. Finalize your loadout and deploy."
             };
-            var trigger = new TimeIntervalTriggerPayload { interval = 10.0, repeats = false };
+            var trigger = new MacTimeIntervalTriggerPayload { interval = 10.0, repeats = false };
             var contentJson = MacNotificationJsonBuilder.BuildContentJson(content);
             var triggerJson = MacNotificationJsonBuilder.BuildTimeIntervalTriggerJson(trigger);
             MacNotificationManager.Instance.ScheduleNotification(contentJson, triggerJson, result =>
@@ -436,13 +436,13 @@ public class MacNotificationManagerExampleController : MonoBehaviour
         ExecuteIfNotificationPermissionGranted("ScheduleCalendar", () =>
         {
             var future = DateTime.Now.AddMinutes(1);
-            var content = new NotificationContentPayload
+            var content = new MacNotificationContentPayload
             {
                 id = SampleNotificationId,
                 title = "Daily Reward Window",
                 body = "Your daily reward window is open. Check in now to keep your streak."
             };
-            var trigger = new CalendarTriggerPayload
+            var trigger = new MacCalendarTriggerPayload
             {
                 year = future.Year,
                 month = future.Month,

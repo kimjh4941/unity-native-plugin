@@ -4,7 +4,7 @@
 
 - Unity6 以降でネイティブ機能を提供するツールキットです。
 - パッケージには Android/iOS/Windows/macOS 用のネイティブプラグインとサンプルシーンが含まれ、各プラットフォームのダイアログ操作をシングルトン API で扱えます。
-- Android では、ネイティブライブラリと、その Gradle の依存をビルドが自動で追加します。iOS では、ネイティブライブラリのリンクと埋め込みを Unity が自動で行います。macOS では、Editor 用ウィンドウから、ビルドした Xcode プロジェクトにネイティブライブラリを追加できます。
+- Android では、ネイティブライブラリと、その Gradle の依存をビルドが自動で追加します。iOS では、ネイティブライブラリのリンクと埋め込みを Unity が自動で行います。macOS では、書き出しのたびに、ネイティブライブラリのリンクと埋め込みを Xcode プロジェクトへ自動で行います（Create Xcode Project が必要です）。
 
 # バージョン
 
@@ -114,12 +114,8 @@
   - macOS - Dialog - MacDialogManager.cs を選択します。
   - 「Open」ボタンをクリックします。
   - 「Game ビュー」にサンプル画面が表示されます。
-  - 「Build Profiles」から「macOS Profile」→ Build を実行します。
-  - Tools → Native Toolkit → macOS → Configue Xcode Project を選択します。
-    <img src="images/editor/MacConfigureXcodeProject.png" alt="MacConfigureXcodeProject" width="720" />
-  - 「Browse」ボタンを押下して、Build した macOS Project を指定します。
-  - 「Run: Add UnityMacNativeToolkit.xcframework」ボタンを押下して、NativeToolkit ライブラリを追加します。
-  - Xcode からサンプルアプリをインストールしてください。
+- アーキテクチャ: 2 つのライブラリは Apple silicon と Intel の両方を含みます。アプリのアーキテクチャは Build Profile の Architecture に従います（パッケージは変えません）。Intel の Mac で動かすには、Architecture を Intel 64-bit か Intel 64-bit + Apple silicon にしてください。サンプルの macOS Profile は Apple silicon だけです。Intel 64-bit のアプリは、macOS 15・26 の VM の Rosetta の下で、すべての機能を確かめました。
+- Unity: 6000.0 以降。6000.4.2f1 ですべての機能を、6000.0.44f1 でインストール・ビルド・起動を確かめました。
     - <a href="https://developer.apple.com/jp/xcode" target="_blank" rel="noopener noreferrer">参考サイト</a>
 
 # API 使用方法
@@ -1256,7 +1252,7 @@ private void OnSaveFileDialogResult(
 ```csharp
 // 実行ガード: macOS (Player) のみ有効。Editor ではネイティブ呼び出しを行わないようにします。
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1279,18 +1275,18 @@ string title = "Hello from Unity";
 // メッセージを設定します。未設定の場合、表示されません。
 string message = "This is a native macOS dialog!";
 // ボタンを設定します。最低1個のボタンが必要です。
-DialogButton[] buttons = {
+MacDialogButton[] buttons = {
   // title: ボタンのタイトルを設定します。必須項目です。
   // isDefault: デフォルトボタンに設定する場合、true を指定します。省略時は false です。1個のダイアログにつき、1つのデフォルトボタンのみ設定可能です。
-  // keyEquivalent: ボタンのキーショートカットを設定します。省略時は null です。isDefault が true の場合、自動的に Enter キーが割り当てられます。
-  new DialogButton(title: "OK", isDefault: true),
-  new DialogButton(title: "Cancel", keyEquivalent: "\u001b"),
-  new DialogButton(title: "Delete", keyEquivalent: "d")
+  // keyEquivalent: ボタンのキーショートカットを設定します。省略時は null で、macOS の既定に従います（タイトルが Cancel のボタンは Escape、既定のボタンが無いときは 1 つ目のボタンが Return）。"" を指定するとショートカットなしになります。isDefault が true の場合、自動的に Enter キーが割り当てられます。
+  new MacDialogButton(title: "OK", isDefault: true),
+  new MacDialogButton(title: "Cancel", keyEquivalent: "\u001b"),
+  new MacDialogButton(title: "Delete", keyEquivalent: "d")
 };
 // オプションを設定します。必須項目です。
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   // alertStyle: ダイアログのスタイルを設定します。必須項目です。
-  alertStyle: DialogOptions.AlertStyle.Informational,
+  alertStyle: MacDialogOptions.AlertStyle.Informational,
   // showsHelp: ヘルプボタンを表示する場合、true を指定します。省略時は false です。
   showsHelp: true,
   // showsSuppressionButton: サプレッションチェックボックスを表示する場合、true を指定します。省略時は false です。
@@ -1298,70 +1294,70 @@ DialogOptions options = new DialogOptions(
   // suppressionButtonTitle: サプレッションチェックボックスのタイトルを設定します。省略時は OSデフォルトのタイトルが使用されます。showsSuppressionButton が false の場合、無視されます。
   suppressionButtonTitle: "Don't show this again",
   // icon: ダイアログに表示するアイコンを設定します。
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // 以下はアイコンのタイプごとの設定方法例です。必要に応じて設定してください。
     ...
   )
 );
 
 // アイコンのタイプがシステムシンボルアイコンの例です。
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: アイコンのタイプがシステムシンボルです。必須項目です。
-    type: IconConfiguration.IconType.SystemSymbol,
+    type: MacIconConfiguration.IconType.SystemSymbol,
     // value: システムシンボルの名前を設定します。必須項目です。
     value: "info.square.fill",
     // mode: アイコンのレンダリングモードを設定します。必須項目です。
-    mode: IconConfiguration.RenderingMode.Palette,
+    mode: MacIconConfiguration.RenderingMode.Palette,
     // colors: アイコンのカラー配列を設定します。レンダリングモードが Palette の場合、1～3色を指定可能で必須です。レンダリングモードが Hierarchical の場合、1色が指定可能です。色は #RRGGBB または colorname 形式で指定します。
     colors: new List<string> { "white", "systemblue", "systemblue" },
     // size: アイコンのサイズをポイント単位で設定します。省略時は OSデフォルト値が使用されます。ダイアログでは制限により設定しても無効です。
     size: 64f,
     // weight: アイコンのウェイトを設定します。省略時は OSデフォルト値が使用されます。
-    weight: IconConfiguration.Weight.Regular,
+    weight: MacIconConfiguration.Weight.Regular,
     // scale: アイコンのスケールを設定します。省略時は OSデフォルト値が使用されます。ダイアログでは制限により設定しても無効です。
-    scale: IconConfiguration.Scale.Medium
+    scale: MacIconConfiguration.Scale.Medium
   )
 );
 
 // アイコンのタイプがファイルパスの場合の例です。
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: アイコンのタイプがファイルパスです。必須項目です。
-    type: IconConfiguration.IconType.FilePath,
+    type: MacIconConfiguration.IconType.FilePath,
     // value: ファイルパスを設定します。必須項目です。
     value: "/Users/user/Downloads/test.png"
   )
 );
 
 // アイコンのタイプが名前付き画像の場合の例です。
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: アイコンのタイプが名前付き画像です。必須項目です。
-    type: IconConfiguration.IconType.NamedImage,
+    type: MacIconConfiguration.IconType.NamedImage,
     // value: 名前付き画像の名前を設定します。必須項目です。
     value: "test-image"
   )
 );
 
 // アイコンのタイプがアプリアイコンの場合の例です。
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: アイコンのタイプがアプリアイコンです。必須項目です。
-    type: IconConfiguration.IconType.AppIcon
+    type: MacIconConfiguration.IconType.AppIcon
   )
 );
 
 // アイコンのタイプがシステム画像の場合の例です。
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: アイコンのタイプがシステム画像です。必須項目です。
-    type: IconConfiguration.IconType.SystemImage,
+    type: MacIconConfiguration.IconType.SystemImage,
     // value: システム画像の名前を設定します。必須項目です。
     value: "cautionName"
   )
@@ -1384,6 +1380,7 @@ MacDialogManager.Instance.ShowDialog(
 // buttonTitle: 押下したボタンのタイトルを取得します。エラーの場合、null を返します。
 // buttonIndex: 押下したボタンの index を取得します。
 // suppressionState: サプレッションチェックボックスの状態を取得します。
+// helpButtonPressed: ヘルプボタンが押された場合、true を返します。このときダイアログは閉じず、buttonTitle は null、buttonIndex は -1 です。
 // isSuccess: ダイアログ表示成功のフラグを取得します。成功の場合、true を返します。
 // errorMessage: エラーが発生した場合、エラー内容を取得します。成功の場合、null を返します。
 
@@ -1391,6 +1388,7 @@ private void OnAlertDialogResult(
   string? buttonTitle,
   int buttonIndex,
   bool suppressionState,
+  bool helpButtonPressed,
   bool isSuccess,
   string? errorMessage
 )
@@ -1403,7 +1401,7 @@ private void OnAlertDialogResult(
 ```csharp
 // 実行ガード: macOS (Player) のみ有効。Editor ではネイティブ呼び出しを行わないようにします。
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1443,9 +1441,9 @@ MacDialogManager.Instance.ShowFileDialog(
 - 選択結果はイベントで受け取ります。
 
 ```csharp
-// filePaths: 選択されたファイルパスの配列を取得します。エラーの場合、null を返します。
-// fileCount: 返却されたファイル数を取得します。キャンセルされた場合は 0 です。
-// directoryURL: 選択が行われたディレクトリ URL を取得します。エラーの場合、null を返します。
+// filePaths: 選択されたファイルパスの配列を取得します。キャンセルとエラーの場合、null を返します。
+// fileCount: 返却されたファイル数を取得します。キャンセルとエラーの場合は -1 です。
+// directoryURL: 選択が行われたディレクトリ URL を取得します。キャンセルとエラーの場合、null を返します。
 // isCancelled: ユーザがダイアログをキャンセルしたかどうかを取得します。
 // isSuccess: ダイアログ表示成功のフラグを取得します。成功の場合、true を返します。
 // errorMessage: エラーが発生した場合、エラー内容を取得します。成功の場合、null を返します。
@@ -1467,7 +1465,7 @@ private void OnFileDialogResult(
 ```csharp
 // 実行ガード: macOS (Player) のみ有効。Editor ではネイティブ呼び出しを行わないようにします。
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1507,9 +1505,9 @@ MacDialogManager.Instance.ShowMultiFileDialog(
 - 選択結果はイベントで受け取ります。
 
 ```csharp
-// filePaths: 選択されたファイルパスの配列を取得します。エラーの場合、null を返します。
-// fileCount: 返却されたファイル数を取得します。キャンセルされた場合は 0 です。
-// directoryURL: 選択が行われたディレクトリ URL を取得します。エラーの場合、null を返します。
+// filePaths: 選択されたファイルパスの配列を取得します。キャンセルとエラーの場合、null を返します。
+// fileCount: 返却されたファイル数を取得します。キャンセルとエラーの場合は -1 です。
+// directoryURL: 選択が行われたディレクトリ URL を取得します。キャンセルとエラーの場合、null を返します。
 // isCancelled: ユーザがダイアログをキャンセルしたかどうかを取得します。
 // isSuccess: ダイアログ表示成功のフラグを取得します。成功の場合、true を返します。
 // errorMessage: エラーが発生した場合、エラー内容を取得します。成功の場合、null を返します。
@@ -1531,7 +1529,7 @@ private void OnMultiFileDialogResult(
 ```csharp
 // 実行ガード: macOS (Player) のみ有効。Editor ではネイティブ呼び出しを行わないようにします。
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1568,9 +1566,9 @@ MacDialogManager.Instance.ShowFolderDialog(
 - 選択結果はイベントで受け取ります。
 
 ```csharp
-// folderPaths: 選択されたフォルダパスの配列を取得します。エラーの場合、null を返します。
-// folderCount: 返却されたフォルダ数を取得します。キャンセルされた場合は 0 です。
-// directoryURL: 選択が行われたディレクトリ URL を取得します。エラーの場合、null を返します。
+// folderPaths: 選択されたフォルダパスの配列を取得します。キャンセルとエラーの場合、null を返します。
+// folderCount: 返却されたフォルダ数を取得します。キャンセルとエラーの場合は -1 です。
+// directoryURL: 選択が行われたディレクトリ URL を取得します。キャンセルとエラーの場合、null を返します。
 // isCancelled: ユーザがダイアログをキャンセルしたかどうかを取得します。
 // isSuccess: ダイアログ表示成功のフラグを取得します。成功の場合、true を返します。
 // errorMessage: エラーが発生した場合、エラー内容を取得します。成功の場合、null を返します。
@@ -1592,7 +1590,7 @@ private void OnFolderDialogResult(
 ```csharp
 // 実行ガード: macOS (Player) のみ有効。Editor ではネイティブ呼び出しを行わないようにします。
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1629,9 +1627,9 @@ MacDialogManager.Instance.ShowMultiFolderDialog(
 - 選択結果はイベントで受け取ります。
 
 ```csharp
-// folderPaths: 選択されたフォルダパスの配列を取得します。エラーの場合、null を返します。
-// folderCount: 返却されたフォルダ数を取得します。キャンセルされた場合は 0 です。
-// directoryURL: 選択が行われたディレクトリ URL を取得します。エラーの場合、null を返します。
+// folderPaths: 選択されたフォルダパスの配列を取得します。キャンセルとエラーの場合、null を返します。
+// folderCount: 返却されたフォルダ数を取得します。キャンセルとエラーの場合は -1 です。
+// directoryURL: 選択が行われたディレクトリ URL を取得します。キャンセルとエラーの場合、null を返します。
 // isCancelled: ユーザがダイアログをキャンセルしたかどうかを取得します。
 // isSuccess: ダイアログ表示成功のフラグを取得します。成功の場合、true を返します。
 // errorMessage: エラーが発生した場合、エラー内容を取得します。成功の場合、null を返します。
@@ -1653,7 +1651,7 @@ private void OnMultiFolderDialogResult(
 ```csharp
 // 実行ガード: macOS (Player) のみ有効。Editor ではネイティブ呼び出しを行わないようにします。
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1676,7 +1674,7 @@ string title = "Save File";
 // メッセージを設定します。未設定の場合、表示されません。
 string message = "Choose a destination";
 // デフォルトのファイル名を設定します。未設定の場合、OS規定の値が使用されます。
-string defaultFileName = "default";
+string defaultFileName = "default.txt";
 // 許可するファイルの拡張子を設定します。未設定の場合、OS規定の値が使用されます。
 string[] allowedContentTypes = { "txt" };
 // 初期ディレクトリを設定します。未設定の場合、OS規定の値が使用されます。
@@ -1697,8 +1695,8 @@ MacDialogManager.Instance.ShowSaveFileDialog(
 
 ```csharp
 // filePath: 保存先のファイルパスを取得します。キャンセルや失敗の場合は null を返します。
-// fileCount: 返却されたパス数を取得します。成功時は 1、キャンセル時は 0 です。
-// directoryURL: 保存が行われたディレクトリ URL を取得します。エラーの場合、null を返します。
+// fileCount: 返却されたパス数を取得します。成功時は 1、キャンセルとエラーの場合は -1 です。
+// directoryURL: 保存が行われたディレクトリ URL を取得します。キャンセルとエラーの場合、null を返します。
 // isCancelled: ユーザがダイアログをキャンセルしたかどうかを取得します。
 // isSuccess: ダイアログ表示成功のフラグを取得します。成功の場合、true を返します。
 // errorMessage: エラーが発生した場合、エラー内容を取得します。成功の場合、null を返します。

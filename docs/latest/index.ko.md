@@ -4,11 +4,11 @@
 
 - Unity 6+에서 네이티브 기능을 제공하는 툴킷입니다.
 - 패키지에는 Android/iOS/Windows/macOS용 네이티브 플러그인과 샘플 씬이 포함되며, 다이얼로그·알림·공유 등의 네이티브 기능을 싱글톤 API로 사용할 수 있습니다.
-- Android에서는 네이티브 라이브러리와 그 Gradle 의존성을 빌드가 자동으로 추가합니다. iOS에서는 Unity가 네이티브 라이브러리를 자동으로 링크하고 임베드합니다. macOS에서는 Editor 창을 통해 빌드한 Xcode 프로젝트에 네이티브 라이브러리를 추가할 수 있습니다.
+- Android에서는 네이티브 라이브러리와 그 Gradle 의존성을 빌드가 자동으로 추가합니다. iOS에서는 Unity가 네이티브 라이브러리를 자동으로 링크하고 임베드합니다. macOS에서는 내보낸 Xcode 프로젝트에 빌드가 네이티브 라이브러리를 자동으로 링크하고 임베드합니다.
 
 # 버전
 
-## 1.14.0
+## 1.15.0
 
 # 지원 OS 버전
 
@@ -39,6 +39,22 @@
 ## 1.14.0 변경 사항 (iOS)
 
 1.14.0부터 iOS의 모든 기능이 native-toolkit의 C ABI 2.0.0으로 동작합니다. iOS 타입은 `JonghyunKim.NativeToolkit.Runtime.<Feature>`에서 `JonghyunKim.NativeToolkit.Runtime.iOS.<Feature>`로 옮겨졌고, 접두사가 없던 알림 페이로드 타입 5개는 iOS에서 `Ios`가 붙은 타입으로 바뀌었습니다. `IosShareJsonBuilder`와 `IosClipboardJsonBuilder`, `IosDialogManager` 안의 사용되지 않는 델리게이트 타입 6개, 1.x 네이티브 라이브러리, iOS의 "Configure Xcode Project"는 제거되었습니다. Unity는 스크립트를 자동으로 고쳐 주지 않습니다. 기능별 수정 방법: [다이얼로그](dialog.ko.md#1140-변경-사항), [알림](notification.ko.md#1140-변경-사항), [공유](share.ko.md#1140-변경-사항), [클립보드](clipboard.ko.md#1140-변경-사항).
+
+## macOS 요구 사항
+
+- 최소 macOS: 15.0. Player Settings > Other Settings > Minimum macOS Version(또는 활성 Build Profile의 같은 항목)을 15.0 이상으로 설정해 주세요. 그보다 낮으면 빌드가 가장 먼저 메시지를 표시하고 중단됩니다.
+- Create Xcode Project: 필수입니다. Build Profiles > macOS의 Create Xcode Project를 켜고 내보낸 다음, 내보낸 Xcode 프로젝트에서 Xcode로 앱을 빌드해 주세요. macOS Editor에서는 꺼져 있으면 macOS 기능을 쓰지 않는 앱이라도 빌드가 가장 먼저 메시지를 표시하고 중단됩니다. Test Runner가 macOS Player에서 테스트를 실행하기 위해 하는 빌드도, 꺼져 있으면 마찬가지로 중단됩니다(코드에서 읽은 것이며, Test Runner로는 확인하지 않았습니다). Windows Editor에서는 빌드가 중단되지 않습니다(다음 항목 참고).
+- macOS Editor에서 빌드해 주세요. Create Xcode Project 확인과 내보내기 후 처리는 macOS Editor에서만 동작합니다. Windows Editor에서 macOS를 빌드하면 빌드는 중단되지 않고 앱이 만들어지지만, 그 앱에는 네이티브 라이브러리가 들어 있지 않아 macOS 기능은 모두 '사용할 수 없음' 실패가 됩니다(Windows Editor에서의 빌드는 확인하지 않았습니다).
+- Xcode 프로젝트: 설정할 것이 없습니다. 내보낼 때마다 내보내기 후 처리가 `mac-native-toolkit-2.0.0.xcframework`와 `mac-native-toolkit-capi-2.0.0.xcframework`를 링크하여 앱에 임베드하고, `Main.cpp`에 알림 준비를 추가합니다(IL2CPP에서는 `GameAssembly`의 링크에 라이브러리를 넘기는 지정도 추가합니다). 1.14.0 이전에 내보낸, 1.x 라이브러리를 여전히 참조하는 프로젝트에 "Append"로 빌드하면 중단되므로 "Replace"로 빌드해 주세요.
+- 알림: `Main.cpp`에 추가하는 처리는 앱이 시작될 때 알림 delegate를 설정합니다(화면에는 아무것도 표시되지 않습니다). 제외하는 방법과 다른 알림 패키지와 함께 쓰는 방법: [알림](notification.ko.md).
+- 서명과 Hardened Runtime: Hardened Runtime을 켜려면 앱과 두 라이브러리를 같은 Team의 인증서로 서명해 주세요. 이때 `com.apple.security.cs.disable-library-validation`은 필요 없습니다. ad-hoc 서명인 채로 Hardened Runtime을 켜면 `disable-library-validation`이 없을 때 라이브러리를 불러오지 못하고 앱이 시작 직후 종료됩니다. Mono 빌드에는 `com.apple.security.cs.allow-jit`가 필요합니다(IL2CPP에는 필요 없습니다).
+- App Sandbox: 파일 열기·저장 패널([다이얼로그](dialog.ko.md))을 쓰려면 `com.apple.security.files.user-selected.read-write`(Xcode의 Signing & Capabilities > App Sandbox > User Selected File)를 추가해 주세요.
+- 아키텍처: 두 라이브러리는 Apple silicon과 Intel을 모두 포함합니다. 앱의 아키텍처는 Build Profile의 Architecture를 따릅니다(패키지는 바꾸지 않습니다). Intel Mac에서 실행하려면 Architecture를 Intel 64-bit나 Intel 64-bit + Apple silicon으로 설정해 주세요. 샘플의 macOS Profile은 Apple silicon 전용입니다. Intel 64-bit 앱은 macOS 15·26 VM의 Rosetta에서 모든 기능을 확인했습니다.
+- Unity: 6000.0 이상. 6000.4.2f1에서 모든 기능을, 6000.0.44f1에서 설치·빌드·실행을 확인했습니다.
+
+## 1.15.0 변경 사항 (macOS)
+
+1.15.0부터 macOS의 모든 기능이 native-toolkit의 C ABI 2.0.0으로 동작합니다. macOS 타입은 `JonghyunKim.NativeToolkit.Runtime.<Feature>`에서 `JonghyunKim.NativeToolkit.Runtime.macOS.<Feature>`로 옮겨졌습니다. 접두사가 없던 macOS 타입(`DialogButton`, `DialogOptions`, `IconConfiguration`과 알림 페이로드 타입 4개)은 함께 `Mac`이 붙은 이름이 되었습니다. 이전 네임스페이스(`Runtime.Dialog`, `Runtime.Notification`, `Runtime.Share`, `Runtime.Clipboard`)는 제거되었으므로, Mac 타입을 쓰지 않는 코드에 남은 이전 `using` 줄도 지워 주세요. `DialogButtonsWrapper`, `LocationTriggerPayload`, `MacShareJsonBuilder`, `MacClipboardJsonBuilder`, 1.x 네이티브 라이브러리(`UnityMacPlugin.framework`), macOS의 "Configure Xcode Project"는 제거되었습니다. macOS 빌드에는 Create Xcode Project와 macOS 15.0 이상이 필요합니다([macOS 요구 사항](#macos-요구-사항)). Unity는 스크립트를 자동으로 고쳐 주지 않습니다. 기능별 수정 방법: [다이얼로그](dialog.ko.md#1150-변경-사항), [알림](notification.ko.md#1150-변경-사항), [공유](share.ko.md#1150-변경-사항), [클립보드](clipboard.ko.md#1150-변경-사항).
 
 # 기능
 
@@ -186,7 +202,7 @@
 - Window -> Package Manager를 선택합니다.
 - "install from Git URL..."을 선택합니다.
 - Native Toolkit 패키지의 Git URL을 입력합니다.
-  - https://github.com/kimjh4941/unity-native-plugin.git?path=/Packages/com.jonghyunkim.nativetoolkit#1.14.0
+  - https://github.com/kimjh4941/unity-native-plugin.git?path=/Packages/com.jonghyunkim.nativetoolkit#1.15.0
 - "install"을 클릭합니다.
 - 요구 사항:
   - Unity 6 이상 (Android: 6000.0.61f1, 6000.3.1f1, 6000.4.1f1 이상)
@@ -221,15 +237,8 @@
 
 - macOS 샘플
   - Game 뷰에 샘플 화면이 표시됩니다.
-  - Build Profiles에서 "macOS Profile" -> Build를 실행합니다.
-  - Tools -> Native Toolkit -> macOS -> Configure Xcode Project를 선택합니다.
-  <p align="center">
-    <img src="images/editor/MacConfigureXcodeProject.png" alt="MacConfigureXcodeProject" width="720" />
-  </p>
-
-  - "Browse"를 클릭하고 빌드된 macOS 프로젝트를 선택합니다.
-  - "Run: Add UnityMacNativeToolkit.xcframework"를 클릭하여 NativeToolkit 라이브러리를 추가합니다.
-  - Xcode에서 샘플 앱을 설치합니다.
+  - Build Profiles에서 "macOS Profile" -> Build를 실행합니다(Create Xcode Project가 켜져 있습니다). 빌드된 Xcode 프로젝트에는 NativeToolkit 라이브러리가 이미 링크되고 임베드되어 있습니다.
+  - Xcode에서 샘플 앱을 빌드하고 실행합니다.
     - <a href="https://developer.apple.com/xcode" target="_blank" rel="noopener noreferrer">참고</a>
 
 # API 사용법

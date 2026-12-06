@@ -38,12 +38,12 @@
      - **プラットフォーム独立性**（`agent-rules/coding-rules/common.md`「命名: OS 接頭辞と、共通ファイルを作らない方針」）
        - **P1**: 新規ファイル名すべてに OS 接頭辞（`Android` / `Ios` / `Mac` / `Windows`）が付いているか。**`Tests/` 配下のテストファイル名・クラス名も対象**。機能ディレクトリに接頭辞なしのファイルを作っていないか
        - **P1b**: 1 つのテストファイルが複数プラットフォームの型を扱っていないか。テストのコンパイルガードが対象型と一致しているか
-       - **P1c**: 新規ファイルの置き場所と名前空間が `agent-rules/coding-rules/common.md`「Runtime のディレクトリと名前空間」 どおりか（Windows は `Runtime/Windows/<Feature>/` と `...Runtime.Windows.<Feature>`、未移行の OS は `Runtime/<Feature>/` と `...Runtime.<Feature>`）。1 つの OS の中で 2 つの形を混ぜていないか
+       - **P1c**: 新規ファイルの置き場所と名前空間が `agent-rules/coding-rules/common.md`「Runtime のディレクトリと名前空間」 どおりか（`Runtime/<Platform>/<Feature>/` と `...Runtime.<Platform>.<Feature>`。4 つの OS とも移行済みで、`Runtime/<Feature>/` に新しいファイルを置かない）。1 つの OS の中で 2 つの形を混ぜていないか
        - **P2**: 「既存変更」欄に**他プラットフォームのファイルが挙がっていないか**。共有化・改名・リファクタで既存実装に触れる計画になっていないか
        - **P3**: 既存型を再利用・共有と判断した箇所が、**プラットフォームガードの有無ではなく実際の利用箇所**に基づいているか
        - **P4**: `Runtime/Common/` への新規追加が、機能ロジックではなく横断インフラに限られているか。`Runtime/<Platform>/Common/` への追加は、そのプラットフォームの全機能が使うネイティブライブラリの共通部に限られているか（1 つの機能だけが使うものを置いていないか）
        - **P5**: クラスガード（`#if X \|\| UNITY_EDITOR`）と P/Invoke ガード（`#if X && !UNITY_EDITOR`）の二重構造になっており、Player ビルドに他プラットフォームのコードが入らない設計か
-       - **既知の逸脱 9 件を前例として引用していないか。** `NotificationContentPayload`、`DialogButton` などの接頭辞なし型は macOS 専用であり（iOS は 2026-11-21 に自分の型 `IosNotificationContentPayload` ほかに替えた）、共有型ではない（`artifact/topics/os-prefix-violations/README.md`）
+       - **接頭辞の無い型を前例として引用していないか。** Runtime の既知の逸脱は 2026-12-02 にすべて直した（macOS の 7 型は `MacNotificationContentPayload`・`MacDialogButton` などに改名。`artifact/topics/os-prefix-violations/README.md`）。古い文書の `NotificationContentPayload`・`DialogButton` などは、今は無い型である
        - P1〜P5 の違反は **A1 区分**として扱う。後から直すと破壊的変更になるため、C（記述整合）に落とさない
    - **サンプルシーン計画書（`*-sample-scene-design*.md`）の場合:**
      - **入力欄（`TextField`）を置く計画になっていないか。** 既定は「設けない」

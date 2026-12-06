@@ -4,7 +4,7 @@
 
 - Unity 6+에서 네이티브 기능을 제공하는 툴킷입니다.
 - 패키지에는 Android/iOS/Windows/macOS용 네이티브 플러그인과 샘플 씬이 포함되며, 각 플랫폼의 다이얼로그를 싱글톤 API로 사용할 수 있습니다.
-- Android에서는 네이티브 라이브러리와 그 Gradle 의존성을 빌드가 자동으로 추가합니다. iOS에서는 Unity가 네이티브 라이브러리를 자동으로 링크하고 임베드합니다. macOS에서는 Editor 창을 통해 빌드한 Xcode 프로젝트에 네이티브 라이브러리를 추가할 수 있습니다.
+- Android에서는 네이티브 라이브러리와 그 Gradle 의존성을 빌드가 자동으로 추가합니다. iOS에서는 Unity가 네이티브 라이브러리를 자동으로 링크하고 임베드합니다. macOS에서는 내보낼 때마다 Xcode 프로젝트에 네이티브 라이브러리를 자동으로 링크하고 임베드합니다(Create Xcode Project가 필요합니다).
 
 # 버전
 
@@ -114,12 +114,8 @@
   - macOS - Dialog - MacDialogManager.cs를 선택합니다.
   - "Open" 버튼을 클릭합니다.
   - Game 뷰에 샘플 화면이 표시됩니다.
-  - Build Profiles에서 "macOS Profile" -> Build를 실행합니다.
-  - Tools -> Native Toolkit -> macOS -> Configure Xcode Project를 선택합니다.
-    <img src="images/editor/MacConfigureXcodeProject.png" alt="MacConfigureXcodeProject" width="720" />
-  - "Browse"를 클릭하고 빌드된 macOS 프로젝트를 선택합니다.
-  - "Run: Add UnityMacNativeToolkit.xcframework"를 클릭하여 NativeToolkit 라이브러리를 추가합니다.
-  - Xcode에서 샘플 앱을 설치합니다.
+- 아키텍처: 두 라이브러리는 Apple silicon과 Intel을 모두 포함합니다. 앱의 아키텍처는 Build Profile의 Architecture를 따릅니다(패키지는 바꾸지 않습니다). Intel Mac에서 실행하려면 Architecture를 Intel 64-bit나 Intel 64-bit + Apple silicon으로 설정해 주세요. 샘플의 macOS Profile은 Apple silicon 전용입니다. Intel 64-bit 앱은 macOS 15·26 VM의 Rosetta에서 모든 기능을 확인했습니다.
+- Unity: 6000.0 이상. 6000.4.2f1에서 모든 기능을, 6000.0.44f1에서 설치·빌드·실행을 확인했습니다.
     - <a href="https://developer.apple.com/xcode" target="_blank" rel="noopener noreferrer">참고</a>
 
 # API 사용법
@@ -1256,7 +1252,7 @@ private void OnSaveFileDialogResult(
 ```csharp
 // 가드: macOS (Player)만. Editor에서는 네이티브 호출을 피합니다.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1279,18 +1275,18 @@ string title = "Hello from Unity";
 // 메시지 (선택)
 string message = "This is a native macOS dialog!";
 // 버튼 (최소 1개 필요)
-DialogButton[] buttons = {
+MacDialogButton[] buttons = {
   // title: 버튼 제목 (필수)
   // isDefault: 기본 버튼 지정 (하나만 가능)
-  // keyEquivalent: 단축키 (옵션, 기본 버튼은 Enter 사용)
-  new DialogButton(title: "OK", isDefault: true),
-  new DialogButton(title: "Cancel", keyEquivalent: "\u001b"),
-  new DialogButton(title: "Delete", keyEquivalent: "d")
+  // keyEquivalent: 단축키 (옵션. null이면 macOS 기본값을 따름: 제목이 Cancel인 버튼은 Escape, 기본 버튼이 없으면 첫 번째 버튼이 Return. ""이면 단축키 없음. 기본 버튼은 Enter 사용)
+  new MacDialogButton(title: "OK", isDefault: true),
+  new MacDialogButton(title: "Cancel", keyEquivalent: "\u001b"),
+  new MacDialogButton(title: "Delete", keyEquivalent: "d")
 };
 // 옵션 (필수)
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   // alertStyle: 다이얼로그 스타일 (필수)
-  alertStyle: DialogOptions.AlertStyle.Informational,
+  alertStyle: MacDialogOptions.AlertStyle.Informational,
   // showsHelp: 도움말 버튼 표시
   showsHelp: true,
   // showsSuppressionButton: 서프레션 체크박스 표시
@@ -1298,70 +1294,70 @@ DialogOptions options = new DialogOptions(
   // suppressionButtonTitle: 서프레션 체크박스 타이틀 (옵션)
   suppressionButtonTitle: "Don't show this again",
   // icon: 아이콘 설정
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // 아이콘 타입별 예시는 아래 참고.
     ...
   )
 );
 
 // 예시: 시스템 심볼 아이콘
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: 시스템 심볼 아이콘 (필수)
-    type: IconConfiguration.IconType.SystemSymbol,
+    type: MacIconConfiguration.IconType.SystemSymbol,
     // value: 심볼 이름 (필수)
     value: "info.square.fill",
     // mode: 렌더링 모드 (필수)
-    mode: IconConfiguration.RenderingMode.Palette,
+    mode: MacIconConfiguration.RenderingMode.Palette,
     // colors: Palette는 1~3색, Hierarchical은 1색
     colors: new List<string> { "white", "systemblue", "systemblue" },
     // size: 포인트 크기 (다이얼로그에서는 무시됨)
     size: 64f,
     // weight: 심볼 두께
-    weight: IconConfiguration.Weight.Regular,
+    weight: MacIconConfiguration.Weight.Regular,
     // scale: 심볼 스케일 (다이얼로그에서는 무시됨)
-    scale: IconConfiguration.Scale.Medium
+    scale: MacIconConfiguration.Scale.Medium
   )
 );
 
 // 예시: 파일 경로 아이콘
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: 파일 경로 아이콘 (필수)
-    type: IconConfiguration.IconType.FilePath,
+    type: MacIconConfiguration.IconType.FilePath,
     // value: 파일 경로 (필수)
     value: "/Users/user/Downloads/test.png"
   )
 );
 
 // 예시: 이름 지정 이미지 아이콘
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: 이름 지정 이미지 아이콘 (필수)
-    type: IconConfiguration.IconType.NamedImage,
+    type: MacIconConfiguration.IconType.NamedImage,
     // value: 이미지 이름 (필수)
     value: "test-image"
   )
 );
 
 // 예시: 앱 아이콘
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: 앱 아이콘 (필수)
-    type: IconConfiguration.IconType.AppIcon
+    type: MacIconConfiguration.IconType.AppIcon
   )
 );
 
 // 예시: 시스템 이미지 아이콘
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: 시스템 이미지 아이콘 (필수)
-    type: IconConfiguration.IconType.SystemImage,
+    type: MacIconConfiguration.IconType.SystemImage,
     // value: 시스템 이미지 이름 (필수)
     value: "cautionName"
   )
@@ -1384,6 +1380,7 @@ MacDialogManager.Instance.ShowDialog(
 // buttonTitle: 누른 버튼 제목. 오류 시 null.
 // buttonIndex: 누른 버튼 index.
 // suppressionState: 서프레션 체크박스 상태.
+// helpButtonPressed: 도움말 버튼을 누르면 true. 이때 다이얼로그는 닫히지 않으며 buttonTitle은 null, buttonIndex는 -1.
 // isSuccess: 성공 시 true.
 // errorMessage: 오류 메시지 (성공 시 null).
 
@@ -1391,6 +1388,7 @@ private void OnAlertDialogResult(
   string? buttonTitle,
   int buttonIndex,
   bool suppressionState,
+  bool helpButtonPressed,
   bool isSuccess,
   string? errorMessage
 )
@@ -1403,7 +1401,7 @@ private void OnAlertDialogResult(
 ```csharp
 // 가드: macOS (Player)만. Editor에서는 네이티브 호출을 피합니다.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1443,9 +1441,9 @@ MacDialogManager.Instance.ShowFileDialog(
 - 결과는 이벤트로 받습니다.
 
 ```csharp
-// filePaths: 선택된 파일 경로. 오류 시 null.
-// fileCount: 반환된 파일 수 (취소 시 0).
-// directoryURL: 선택에 사용된 디렉터리 URL. 오류 시 null.
+// filePaths: 선택된 파일 경로. 취소/오류 시 null.
+// fileCount: 반환된 파일 수 (취소/오류 시 -1).
+// directoryURL: 선택에 사용된 디렉터리 URL. 취소/오류 시 null.
 // isCancelled: 사용자가 취소했는지 여부.
 // isSuccess: 성공 시 true.
 // errorMessage: 오류 메시지 (성공 시 null).
@@ -1467,7 +1465,7 @@ private void OnFileDialogResult(
 ```csharp
 // 가드: macOS (Player)만. Editor에서는 네이티브 호출을 피합니다.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1507,9 +1505,9 @@ MacDialogManager.Instance.ShowMultiFileDialog(
 - 결과는 이벤트로 받습니다.
 
 ```csharp
-// filePaths: 선택된 파일 경로. 오류 시 null.
-// fileCount: 반환된 파일 수 (취소 시 0).
-// directoryURL: 선택에 사용된 디렉터리 URL. 오류 시 null.
+// filePaths: 선택된 파일 경로. 취소/오류 시 null.
+// fileCount: 반환된 파일 수 (취소/오류 시 -1).
+// directoryURL: 선택에 사용된 디렉터리 URL. 취소/오류 시 null.
 // isCancelled: 사용자가 취소했는지 여부.
 // isSuccess: 성공 시 true.
 // errorMessage: 오류 메시지 (성공 시 null).
@@ -1531,7 +1529,7 @@ private void OnMultiFileDialogResult(
 ```csharp
 // 가드: macOS (Player)만. Editor에서는 네이티브 호출을 피합니다.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1568,9 +1566,9 @@ MacDialogManager.Instance.ShowFolderDialog(
 - 결과는 이벤트로 받습니다.
 
 ```csharp
-// folderPaths: 선택된 폴더 경로. 오류 시 null.
-// folderCount: 반환된 폴더 수 (취소 시 0).
-// directoryURL: 선택에 사용된 디렉터리 URL. 오류 시 null.
+// folderPaths: 선택된 폴더 경로. 취소/오류 시 null.
+// folderCount: 반환된 폴더 수 (취소/오류 시 -1).
+// directoryURL: 선택에 사용된 디렉터리 URL. 취소/오류 시 null.
 // isCancelled: 사용자가 취소했는지 여부.
 // isSuccess: 성공 시 true.
 // errorMessage: 오류 메시지 (성공 시 null).
@@ -1592,7 +1590,7 @@ private void OnFolderDialogResult(
 ```csharp
 // 가드: macOS (Player)만. Editor에서는 네이티브 호출을 피합니다.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1629,9 +1627,9 @@ MacDialogManager.Instance.ShowMultiFolderDialog(
 - 결과는 이벤트로 받습니다.
 
 ```csharp
-// folderPaths: 선택된 폴더 경로. 오류 시 null.
-// folderCount: 반환된 폴더 수 (취소 시 0).
-// directoryURL: 선택에 사용된 디렉터리 URL. 오류 시 null.
+// folderPaths: 선택된 폴더 경로. 취소/오류 시 null.
+// folderCount: 반환된 폴더 수 (취소/오류 시 -1).
+// directoryURL: 선택에 사용된 디렉터리 URL. 취소/오류 시 null.
 // isCancelled: 사용자가 취소했는지 여부.
 // isSuccess: 성공 시 true.
 // errorMessage: 오류 메시지 (성공 시 null).
@@ -1653,7 +1651,7 @@ private void OnMultiFolderDialogResult(
 ```csharp
 // 가드: macOS (Player)만. Editor에서는 네이티브 호출을 피합니다.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1676,7 +1674,7 @@ string title = "Save File";
 // 메시지 (선택)
 string message = "Choose a destination";
 // 기본 파일명 (기본값: OS 규정)
-string defaultFileName = "default";
+string defaultFileName = "default.txt";
 // 허용 확장자 (기본값: OS 규정)
 string[] allowedContentTypes = { "txt" };
 // 초기 디렉터리 (기본값: OS 규정)
@@ -1697,8 +1695,8 @@ MacDialogManager.Instance.ShowSaveFileDialog(
 
 ```csharp
 // filePath: 저장된 파일 경로. 취소/실패 시 null.
-// fileCount: 반환된 경로 수 (성공 시 1, 취소 시 0).
-// directoryURL: 저장에 사용된 디렉터리 URL. 오류 시 null.
+// fileCount: 반환된 경로 수 (성공 시 1, 취소/오류 시 -1).
+// directoryURL: 저장에 사용된 디렉터리 URL. 취소/오류 시 null.
 // isCancelled: 사용자가 취소했는지 여부.
 // isSuccess: 성공 시 true.
 // errorMessage: 오류 메시지 (성공 시 null).

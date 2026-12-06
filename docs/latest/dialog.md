@@ -22,6 +22,7 @@ Language:
   - [Changes in 1.12.0](#changes-in-1120)
   - [WindowsDialogManager](#windowsdialogmanager)
 - [macOS](#macos)
+  - [Changes in 1.15.0](#changes-in-1150)
   - [MacDialogManager](#macdialogmanager)
 
 ---
@@ -34,7 +35,7 @@ Since 1.13.0 the Android dialogs run on native-toolkit's C ABI 2.0.0 (`libntk.so
 
 #### Updating your code
 
-- Replace `using JonghyunKim.NativeToolkit.Runtime.Dialog;` with `using JonghyunKim.NativeToolkit.Runtime.Android.Dialog;` in your Android code. Keep the old line in macOS code: its types did not move. The iOS types moved in 1.14.0 (see [Changes in 1.14.0](#changes-in-1140)).
+- Replace `using JonghyunKim.NativeToolkit.Runtime.Dialog;` with `using JonghyunKim.NativeToolkit.Runtime.Android.Dialog;` in your Android code. Keep the old line in macOS code: its types did not move. The macOS types moved too in 1.15.0 (see [Changes in 1.15.0](#changes-in-1150)). The iOS types moved in 1.14.0 (see [Changes in 1.14.0](#changes-in-1140)).
 - No Dialog type was renamed, so the `using` line above is the only edit your code needs. Unity does not do this for you: the API Updater does not rewrite references to this package's types, so a script that still uses the 1.12.0 names fails to compile. Code inside `#if UNITY_ANDROID && !UNITY_EDITOR` (as in the examples on this page) is not compiled in the Editor, so the errors appear only when you build the Android player.
 
 #### Breaking changes shared by every Android feature
@@ -509,7 +510,7 @@ Since 1.14.0 the iOS dialogs run on native-toolkit's C ABI 2.0.0 (`ios-native-to
 
 #### Updating your code
 
-- Replace `using JonghyunKim.NativeToolkit.Runtime.Dialog;` with `using JonghyunKim.NativeToolkit.Runtime.iOS.Dialog;` in your iOS code. Keep the old line in macOS code: `MacDialogManager` did not move.
+- Replace `using JonghyunKim.NativeToolkit.Runtime.Dialog;` with `using JonghyunKim.NativeToolkit.Runtime.iOS.Dialog;` in your iOS code. Keep the old line in macOS code: `MacDialogManager` did not move. The macOS types moved too in 1.15.0 (see [Changes in 1.15.0](#changes-in-1150)).
 - No Dialog type was renamed, so the `using` line above is the only edit your code needs, unless it names one of the removed delegate types below. Unity does not do this for you: the API Updater does not rewrite references to this package's types, so a script that still uses the 1.13.0 namespace fails to compile. Code inside `#if UNITY_IOS && !UNITY_EDITOR` (as in the examples on this page) is not compiled in the Editor, so the errors appear only when you build the iOS player.
 - The six delegate types nested in `IosDialogManager` (`DialogCallback`, `ConfirmDialogCallback`, `DestructiveDialogCallback`, `ActionSheetCallback`, `TextInputDialogCallback`, `LoginDialogCallback`) were removed. They were the callback types of the 1.x bridge, and nothing in the package has used them since the move to the C ABI. Receive the results through the events of `IosDialogManager`, as in the examples on this page.
 
@@ -931,7 +932,7 @@ private void OnLoginDialogResult(
 
 Since 1.12.0 the Windows dialogs run on the native-toolkit C ABI 2.0.0 (`windows-native-toolkit-capi-2.0.0.dll`). The methods, the events and their parameters are unchanged. What differs from 1.11.0:
 
-- **Namespace.** `WindowsDialogManager`, `Win32MessageBox` and `WindowsDialogErrorCodes` are in `JonghyunKim.NativeToolkit.Runtime.Windows.Dialog`. Replace `using JonghyunKim.NativeToolkit.Runtime.Dialog;` in Windows code. The iOS and macOS types keep their namespace; the Android types moved in 1.13.0 (see [Changes in 1.13.0](#changes-in-1130)).
+- **Namespace.** `WindowsDialogManager`, `Win32MessageBox` and `WindowsDialogErrorCodes` are in `JonghyunKim.NativeToolkit.Runtime.Windows.Dialog`. Replace `using JonghyunKim.NativeToolkit.Runtime.Dialog;` in Windows code. The iOS and macOS types keep their namespace (the macOS types moved in 1.15.0; see [Changes in 1.15.0](#changes-in-1150)); the Android types moved in 1.13.0 (see [Changes in 1.13.0](#changes-in-1130)).
 - **The Editor.** The Windows types also compile in the Editor. A call there shows nothing and reports `-5` through the event.
 - **Reserved error codes.** Besides the OS value, `errorCode` can be one of the values below. Compare with the constants rather than checking the sign: an OS `HRESULT` is negative too.
 
@@ -1308,6 +1309,80 @@ private void OnSaveFileDialogResult(
 
 ## macOS
 
+### Changes in 1.15.0
+
+Since 1.15.0 the macOS dialogs run on native-toolkit's C ABI 2.0.0 (`mac-native-toolkit-capi-2.0.0.xcframework`) instead of the 1.x Unity bridge. The methods and events, the order of their parameters and the default values are unchanged. The namespace and the names of the types used as arguments changed. What differs from 1.14.0:
+
+#### Updating your code
+
+- Replace `using JonghyunKim.NativeToolkit.Runtime.Dialog;` with `using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;` in your macOS code. `MacDialogManager` moved to `JonghyunKim.NativeToolkit.Runtime.macOS.Dialog` in 1.15.0. If you wrote `using JonghyunKim.NativeToolkit.Runtime.Common;` for the icon, the dialog no longer needs that line: `MacIconConfiguration` is in `JonghyunKim.NativeToolkit.Runtime.macOS.Dialog` too.
+- The types below were renamed. Their fields, constructors, nested enums (`MacDialogOptions.AlertStyle`, `MacIconConfiguration.IconType` and so on) and default values are unchanged.
+
+  | 1.14.0 | 1.15.0 |
+  | --- | --- |
+  | `JonghyunKim.NativeToolkit.Runtime.Dialog.DialogButton` | `JonghyunKim.NativeToolkit.Runtime.macOS.Dialog.MacDialogButton` |
+  | `JonghyunKim.NativeToolkit.Runtime.Dialog.DialogOptions` | `JonghyunKim.NativeToolkit.Runtime.macOS.Dialog.MacDialogOptions` |
+  | `JonghyunKim.NativeToolkit.Runtime.Common.IconConfiguration` | `JonghyunKim.NativeToolkit.Runtime.macOS.Dialog.MacIconConfiguration` |
+
+- `DialogButtonsWrapper` (the type that passed the buttons to the 1.x bridge as JSON) was removed. Nothing on macOS used it.
+- The old namespace `JonghyunKim.NativeToolkit.Runtime.Dialog` was removed. An old `using` line fails to compile in code for any platform: change it as above in macOS code, and delete it in code that does not use the Mac types (for example a line kept in Android, iOS or Windows code as the 1.13.0 and 1.14.0 notes said). What you must change is the `using` lines and the type names. Unity does not do this for you: the API Updater does not rewrite references to this package's types, so a script that still uses the 1.14.0 type names fails to compile. Code inside `#if UNITY_STANDALONE_OSX && !UNITY_EDITOR` (as in the examples on this page) is compiled only when you build the macOS player, so the errors appear only then.
+- Values saved as `IconConfiguration` in `[SerializeReference]` fields load as `MacIconConfiguration`.
+- The error messages that start with "IconConfiguration ..." and `MacIconConfiguration.ToString()` still say "IconConfiguration", as in 1.14.0.
+
+#### Breaking changes shared by every macOS feature
+
+- **The 1.x native library is no longer bundled.** `UnityMacPlugin.framework` (the 1.x Unity bridge) was removed. The package ships `mac-native-toolkit-2.0.0.xcframework` and `mac-native-toolkit-capi-2.0.0.xcframework` (native-toolkit's C ABI 2.0.0). Code that called the 1.x bridge directly no longer works. Appending (Append) to an Xcode project that still references the 1.x library (`unity-mac-native-toolkit-1.3.0.xcframework`), such as one that 1.14.0's "Configure Xcode Project" was applied to, stops the build: build with Replace or into a new folder.
+- **"Configure Xcode Project" is gone.** The menu Tools > Native Toolkit > macOS > Configure Xcode Project, its window and the public `MacFrameworkPatcher` were removed. On every export, a step after the build links and embeds the two libraries and sets up notifications (`Main.cpp`).
+- **"Create Xcode Project" is required.** Build for macOS with Create Xcode Project turned on in the Build Profile (or Build Settings), and build the app from the exported Xcode project. In the macOS Editor, with it off, the build stops with a message at the start, even in an app that uses no macOS feature. So does a build that the Test Runner makes to run tests on a macOS Player (read from the code; not tried). The Windows Editor does not stop the build, but every macOS feature of the app it gives fails as unavailable (see [macOS requirements](index.md#macos-requirements)).
+- **macOS 15.0 or later.** The build stops with a message when Player Settings > Other Settings > Minimum macOS Version (or the same setting in the active build profile) is below 15.0. See [macOS requirements](index.md#macos-requirements).
+
+#### Behavior differences from 1.14.0
+
+| Case | 1.14.0 | 1.15.0 |
+| --- | --- | --- |
+| Called while the app is not in the foreground (not active, or all its windows are minimized or on another Space) | The dialog showed | No dialog; the event reports `"Failed to <method>: the app is not in the foreground."` once. The foreground is checked when the dialog is about to be shown, not when it is called, so a dialog called after another one is also refused if the user switched to another app while the first was up. Checked for a call from the background; not checked for minimized windows or another Space |
+| Escape or Return on a button whose `keyEquivalent` is `null` | No effect (`null` was passed as `""`) | Works as macOS defines: a button titled `Cancel` is pressed by Escape, and when there is no default button the first button is pressed by Return. The default button (`isDefault: true`) has Return, as in 1.14.0. To give a button no key, pass `keyEquivalent: ""` |
+| `suppressionState` when the help button is pressed | The checkbox state at the press | Always `false` |
+| `ShowDialog` and then a panel (`ShowFileDialog` and so on) in the same frame | The alert was shown in the next `Update`, so the panel came first | Shown in the order called (the alert first). Not checked |
+| `buttons` is `null` | A `NullReferenceException` reached the caller and no event was raised | `"No buttons provided for the dialog."` once, at once |
+| A `null` item in `buttons` | A `NullReferenceException` reached the caller | The item is skipped. As with a button whose title is `null`, `buttonIndex` counts in the order without it |
+| `options` is `null` | `"No options provided for the dialog."` at once, then an alert with default settings showed and the pressed button raised a second event | Only `"No options provided for the dialog."` once, at once; no alert |
+| An icon fails its check (`SystemSymbol` with an empty `value`, for example) | The check's message at once, then a second event after `ShowDialog` returned: `"Invalid dialog configuration: <the same message>"` | Only the check's message once, at once |
+| A `null` item in the icon's `colors` | All colors were dropped (Palette then failed later) | Only the `null` items are dropped. The Palette color count (1 to 3) is checked after dropping them |
+| `alertStyle` or the icon's `type`, `mode`, `weight` or `scale` holds a value its enum does not define (made with a cast), or the icon's `size` is negative or not finite | Not checked | A failure event once, at once (messages in the table below) |
+| A `null` message (any of the six methods) or a `null` `defaultFileName` for `ShowSaveFileDialog` (the panels' `message` and `defaultFileName` default to `null`) | The app crashed | No crash; the dialog shows without the message or the name |
+| A garbage collection runs while a dialog is up | The result event could be lost | Not lost |
+| Other code in the app closes the dialog with `NSApp.abortModal()` or `stopModal()` | The alert reported success as if its first button was pressed; a panel reported a cancel | `"Failed to <method>: the dialog was closed by the system."` once. Not checked |
+| Called in the Editor | With the macOS build target, an exception because the native function was not found (no event for the alert; `"Internal error: <exception message>"` for the panels). With other targets `MacDialogManager` did not exist, so code that referenced it did not compile | Compiles whatever the build target, and reports `"Failed to <method>: the native library is not available."` once, at once |
+| U+0000 inside a string of a `ShowDialog` button's `title` or `keyEquivalent`, `suppressionButtonTitle`, or the icon's `value` or `colors` | Passed through JSON, so the part after U+0000 went through too | Cut at the first U+0000 (they are passed as C strings). Read from the code; not tried. The title, the message and the panel arguments were already passed as C strings in 1.14.0, so they do not change |
+
+The `errorMessage` texts are below. `<method>` is one of `showDialog`, `showFileDialog`, `showMultiFileDialog`, `showFolderDialog`, `showMultiFolderDialog` or `showSaveFileDialog`. "At once" means the event is raised before the `Show*` method returns; "later" means after it returns.
+
+| Cause | When | `errorMessage` |
+| --- | --- | --- |
+| An empty title (unchanged) | At once | `"Title cannot be null or empty."` |
+| `buttons` is `null` or empty, or no button has a title | At once | `"No buttons provided for the dialog."` |
+| More than one default button (unchanged) | At once | `"Multiple default buttons provided for the dialog."` |
+| `options` is `null` (unchanged) | At once | `"No options provided for the dialog."` |
+| The icon lacks a setting (unchanged) | At once | `"IconConfiguration of type <type> requires a non-empty value."`, `"IconConfiguration of type SystemSymbol requires a rendering mode."`, `"IconConfiguration of type SystemSymbol with Palette mode requires at least one color."`, `"IconConfiguration of type SystemSymbol with Palette mode requires at most three colors."` |
+| `alertStyle` holds a value its enum does not define | At once | `"Unknown alert style."` |
+| An enum field of the icon holds a value its enum does not define | At once | `"IconConfiguration has an undefined <field> value."` (`<field>` is `type`, `mode`, `weight` or `scale`) |
+| The icon's `size` is negative or not finite | At once | `"IconConfiguration size must be a positive number."` |
+| A `null` item in `allowedContentTypes` (unchanged) | At once | `"Internal error: <exception message>"` (the message contains `allowedContentTypes[<index>] is null.`) |
+| The native library cannot be used (in the Editor, for example) | At once | `"Failed to <method>: the native library is not available."` |
+| The library rejected the request (a defect in this package) | At once | `"Failed to <method>: the request was rejected (<name>)."` (`<name>` is the error's name, such as `INVALID_PARAMETER`) |
+| An exception in C# while building the request | At once | `"Internal error: <exception message>"` |
+| The app is not in the foreground | Later | `"Failed to <method>: the app is not in the foreground."` |
+| The dialog could not be shown | Later | `"Failed to <method>: the dialog could not be shown."` |
+| Other code closed the dialog | Later | `"Failed to <method>: the dialog was closed by the system."` |
+| The library found the request's content invalid | Later | `"Failed to <method>: the request was invalid."` |
+| The library canceled the dialog (`CANCELED`) | Later | `"Failed to <method>: the dialog was canceled."` |
+| Any other failure after the call was accepted | Later | `"Failed to <method>: <name>."` |
+
+Unchanged: the methods, the events and their arguments, and the default values; an alert returns the pressed button's title and index (a button whose title is `null` is not shown, and the index counts in the order without it); the help button does not close the alert, and each press raises `AlertDialogResult` with `helpButtonPressed` `true`, `buttonTitle` `null` and `buttonIndex` `-1`; with `showsSuppressionButton` set to `false`, `suppressionButtonTitle` is ignored; closing a panel without choosing sets `isCancelled` to `true`, the paths and `directoryURL` to `null` and the count to `-1`; `allowedContentTypes` are file name extensions such as `"txt"` (the "UTI" in the 1.x API documentation was wrong); an empty `directoryPath` opens the default location, as `null` does; a dialog called while another is up shows after the first one closes; an answered dialog raises its event once, in the `Update` after it was answered; when a handler of a result that arrives later throws, the exception is logged as an error, `"<event> callback error: <exception message>"` (for example `AlertDialogResult callback error: ...`).
+
+Errors in the 1.14.0 manual: the count after a canceled panel is `-1`, not `0`, and `AlertDialogResult` has six arguments, not five (including `helpButtonPressed`). Both have behaved this way since 1.14.0; the examples on this page are fixed.
+
 ### MacDialogManager
 
 #### ShowDialog - Basic dialog
@@ -1317,7 +1392,7 @@ private void OnSaveFileDialogResult(
 ```csharp
 // Guard: macOS (Player) only. Avoid native calls in the Editor.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1340,18 +1415,18 @@ string title = "Hello from Unity";
 // Message (optional).
 string message = "This is a native macOS dialog!";
 // Buttons (at least one required).
-DialogButton[] buttons = {
+MacDialogButton[] buttons = {
   // title: Button title (required).
   // isDefault: True to mark default button (only one allowed).
-  // keyEquivalent: Optional shortcut. Default button uses Enter.
-  new DialogButton(title: "OK", isDefault: true),
-  new DialogButton(title: "Cancel", keyEquivalent: ""),
-  new DialogButton(title: "Delete", keyEquivalent: "d")
+  // keyEquivalent: Optional shortcut. Null follows the macOS default (Escape for a button titled Cancel; Return for the first button when there is no default button); "" means no shortcut. Default button uses Enter.
+  new MacDialogButton(title: "OK", isDefault: true),
+  new MacDialogButton(title: "Cancel", keyEquivalent: "\u001b"),
+  new MacDialogButton(title: "Delete", keyEquivalent: "d")
 };
 // Options (required).
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   // alertStyle: Dialog style (required).
-  alertStyle: DialogOptions.AlertStyle.Informational,
+  alertStyle: MacDialogOptions.AlertStyle.Informational,
   // showsHelp: Show help button.
   showsHelp: true,
   // showsSuppressionButton: Show suppression checkbox.
@@ -1359,70 +1434,70 @@ DialogOptions options = new DialogOptions(
   // suppressionButtonTitle: Optional title. Uses OS default when omitted.
   suppressionButtonTitle: "Don't show this again",
   // icon: Icon configuration.
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // Examples for each icon type are shown below.
     ...
   )
 );
 
 // Example: system symbol icon.
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: System symbol icon (required).
-    type: IconConfiguration.IconType.SystemSymbol,
+    type: MacIconConfiguration.IconType.SystemSymbol,
     // value: Symbol name (required).
     value: "info.square.fill",
     // mode: Rendering mode (required).
-    mode: IconConfiguration.RenderingMode.Palette,
+    mode: MacIconConfiguration.RenderingMode.Palette,
     // colors: 1-3 colors for Palette, 1 color for Hierarchical.
     colors: new List<string> { "white", "systemblue", "systemblue" },
     // size: Point size (ignored by dialogs).
     size: 64f,
     // weight: Symbol weight.
-    weight: IconConfiguration.Weight.Regular,
+    weight: MacIconConfiguration.Weight.Regular,
     // scale: Symbol scale (ignored by dialogs).
-    scale: IconConfiguration.Scale.Medium
+    scale: MacIconConfiguration.Scale.Medium
   )
 );
 
 // Example: file path icon.
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: File path icon (required).
-    type: IconConfiguration.IconType.FilePath,
+    type: MacIconConfiguration.IconType.FilePath,
     // value: File path (required).
     value: "/Users/user/Downloads/test.png"
   )
 );
 
 // Example: named image icon.
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: Named image icon (required).
-    type: IconConfiguration.IconType.NamedImage,
+    type: MacIconConfiguration.IconType.NamedImage,
     // value: Image name (required).
     value: "test-image"
   )
 );
 
 // Example: app icon.
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: App icon (required).
-    type: IconConfiguration.IconType.AppIcon
+    type: MacIconConfiguration.IconType.AppIcon
   )
 );
 
 // Example: system image icon.
-DialogOptions options = new DialogOptions(
+MacDialogOptions options = new MacDialogOptions(
   ...
-  icon: new IconConfiguration(
+  icon: new MacIconConfiguration(
     // type: System image icon (required).
-    type: IconConfiguration.IconType.SystemImage,
+    type: MacIconConfiguration.IconType.SystemImage,
     // value: System image name (required).
     value: "cautionName"
   )
@@ -1446,6 +1521,7 @@ MacDialogManager.Instance.ShowDialog(
 // buttonTitle: Pressed button title. Null on error.
 // buttonIndex: Pressed button index.
 // suppressionState: Suppression checkbox state.
+// helpButtonPressed: True when the help button was pressed. The dialog stays open; buttonTitle is null and buttonIndex is -1.
 // isSuccess: True on success.
 // errorMessage: Error details (null on success).
 
@@ -1453,6 +1529,7 @@ private void OnAlertDialogResult(
   string? buttonTitle,
   int buttonIndex,
   bool suppressionState,
+  bool helpButtonPressed,
   bool isSuccess,
   string? errorMessage
 )
@@ -1465,7 +1542,7 @@ private void OnAlertDialogResult(
 ```csharp
 // Guard: macOS (Player) only. Avoid native calls in the Editor.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1506,9 +1583,9 @@ MacDialogManager.Instance.ShowFileDialog(
 - Receive results via events.
 
 ```csharp
-// filePaths: Selected file paths. Null on error.
-// fileCount: Returned file count (0 when cancelled).
-// directoryURL: Directory URL used for selection. Null on error.
+// filePaths: Selected file paths. Null when cancelled or on error.
+// fileCount: Returned file count (-1 when cancelled or on error).
+// directoryURL: Directory URL used for selection. Null when cancelled or on error.
 // isCancelled: True if the user cancelled.
 // isSuccess: True on success.
 // errorMessage: Error details (null on success).
@@ -1530,7 +1607,7 @@ private void OnFileDialogResult(
 ```csharp
 // Guard: macOS (Player) only. Avoid native calls in the Editor.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1571,9 +1648,9 @@ MacDialogManager.Instance.ShowMultiFileDialog(
 - Receive results via events.
 
 ```csharp
-// filePaths: Selected file paths. Null on error.
-// fileCount: Returned file count (0 when cancelled).
-// directoryURL: Directory URL used for selection. Null on error.
+// filePaths: Selected file paths. Null when cancelled or on error.
+// fileCount: Returned file count (-1 when cancelled or on error).
+// directoryURL: Directory URL used for selection. Null when cancelled or on error.
 // isCancelled: True if the user cancelled.
 // isSuccess: True on success.
 // errorMessage: Error details (null on success).
@@ -1595,7 +1672,7 @@ private void OnMultiFileDialogResult(
 ```csharp
 // Guard: macOS (Player) only. Avoid native calls in the Editor.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1633,9 +1710,9 @@ MacDialogManager.Instance.ShowFolderDialog(
 - Receive results via events.
 
 ```csharp
-// folderPaths: Selected folder paths. Null on error.
-// folderCount: Returned folder count (0 when cancelled).
-// directoryURL: Directory URL used for selection. Null on error.
+// folderPaths: Selected folder paths. Null when cancelled or on error.
+// folderCount: Returned folder count (-1 when cancelled or on error).
+// directoryURL: Directory URL used for selection. Null when cancelled or on error.
 // isCancelled: True if the user cancelled.
 // isSuccess: True on success.
 // errorMessage: Error details (null on success).
@@ -1657,7 +1734,7 @@ private void OnFolderDialogResult(
 ```csharp
 // Guard: macOS (Player) only. Avoid native calls in the Editor.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1695,9 +1772,9 @@ MacDialogManager.Instance.ShowMultiFolderDialog(
 - Receive results via events.
 
 ```csharp
-// folderPaths: Selected folder paths. Null on error.
-// folderCount: Returned folder count (0 when cancelled).
-// directoryURL: Directory URL used for selection. Null on error.
+// folderPaths: Selected folder paths. Null when cancelled or on error.
+// folderCount: Returned folder count (-1 when cancelled or on error).
+// directoryURL: Directory URL used for selection. Null when cancelled or on error.
 // isCancelled: True if the user cancelled.
 // isSuccess: True on success.
 // errorMessage: Error details (null on success).
@@ -1719,7 +1796,7 @@ private void OnMultiFolderDialogResult(
 ```csharp
 // Guard: macOS (Player) only. Avoid native calls in the Editor.
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-using JonghyunKim.NativeToolkit.Runtime.Dialog;
+using JonghyunKim.NativeToolkit.Runtime.macOS.Dialog;
 #endif
 ```
 
@@ -1742,7 +1819,7 @@ string title = "Save File";
 // Message (optional).
 string message = "Choose a destination";
 // Default file name (defaults to OS value).
-string defaultFileName = "default";
+string defaultFileName = "default.txt";
 // Allowed file extensions (defaults to OS values).
 string[] allowedContentTypes = { "txt" };
 // Initial directory (defaults to OS value).
@@ -1764,8 +1841,8 @@ MacDialogManager.Instance.ShowSaveFileDialog(
 
 ```csharp
 // filePath: Saved file path. Null if cancelled or failed.
-// fileCount: Returned path count (1 on success, 0 when cancelled).
-// directoryURL: Directory URL used for saving. Null on error.
+// fileCount: Returned path count (1 on success, -1 when cancelled or on error).
+// directoryURL: Directory URL used for saving. Null when cancelled or on error.
 // isCancelled: True if the user cancelled.
 // isSuccess: True on success.
 // errorMessage: Error details (null on success).

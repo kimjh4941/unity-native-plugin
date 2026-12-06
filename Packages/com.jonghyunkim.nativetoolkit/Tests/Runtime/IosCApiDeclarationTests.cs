@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
-using JonghyunKim.NativeToolkit.Editor.iOS;
+using JonghyunKim.NativeToolkit.Editor;
 using JonghyunKim.NativeToolkit.Runtime.iOS.Common;
 
 namespace JonghyunKim.NativeToolkit.Tests
@@ -174,7 +174,7 @@ namespace JonghyunKim.NativeToolkit.Tests
         private static string HeadersDirectory()
         {
             string pluginsIos = Path.GetFullPath(PluginsIos);
-            IosXcframeworkPin pin = IosXcframeworkPin.Read(Path.Combine(pluginsIos, IosXcframeworkPin.FileName));
+            XcframeworkPin pin = XcframeworkPin.Read(Path.Combine(pluginsIos, XcframeworkPin.FileName), XcframeworkPin.Ios);
             string capi = pin.ResolvePresentIn(pluginsIos).Single(name => name.Contains("-capi-"));
             return Path.Combine(pluginsIos, capi, "ios-arm64", "IosLibraryCApi.framework", "Headers", "NativeToolkitC");
         }

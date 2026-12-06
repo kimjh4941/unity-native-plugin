@@ -5,8 +5,8 @@ using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine.TestTools;
-using JonghyunKim.NativeToolkit.Runtime.Share;
 
+using JonghyunKim.NativeToolkit.Runtime.macOS.Share;
 namespace JonghyunKim.NativeToolkit.Tests
 {
     /// <summary>

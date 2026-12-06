@@ -3,8 +3,8 @@
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR
 using System;
 using System.Collections.Generic;
-using JonghyunKim.NativeToolkit.Runtime.Clipboard;
 
+using JonghyunKim.NativeToolkit.Runtime.macOS.Clipboard;
 // Intentional deviation from the "log every internal method" rule in csharp.md: every member here
 // is a pure formatter called once per result line. Logging inside them would duplicate the
 // caller's own entry, and several describe clipboard content shape, which must not be recorded

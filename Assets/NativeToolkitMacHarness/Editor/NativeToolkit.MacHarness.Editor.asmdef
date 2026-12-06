@@ -1,0 +1,8 @@
+{
+  "name": "NativeToolkit.MacHarness.Editor",
+  "rootNamespace": "JonghyunKim.NativeToolkit.MacHarness.Editor",
+  "references": ["NativeToolkit.MacHarness"],
+  "includePlatforms": ["Editor"],
+  "excludePlatforms": [],
+  "autoReferenced": false
+}

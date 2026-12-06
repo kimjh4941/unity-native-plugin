@@ -1,9 +1,5 @@
 using UnityEditor;
 using UnityEditor.Callbacks;
-#if UNITY_IOS || UNITY_EDITOR_OSX
-using UnityEditor.iOS.Xcode;
-using UnityEditor.iOS.Xcode.Extensions;
-#endif
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -12,7 +8,9 @@ using UnityEditor.Build;
 
 /// <summary>
 /// Post-build processor that handles platform-specific setup after Unity builds complete.
-/// For macOS builds, copies XCFramework and modifies the Xcode project.
+/// macOS builds need none here: Editor/macOS/MacXcodeProjectSetup.cs copies, links and embeds the
+/// XCFrameworks pinned by Plugins/macOS/VERSION.txt and adds the notification installer in every macOS
+/// build, outside the NATIVETOOLKIT_ENABLE_BUILD_STEPS assembly (artifact/topics/macos-c-abi-2, stage 3-S).
 /// iOS builds need none: Unity links the XCFrameworks in Plugins/iOS and embeds them through
 /// AddToEmbeddedBinaries in their .meta, and Editor/iOS/IosXcodeProjectSetup.cs checks that and adds
 /// the notification installer (artifact/topics/ios-c-abi-2, stage 3-S).
@@ -37,180 +35,6 @@ public static class PostBuildProcessor
     [PostProcessBuild]
     public static void OnPostProcessBuild(BuildTarget target, string pathToBuiltProject)
     {
-#if UNITY_EDITOR_OSX
-        if (target == BuildTarget.StandaloneOSX)
-        {
-            UnityEngine.Debug.Log("[Build][macOS] Post-build steps started.");
-
-            bool isDevelopmentBuild = EditorUserBuildSettings.development;
-            string xcfSuffix = isDevelopmentBuild ? "-debug" : "";
-            string projectRoot = Path.GetFullPath(Path.Combine(UnityEngine.Application.dataPath, ".."));
-            string pluginsMacDir = Path.Combine(projectRoot, "Packages/com.jonghyunkim.nativetoolkit/Plugins/macOS");
-
-            string unityXcframeworkName = FindXcframeworkName(pluginsMacDir, "unity-mac-native-toolkit-", xcfSuffix, "[Build][macOS]", isDevelopmentBuild);
-
-            if (string.IsNullOrEmpty(unityXcframeworkName))
-            {
-                return;
-            }
-
-            // XCFramework source and destination paths
-            string xcframeworkSrc = Path.Combine(pluginsMacDir, unityXcframeworkName);
-            string frameworksDir = Path.Combine(pathToBuiltProject, "unity-native-plugin/Frameworks");
-            string xcframeworkDst = Path.Combine(frameworksDir, unityXcframeworkName);
-
-            if (!Directory.Exists(xcframeworkSrc))
-            {
-                UnityEngine.Debug.LogError("[Build][macOS] Source xcframework not found: " + xcframeworkSrc);
-                return;
-            }
-
-            // Ensure clean destination
-            if (Directory.Exists(xcframeworkDst))
-            {
-                Directory.Delete(xcframeworkDst, true);
-            }
-            Directory.CreateDirectory(frameworksDir);
-            // Copy XCFramework into app Frameworks folder
-            DirectoryCopy(xcframeworkSrc, xcframeworkDst, true);
-
-            // Xcode project file path
-            string pbxprojPath = Path.Combine(pathToBuiltProject, "Mac.xcodeproj", "project.pbxproj");
-            if (!File.Exists(pbxprojPath))
-            {
-                UnityEngine.Debug.LogError("[Build][macOS] Xcode project file not found: " + pbxprojPath);
-                return;
-            }
-
-            // Edit PBXProject to add XCFramework
-            var proj = new PBXProject();
-            proj.ReadFromFile(pbxprojPath);
-
-            string targetGuid = proj.GetUnityMainTargetGuid();
-
-            // Add XCFramework to Frameworks
-            string relativePath = $"unity-native-plugin/Frameworks/{unityXcframeworkName}";
-            string fileGuid = proj.AddFile(relativePath, relativePath, PBXSourceTree.Source);
-
-            // Link and embed. Linking alone leaves the binary asking for
-            // @rpath/UnityMacPlugin.framework with nothing at that path inside the bundle: Xcode
-            // resolves it from its own build products directory, so Run works and the .app fails
-            // to launch anywhere else with a dyld "Library not loaded" abort.
-            proj.AddFileToBuild(targetGuid, fileGuid);
-            PBXProjectExtensions.AddFileToEmbedFrameworks(proj, targetGuid, fileGuid);
-
-            // Search paths / Run paths, matching the iOS branch above.
-            proj.AddBuildProperty(targetGuid, "FRAMEWORK_SEARCH_PATHS", "$(inherited)");
-            proj.AddBuildProperty(targetGuid, "FRAMEWORK_SEARCH_PATHS", "$(PROJECT_DIR)/unity-native-plugin/Frameworks");
-            proj.AddBuildProperty(targetGuid, "LD_RUNPATH_SEARCH_PATHS", "$(inherited)");
-            proj.AddBuildProperty(targetGuid, "LD_RUNPATH_SEARCH_PATHS", "@executable_path/../Frameworks");
-            proj.AddBuildProperty(targetGuid, "LD_RUNPATH_SEARCH_PATHS", "@loader_path/../Frameworks");
-
-            proj.WriteToFile(pbxprojPath);
-
-            UnityEngine.Debug.Log($"[Build][macOS] Added {unityXcframeworkName} to Xcode project.");
-            UnityEngine.Debug.Log("[Build][macOS] Post-build steps completed.");
-        }
-#endif
-    }
-
-    /// <summary>
-    /// Finds an XCFramework folder name by prefix and build-mode filter. macOS only: iOS matches the
-    /// names in Plugins/iOS/VERSION.txt exactly (JonghyunKim.NativeToolkit.Editor.iOS.IosXcframeworkPin).
-    /// </summary>
-    private static string FindXcframeworkName(string pluginsDir, string prefix, string xcfSuffix, string logPrefix, bool isDevelopmentBuild)
-    {
-        if (!Directory.Exists(pluginsDir))
-        {
-            UnityEngine.Debug.LogError($"{logPrefix} Plugin directory not found: {pluginsDir}");
-            return null;
-        }
-
-        string selectedName = null;
-        bool hasMultipleMatches = false;
-        string[] candidates = Directory.GetDirectories(pluginsDir, "*.xcframework");
-
-        foreach (string candidatePath in candidates)
-        {
-            string candidateName = Path.GetFileName(candidatePath);
-            if (!candidateName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            bool isDebugName = candidateName.EndsWith("-debug.xcframework", StringComparison.OrdinalIgnoreCase);
-            bool suffixMatched;
-
-            if (isDevelopmentBuild)
-            {
-                suffixMatched = candidateName.EndsWith(xcfSuffix + ".xcframework", StringComparison.OrdinalIgnoreCase);
-            }
-            else
-            {
-                suffixMatched = candidateName.EndsWith(".xcframework", StringComparison.OrdinalIgnoreCase) && !isDebugName;
-            }
-
-            if (!suffixMatched)
-            {
-                continue;
-            }
-
-            if (selectedName == null || string.Compare(candidateName, selectedName, StringComparison.OrdinalIgnoreCase) > 0)
-            {
-                hasMultipleMatches = selectedName != null || hasMultipleMatches;
-                selectedName = candidateName;
-            }
-            else
-            {
-                hasMultipleMatches = true;
-            }
-        }
-
-        if (selectedName == null)
-        {
-            string available = string.Join(", ", candidates);
-            UnityEngine.Debug.LogError($"{logPrefix} XCFramework not found. prefix={prefix}, xcfSuffix={xcfSuffix}, isDevelopmentBuild={isDevelopmentBuild}, pluginsDir={pluginsDir}, available={available}");
-            return null;
-        }
-
-        if (hasMultipleMatches)
-        {
-            UnityEngine.Debug.LogWarning($"{logPrefix} Multiple XCFramework matches found. Selected: {selectedName}");
-        }
-
-        UnityEngine.Debug.Log($"{logPrefix} Selected XCFramework: {selectedName}");
-        return selectedName;
-    }
-
-    /// <summary>
-    /// Helper method to recursively copy directories and their contents.
-    /// Creates the destination directory if it doesn't exist and copies all files.
-    /// Optionally copies subdirectories recursively.
-    /// </summary>
-    /// <param name="sourceDir">Source directory path to copy from</param>
-    /// <param name="destDir">Destination directory path to copy to</param>
-    /// <param name="copySubDirs">Whether to recursively copy subdirectories</param>
-    private static void DirectoryCopy(string sourceDir, string destDir, bool copySubDirs)
-    {
-        DirectoryInfo dir = new DirectoryInfo(sourceDir);
-        DirectoryInfo[] dirs = dir.GetDirectories();
-
-        Directory.CreateDirectory(destDir);
-
-        foreach (FileInfo file in dir.GetFiles())
-        {
-            string tempPath = Path.Combine(destDir, file.Name);
-            file.CopyTo(tempPath, true);
-        }
-
-        if (copySubDirs)
-        {
-            foreach (DirectoryInfo subdir in dirs)
-            {
-                string tempPath = Path.Combine(destDir, subdir.Name);
-                DirectoryCopy(subdir.FullName, tempPath, copySubDirs);
-            }
-        }
     }
 
     /// <summary>

@@ -1,4 +1,4 @@
-# OS 接頭辞ルールの逸脱（Runtime は Android を改名して残り 9 件。Tests 2 件は解消済み）
+# OS 接頭辞ルールの逸脱（すべて解消済み。2026-12-02）
 
 - 記録日: 2026-09-03
 - 更新: 2026-09-03 案 0（Tests 2 件）を実施。**残るのは Runtime 11 件のみ。**
@@ -11,6 +11,7 @@
 - **範囲の変更（2026-10-13、利用者の判断）**: 段 4 では Android だけを改名する。`IconConfiguration` と、後から数えに入れた iOS の 5 型（`IosNotificationPayloads.cs` の `NotificationContentPayload` ほか）・macOS の 3 型（`MacDialogManager.cs` の `DialogButton` ほか）は、その OS の C ABI 移行で直す
 - **iOS の 5 型（2026-11-21）**: iOS の段 4 で、iOS は自分の型（`IosNotificationContentPayload`、`IosNotificationAttachmentPayload`、`IosTimeIntervalTriggerPayload`、`IosCalendarTriggerPayload`、`IosLocationTriggerPayload`）に替えた（`artifact/ios/notification/designs/2026-11-21-ios-notification-payloads-design-v2.md`）。旧い 5 型は macOS 用に残し、macOS の移行で改名する
 - **段 4 での実施（2026-10-17）**: Android の接頭辞の無い public 型 **37**（上の 10 件に、同じファイルの `ClipboardReadStatus`・`ClipDescriptionInfo` と、Clipboard・Notification・Share の Payload 23 型を足した数）に `Android` を前に付けた。名前空間はそのまま（段 3-0 で `Runtime.Android.<Feature>` に移した）。`[Obsolete]` の別名は置かず、各型に `[MovedFrom]` で旧い名前空間と名前を残した（改名した 37 型は第 1 引数 `false`、名前を残した Manager など 5 型は `true`）。設計は `artifact/topics/android-c-abi-2/designs/2026-10-13-android-c-abi-stage4-design-v8.md`。**残りは Runtime 9 件**（iOS 5、macOS 3、`IconConfiguration`）。下の「影響範囲」の「公開 81 型・13%」は 2026-09-03 の数え方の記録で、改名の後は数え直していない
+- **macOS の段 4 での実施（2026-12-02）。これで Runtime の逸脱は 0**: macOS の C ABI 移行の段 4 で、残りの 9 件を直した（`artifact/topics/macos-c-abi-2/designs/2026-12-02-macos-c-abi-stage4-rename-design-v3.md`）。`DialogButton`・`DialogOptions`・`IconConfiguration` は `Runtime.macOS.Dialog` の `MacDialogButton`・`MacDialogOptions`・`MacIconConfiguration` に、`NotificationContentPayload`・`NotificationAttachmentPayload`・`TimeIntervalTriggerPayload`・`CalendarTriggerPayload` は `Runtime.macOS.Notification` の `Mac…` にした（`[MovedFrom]` の第 1 引数 `false`）。`DialogButtonsWrapper`・`LocationTriggerPayload` は使う口が無いので消した。空になった旧い名前空間には internal の目印を残した（`common.md` の例外）。`Tests/Runtime/MacMovedFromTests.cs` が戻りを照らす。上の「iOS の 5 型」の行の「旧い 5 型」は、この改名の 4 型と消した 1 型
 
 ---
 

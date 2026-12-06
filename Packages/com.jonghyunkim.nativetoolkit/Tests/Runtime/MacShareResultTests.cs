@@ -2,8 +2,8 @@
 
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR
 using NUnit.Framework;
-using JonghyunKim.NativeToolkit.Runtime.Share;
 
+using JonghyunKim.NativeToolkit.Runtime.macOS.Share;
 namespace JonghyunKim.NativeToolkit.Tests
 {
     public sealed class MacShareResultTests
