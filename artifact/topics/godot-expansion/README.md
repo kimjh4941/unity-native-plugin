@@ -26,3 +26,10 @@
 - Clipboard は Android / iOS / macOS / Windows で実装済み（`manual/1.12.0/clipboard.md`）
 - 同梱のバイナリは、Windows では native-toolkit 1.12.0 のタグの dist と同じものにした（`Plugins/Windows/VERSION.txt`、リリースの確認の「Windows DLL の整合」）。Android / iOS / macOS は確かめていない
 - つまり 1 は済み、2 は Windows だけ済んだ。3 の判断はまだしていない
+
+## 関わるトピック（2026-12-08）
+
+**4 OS 共通の API の置き場所は [cross-platform-api](../cross-platform-api/README.md) で決めた。** 共通の API は native-toolkit の共通の C ABI ではなく、バインディング（Unity C#）に置く。
+
+- その見直しの条件の 1 つは「バインディングが 3 つ以上になった」こと。Godot は 2 つ目のバインディングになる。**展開を決めるときは、cross-platform-api の 3 章も照らし直す**
+- Godot への展開が決まったら、共通の仕様書（共通の操作、意味の約束、エラーの対応づけ、共通のテストケース）を native-toolkit の `artifact/` へ移す（cross-platform-api の 3 章）
